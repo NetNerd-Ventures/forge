@@ -287,7 +287,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_adopt.sh`:
 
@@ -312,15 +312,15 @@ assert_eq "0" "$([ -d "$FIX/brain" ] && echo 1 || echo 0)" "audit never creates 
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `adopt-audit.sh`** — pure read-only existence checks, one line per layer.
+- [x] **Step 3: Implement `adopt-audit.sh`** — pure read-only existence checks, one line per layer.
 
-- [ ] **Step 4: Write `forge/skills/forge-adopt/SKILL.md`** — frontmatter `name: forge-adopt`, `argument-hint: "[path to repo, or omit for cwd]"`, `disable-model-invocation: true`. Body:
+- [x] **Step 4: Write `forge/skills/forge-adopt/SKILL.md`** — frontmatter `name: forge-adopt`, `argument-hint: "[path to repo, or omit for cwd]"`, `disable-model-invocation: true`. Body:
   1. Run `adopt-audit.sh` and show the full present/missing table.
   2. Invoke `project-brain` in **AUDIT** mode for anything already present. Never INIT over an existing setup — a stale-but-true `CLAUDE.md` is the only record of why things are the way they are.
   3. Propose a numbered list of additions, each with the file it would create, and get approval for the set before writing anything.
@@ -329,15 +329,15 @@ bash test/run.sh
   6. Bootstrap the vault folder and offer to backfill the MOC from git history.
   7. Print what changed and what a human still needs to do.
 
-- [ ] **Step 5: Write `forge/commands/forge-adopt.md`** invoking the skill with `$ARGUMENTS`.
+- [x] **Step 5: Write `forge/commands/forge-adopt.md`** invoking the skill with `$ARGUMENTS`.
 
-- [ ] **Step 6: Run and verify it passes**
+- [x] **Step 6: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A && git commit -m "feat: /forge-adopt with read-only audit and non-destructive backfill"

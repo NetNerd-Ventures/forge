@@ -60,3 +60,10 @@ assert_contains "$(cat forge/skills/promote/SKILL.md)" "supabase-guardian" "prom
 assert_contains "$(cat forge/skills/promote/SKILL.md)" "origin/main" "the guardian is given the production base, not staging"
 assert_contains "$(cat forge/skills/promote/SKILL.md)" "Never merge the PR yourself" "promote does not merge"
 assert_eq "1" "$([ -f forge/commands/promote.md ] && echo 1 || echo 0)" "/promote command exists"
+
+assert_eq "1" "$([ -f forge/skills/forge-adopt/SKILL.md ] && echo 1 || echo 0)" "forge-adopt skill exists"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "adopt-audit.sh" "adopt runs the audit"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "AUDIT" "adopt uses project-brain in audit mode"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" ".forge-proposed" "conflicts land as proposed files"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "never overwrite" "adopt states the no-overwrite rule"
+assert_eq "1" "$([ -f forge/commands/forge-adopt.md ] && echo 1 || echo 0)" "/forge-adopt command exists"
