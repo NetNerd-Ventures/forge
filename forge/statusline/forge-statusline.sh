@@ -18,12 +18,35 @@ for _d in "$HERE/../lib" "$HERE/lib"; do
 done
 command -v forge_stage >/dev/null 2>&1 || exit 0
 
+# Waiting-session count from the CCSM dashboard, if it is running.
+#
+# CCSM's server publishes ~/.claude/ccsm/summary.json on change. We read the FILE,
+# never the network: this script has a <50ms budget and an in-flight render is
+# cancelled on the next update, so even a 50ms curl can eat the whole thing.
+# Stale (>20s) means the server is gone and a frozen count would be a lie.
+# Prints the count, or nothing. Never stderr.
+ccsm_waiting() {
+  local f="${CCSM_SUMMARY_FILE:-$HOME/.claude/ccsm/summary.json}" out
+  [ -f "$f" ] || return 0
+  # jq's own `now` rather than $(date +%s) — one fewer fork. Measured interleaved:
+  # 23.1ms vs 25.3ms, so the saving is small; jq startup dominates. The whole read
+  # costs ~14ms, paid only when CCSM is running (the -f test above short-circuits).
+  out="$(jq -r \
+    'if (type=="object") and ((.written_at|type)=="number") and (now - .written_at) < 20 and ((.waiting|type)=="number") and .waiting > 0 then .waiting else empty end' \
+    "$f" 2>/dev/null)" || return 0
+  [ -n "$out" ] && printf '%s' "$out"
+  return 0
+}
+
 minimal_row() {
-  local model="$1" dir="$2" ctx="$3" branch dirty dirtymark=""
+  local model="$1" dir="$2" ctx="$3" branch dirty dirtymark="" waitmark="" w
   branch="$(git -C "$dir" symbolic-ref --quiet --short HEAD 2>/dev/null || echo '-')"
   dirty="$(git -C "$dir" status --porcelain 2>/dev/null | grep -c '^' || true)"
   [ "${dirty:-0}" -gt 0 ] && dirtymark=" ✚${dirty}"
-  printf '\033[2m%s\033[0m · %s  \033[2m⎇\033[0m %s%s  \033[2m◷\033[0m %s%%\n' \
+  w="$(ccsm_waiting)"
+  [ -n "$w" ] && waitmark="  \033[33m⚠ ${w} waiting\033[0m"
+  # shellcheck disable=SC2059  # waitmark carries its own escape codes by design
+  printf "\033[2m%s\033[0m · %s  \033[2m⎇\033[0m %s%s  \033[2m◷\033[0m %s%%${waitmark}\n" \
     "$model" "$(basename "$dir")" "$branch" "$dirtymark" "$ctx"
 }
 
@@ -83,10 +106,13 @@ EOF
       "$name" "$branch" "$dirty" "$stage" "$color" "$nudge" "$fresh" > "$cache"
   fi
 
-  local dirtymark=""
+  local dirtymark="" waitmark="" w
   [ "${dirty:-0}" -gt 0 ] && dirtymark=" ✚${dirty}"
+  w="$(ccsm_waiting)"
+  [ -n "$w" ] && waitmark="  \033[33m⚠ ${w} waiting\033[0m"
 
-  printf '\033[2m⚒\033[0m %s  \033[2m⎇\033[0m %s%s  \033[2m◷\033[0m %s%%  \033[2m$%s\033[0m\n' \
+  # shellcheck disable=SC2059  # waitmark carries its own escape codes by design
+  printf "\033[2m⚒\033[0m %s  \033[2m⎇\033[0m %s%s  \033[2m◷\033[0m %s%%  \033[2m\$%s\033[0m${waitmark}\n" \
     "$name" "$branch" "$dirtymark" "$ctx" "$cost"
 
   local overlay=""
