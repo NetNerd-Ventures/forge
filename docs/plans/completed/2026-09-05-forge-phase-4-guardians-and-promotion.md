@@ -360,7 +360,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_docs.sh`:
 
@@ -382,17 +382,17 @@ for f in forge/skills/*/SKILL.md; do
 done
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Rewrite `README.md`** with: what forge is; install; the four commands; the four agents; the five hooks and exactly what each blocks or captures; the three-layer knowledge model; the environment table; the six gate commands; the Supabase free-tier cost warning; and a Development section covering `make verify`.
+- [x] **Step 3: Rewrite `README.md`** with: what forge is; install; the four commands; the four agents; the five hooks and exactly what each blocks or captures; the three-layer knowledge model; the environment table; the six gate commands; the Supabase free-tier cost warning; and a Development section covering `make verify`.
 
-- [ ] **Step 4: Write `docs/runbooks/forge-maintenance.md`** — how to release a new version (bump, tag, push, `/plugin update forge`), how to re-run the status line installer after an upgrade, how to debug a hook that is not firing (`/hooks`, `claude --debug`), and how to roll back a bad plugin version.
+- [x] **Step 4: Write `docs/runbooks/forge-maintenance.md`** — how to release a new version (bump, tag, push, `/plugin update forge`), how to re-run the status line installer after an upgrade, how to debug a hook that is not firing (`/hooks`, `claude --debug`), and how to roll back a bad plugin version.
 
-- [ ] **Step 5: Bump to 1.0.0, run the full suite, tag and push**
+- [x] **Step 5: Bump to 1.0.0, run the full suite, tag and push**
 
 ```bash
 jq '.version="1.0.0"' forge/.claude-plugin/plugin.json > /tmp/p && mv /tmp/p forge/.claude-plugin/plugin.json
