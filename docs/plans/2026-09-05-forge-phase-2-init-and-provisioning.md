@@ -572,7 +572,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Extend the skills test**
+- [x] **Step 1: Extend the skills test**
 
 Change the loop in `test/test_skills.sh` to `for s in project-brain forge-init; do` and add:
 
@@ -582,13 +582,13 @@ assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "vault-bootstrap.sh" "
 assert_contains "$(sed -n '1,20p' forge/commands/forge-init.md)" "description:" "the command has frontmatter"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Write `forge/skills/forge-init/SKILL.md`**
+- [x] **Step 3: Write `forge/skills/forge-init/SKILL.md`**
 
 Frontmatter, verbatim:
 
@@ -613,15 +613,15 @@ Body, as a numbered procedure:
 
 The body must also state: never print secret values; the production Supabase ref is written to config but never used from a local shell.
 
-- [ ] **Step 4: Write `forge/commands/forge-init.md`** — frontmatter with `description` and `argument-hint: "[project-name]"`, body instructing the model to invoke the `forge-init` skill with `$ARGUMENTS`.
+- [x] **Step 4: Write `forge/commands/forge-init.md`** — frontmatter with `description` and `argument-hint: "[project-name]"`, body instructing the model to invoke the `forge-init` skill with `$ARGUMENTS`.
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 6: Commit and push**
+- [x] **Step 6: Commit and push**
 
 ```bash
 git add -A && git commit -m "feat: forge-init skill and slash command" && git push
