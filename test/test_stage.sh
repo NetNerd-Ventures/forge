@@ -19,7 +19,13 @@ assert_eq "REVIEW"    "$(label feature/x  2 1 1 7 7 1)" "plan complete and dirty
 assert_eq "SHIP"      "$(label feature/x  0 1 1 7 7 1)" "plan complete and clean is SHIP"
 
 # Edges
-assert_eq "SHIP"      "$(label feature/x  0 1 1 0 0 1)" "empty plan does not divide by zero"
+# A plan file with zero checkboxes is NOT a finished plan — it is a document that is
+# not a /plan-execute plan at all. Reading it as "complete" told council to go review
+# work that had never been started. Both of these used to render REVIEW/SHIP.
+assert_eq "PLAN"      "$(label feature/x  0 1 1 0 0 1)" "a plan with no checkboxes falls through to PLAN"
+assert_eq "SPEC"      "$(label feature/x  0 0 1 0 0 1)" "no checkboxes and no spec falls through to SPEC"
+assert_eq "PLAN"      "$(label feature/x  9 1 1 0 0 1)" "a dirty tree does not make a checkbox-less plan look reviewable"
+assert_contains "$(nudge feature/x 0 1 1 0 0 1)" "writing-plans" "it nudges toward writing a real plan"
 assert_eq "PROD"      "$(label main       9 0 0 0 0 0)" "main wins over every other condition"
 assert_contains "$(nudge feature/x 2 1 1 3 7 1)" "/plan-execute" "BUILD nudges to /plan-execute"
 assert_contains "$(nudge main 0 1 1 3 3 1)" "branch first" "PROD nudges to branch first"

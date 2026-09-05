@@ -28,7 +28,10 @@ forge_stage() {
     return 0
   fi
 
-  if [ "$has_plan" = "1" ]; then
+  # A plan file with zero checkboxes is not a finished plan — it is a document that is
+  # not a /plan-execute plan at all. Treating it as complete made the status line tell
+  # you to review work that had never been started.
+  if [ "$has_plan" = "1" ] && [ "$total" -gt 0 ]; then
     if [ "$ticked" -lt "$total" ]; then
       printf 'BUILD %s/%s\t32\t/plan-execute\n' "$ticked" "$total"
       return 0

@@ -355,6 +355,21 @@ cd /Users/andybass/Development/AI/project-setup && make verify && test ! -d ~/.c
 - Produces: `forge_stage <branch> <dirty> <has_spec> <has_plan> <ticked> <total> <gates_fresh>` printing one tab-separated line `<label>\t<ansi_code>\t<nudge>`. Task 6's renderer consumes exactly this.
 - Consumes: nothing. No git, no filesystem, no I/O. This is deliberate — it makes all eight ladder rows testable in milliseconds.
 
+> **Correction (2026-09-05, after this plan was archived).** This task's test asserted
+> `SHIP` for the input `(feature/x, dirty=0, spec=1, plan=1, ticked=0, total=0)` under
+> the name "empty plan does not divide by zero". It doesn't divide by zero — but `SHIP`
+> was the wrong answer, and the assertion passing gave that no scrutiny.
+>
+> A plan file with **zero** checkboxes is not a finished plan; it is a document that is
+> not a `/plan-execute` plan at all. The ladder could not tell the two apart, so both
+> rendered `REVIEW`/`SHIP`. Found by dogfooding against `~/Development/js/council`,
+> whose `docs/plans/` holds six planning documents and no checkboxes: on any feature
+> branch it would have said "go review your work" for work that had never started.
+>
+> Fixed in `forge_stage` — the plan branch now requires `total > 0`, so a checkbox-less
+> plan falls through to `PLAN` or `SPEC`. Four assertions added. The archived test text
+> above is left as written; this note is the correction.
+
 **Steps:**
 
 - [x] **Step 1: Write the failing tests — all eight ladder rows plus edges**
