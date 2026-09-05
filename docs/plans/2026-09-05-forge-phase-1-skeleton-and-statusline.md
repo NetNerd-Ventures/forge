@@ -490,9 +490,15 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
   Task 6 calls all six.
 
+> **Execution notes (2026-09-05).** Two defects in the task text as written, both fixed in the committed test:
+> 1. `mktemp -d` on macOS returns `/var/...`, but `forge_root` resolves symlinks via `cd`/`pwd` and returns `/private/var/...`. The fixture path must be normalised at creation: `FIX="$(cd "$(mktemp -d)" && pwd)"`.
+> 2. The fixture used `commit --allow-empty`, leaving `.forge/config.json` untracked — so the "clean tree is 0 dirty" assertion saw 1. The fixture must `git add -A` before its first commit. The implementation was correct; the test's premise was not.
+>
+> Also: the plan's `ls -t | grep -v` for newest-plan selection trips SC2010. Replaced with an mtime loop using `stat -f` (BSD/macOS, consistent with the existing platform targeting).
+
 **Steps:**
 
-- [ ] **Step 1: Write the failing tests using a throwaway fixture repo**
+- [x] **Step 1: Write the failing tests using a throwaway fixture repo**
 
 `test/test_project.sh`:
 
@@ -534,14 +540,14 @@ assert_eq "0" "$(forge_gates_fresh "$FIX")" "source newer than stamp means stale
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 Expected: FAIL — `forge/lib/project.sh` does not exist.
 
-- [ ] **Step 3: Implement the probes**
+- [x] **Step 3: Implement the probes**
 
 `forge/lib/project.sh`:
 
@@ -609,14 +615,14 @@ forge_gates_fresh() {
 }
 ```
 
-- [ ] **Step 4: Run and verify it passes**
+- [x] **Step 4: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 Expected: all assertions pass. Note the fixture uses `sleep 1` because HFS+/APFS `find -newer` has one-second granularity in some configurations — do not remove it.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A && git commit -m "feat: git and filesystem probes for forge projects"
