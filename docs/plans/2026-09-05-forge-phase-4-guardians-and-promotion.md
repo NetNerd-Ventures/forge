@@ -200,7 +200,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_promote.sh`:
 
@@ -235,15 +235,15 @@ assert_contains "$OUT4" "FAIL: working tree" "fails on a dirty tree"
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `promote-preflight.sh`** — runs all six checks, prints `ok:`/`FAIL:` per check, and returns 1 if any failed. It must run **every** check before returning, so one run tells you everything that is wrong, not just the first thing. `FORGE_SKIP_CI=1` skips check 5 for offline testing.
+- [x] **Step 3: Implement `promote-preflight.sh`** — runs all six checks, prints `ok:`/`FAIL:` per check, and returns 1 if any failed. It must run **every** check before returning, so one run tells you everything that is wrong, not just the first thing. `FORGE_SKIP_CI=1` skips check 5 for offline testing.
 
-- [ ] **Step 4: Write `forge/skills/promote/SKILL.md`** — frontmatter `name: promote`, `disable-model-invocation: true`, description naming the triggers ("promote to production", "/promote", "ship it"). Body:
+- [x] **Step 4: Write `forge/skills/promote/SKILL.md`** — frontmatter `name: promote`, `disable-model-invocation: true`, description naming the triggers ("promote to production", "/promote", "ship it"). Body:
   1. Run `promote-preflight.sh`. On any failure, print the failed checks and **stop**. Never offer to skip a check.
   2. Delegate to `deploy-verifier` for `staging`. Stop on `VERDICT: not verified`.
   3. Delegate to `supabase-guardian` with base `origin/main`. Stop on any blocking finding.
@@ -251,15 +251,15 @@ bash test/run.sh
   5. Open the PR: `gh pr create --base main --head staging` with a body listing the commits, the migrations, and both verdicts.
   6. Print the runbook link (`docs/runbooks/promote-to-production.md`) and state plainly that the production migration runs only after the GitHub Actions `production` environment approval — this skill does not apply it.
 
-- [ ] **Step 5: Write `forge/commands/promote.md`** invoking the skill.
+- [x] **Step 5: Write `forge/commands/promote.md`** invoking the skill.
 
-- [ ] **Step 6: Run and verify it passes**
+- [x] **Step 6: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A && git commit -m "feat: /promote with a six-check preflight"

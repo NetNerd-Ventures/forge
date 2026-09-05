@@ -52,3 +52,11 @@ assert_contains "$(cat "$A4")" "deploy-facts.sh" "verifier uses the fact extract
 assert_contains "$(cat "$A4")" "VERDICT:" "verifier ends with an explicit verdict"
 assert_contains "$(cat "$A4")" "never adjectives" "verifier is told to report values, not adjectives"
 assert_contains "$(cat "$A4")" "Absence of evidence" "verifier treats an unrunnable check as a failure"
+
+assert_eq "1" "$([ -f forge/skills/promote/SKILL.md ] && echo 1 || echo 0)" "promote skill exists"
+assert_contains "$(cat forge/skills/promote/SKILL.md)" "promote-preflight.sh" "promote runs the preflight"
+assert_contains "$(cat forge/skills/promote/SKILL.md)" "deploy-verifier" "promote consults deploy-verifier"
+assert_contains "$(cat forge/skills/promote/SKILL.md)" "supabase-guardian" "promote consults supabase-guardian"
+assert_contains "$(cat forge/skills/promote/SKILL.md)" "origin/main" "the guardian is given the production base, not staging"
+assert_contains "$(cat forge/skills/promote/SKILL.md)" "Never merge the PR yourself" "promote does not merge"
+assert_eq "1" "$([ -f forge/commands/promote.md ] && echo 1 || echo 0)" "/promote command exists"
