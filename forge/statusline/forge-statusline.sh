@@ -13,6 +13,10 @@ for _d in "$HERE/../lib" "$HERE/lib"; do
     . "$_d/stage.sh"
     # shellcheck disable=SC1091  # path is resolved at runtime from two candidates
     . "$_d/project.sh"
+    # shellcheck disable=SC1091  # optional; the renderer degrades without it
+    [ -f "$_d/config.sh" ] && . "$_d/config.sh"
+    # shellcheck disable=SC1091
+    [ -f "$_d/recall.sh" ] && . "$_d/recall.sh"
     break
   fi
 done
@@ -76,15 +80,15 @@ EOF
     return 0
   fi
 
-  local cache name branch dirty stage color nudge fresh now mtime
-  cache="${TMPDIR:-/tmp}/forge-status-${session}.cache"
+  local cache name branch dirty stage color nudge fresh unwrapped now mtime
+  cache="${TMPDIR:-/tmp}/forge-status-v2-${session}.cache"
   now="$(date +%s)"
   mtime=0
   # stat -f is BSD/macOS. This tool is macOS-targeted.
   [ -f "$cache" ] && mtime="$(stat -f %m "$cache" 2>/dev/null || echo 0)"
 
   if [ -f "$cache" ] && [ "$((now - mtime))" -lt 3 ]; then
-    IFS=$'\t' read -r name branch dirty stage color nudge fresh < "$cache"
+    IFS=$'\t' read -r name branch dirty stage color nudge fresh unwrapped < "$cache"
   else
     name="$(basename "$root")"
     IFS=$'\t' read -r branch dirty <<EOF
@@ -102,8 +106,12 @@ EOF
     IFS=$'\t' read -r stage color nudge <<EOF
 $(forge_stage "$branch" "$dirty" "$has_spec" "$has_plan" "$ticked" "$total" "$fresh")
 EOF
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
-      "$name" "$branch" "$dirty" "$stage" "$color" "$nudge" "$fresh" > "$cache"
+    # Did work get committed since the last session note? A cheap "you never wrote
+    # this up" signal, computed here so it rides the same 3s cache as the git facts.
+    unwrapped="$(forge_recall "$root" 2>/dev/null | grep '^unwrapped=' | head -1 | cut -d= -f2-)"
+    [ -n "$unwrapped" ] || unwrapped=no
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' \
+      "$name" "$branch" "$dirty" "$stage" "$color" "$nudge" "$fresh" "$unwrapped" > "$cache"
   fi
 
   local dirtymark="" waitmark="" w
@@ -118,6 +126,9 @@ EOF
   local overlay=""
   if [ "${fresh:-1}" = "0" ] && [ "$stage" != "PROD" ]; then
     overlay="  \033[33m! pnpm verify\033[0m"
+  fi
+  if [ "${unwrapped:-no}" = "yes" ]; then
+    overlay="${overlay}  \033[2m⏮ unwrapped\033[0m"
   fi
   if [ "${ctx%%.*}" -gt 70 ] 2>/dev/null; then
     overlay="${overlay}  \033[33m⏳${ctx}%% — /wrap\033[0m"

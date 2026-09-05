@@ -15,7 +15,7 @@ CMD="$DEST/forge.sh"
 
 mkdir -p "$DEST/lib" || exit 1
 cp "$HERE/forge-statusline.sh" "$CMD" || exit 1
-cp "$HERE/../lib/stage.sh" "$HERE/../lib/project.sh" "$DEST/lib/" || exit 1
+cp "$HERE/../lib/stage.sh" "$HERE/../lib/project.sh" "$HERE/../lib/config.sh" "$HERE/../lib/recall.sh" "$DEST/lib/" || exit 1
 chmod +x "$CMD"
 echo "installed: $CMD"
 

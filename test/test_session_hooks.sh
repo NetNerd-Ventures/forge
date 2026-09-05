@@ -43,3 +43,27 @@ R4="$(jq -n '{cwd:"/tmp",hook_event_name:"Stop"}' | bash forge/hooks/scripts/pos
 assert_contains "$R4" "exit=0" "the Stop typecheck no-ops outside a forge project"
 
 rm -rf "$PROJ" "$VAULT"
+
+# ── recall works OUTSIDE a forge project (the gate is relaxed on this hook only) ──
+PLAIN="$(cd "$(mktemp -d)" && pwd)"
+git -C "$PLAIN" init -q -b main
+echo x > "$PLAIN/a.txt"; git -C "$PLAIN" add -A
+git -C "$PLAIN" -c user.email=t@t -c user.name=t commit -q -m "wire up the parser"
+PO="$(jq -n --arg c "$PLAIN" '{cwd:$c,session_id:"s",hook_event_name:"SessionStart",how:"startup"}' \
+  | bash forge/hooks/scripts/session-start.sh)"
+assert_eq "SessionStart" "$(printf '%s' "$PO" | jq -r '.hookSpecificOutput.hookEventName')" "fires in a plain git repo"
+PCTX="$(printf '%s' "$PO" | jq -r '.hookSpecificOutput.additionalContext')"
+assert_contains "$PCTX" "wire up the parser" "a plain repo still gets its last commit"
+assert_eq "0" "$(printf '%s' "$PCTX" | grep -c '^Stage:' || true)" "a plain repo gets no forge stage line"
+
+# A directory that is neither a forge project nor a git repo stays silent
+QUIET="$(cd "$(mktemp -d)" && pwd)"
+QO="$(jq -n --arg c "$QUIET" '{cwd:$c,session_id:"s",hook_event_name:"SessionStart",how:"startup"}' \
+  | bash forge/hooks/scripts/session-start.sh; echo "exit=$?")"
+assert_eq "exit=0" "$QO" "a non-repo directory injects nothing at all"
+
+# The write-path hooks keep their gate — relaxing recall must not relax capture
+CO="$(jq -n --arg c "$PLAIN" '{cwd:$c,session_id:"s",hook_event_name:"UserPromptSubmit",prompt:"hello"}' \
+  | bash forge/hooks/scripts/capture-prompt.sh; echo "exit=$?")"
+assert_eq "exit=0" "$CO" "prompt capture still no-ops outside a forge project"
+rm -rf "$PLAIN" "$QUIET"

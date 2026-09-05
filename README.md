@@ -42,6 +42,7 @@ Upgrading has a **two-level cache** and it will catch you out — see
 | `/forge-adopt [path]` | Brings an existing repo onto the conventions. Audits first, backfills only what is missing, never overwrites. |
 | `/wrap` | Ends a session: writes the session note, promotes real decisions to dated ADRs, prunes `STATE.md`, refreshes the MOC. |
 | `/promote` | Six-check preflight, deploy and migration verdicts, then opens the staging→main PR. Does not apply the production migration. |
+| `/catchup` | What you were last doing, what you planned next, and one concrete next action. Works in any git repo, not just forge projects. |
 
 ## Skills
 
@@ -52,6 +53,7 @@ Upgrading has a **two-level cache** and it will catch you out — see
 | `project-brain` | Creates or repairs the knowledge structure. INIT and AUDIT modes. |
 | `vault-sync` | Turns a session into durable notes. |
 | `promote` | The staging→production gate. |
+| `catchup` | Answers "what was I doing, what did I plan next" from git, `brain/STATE.md` and the vault. |
 
 ## Agents
 
@@ -64,15 +66,18 @@ Upgrading has a **two-level cache** and it will catch you out — see
 
 ## Hooks
 
-Every hook exits 0 and does nothing unless `.forge/config.json` exists at or above the
-working directory. Plugin hooks fire in *every* repo; that guard is what keeps forge
-out of the ones it does not manage.
+Plugin hooks fire in *every* repo, so the **write** paths — prompt capture, guard rails,
+formatting — exit 0 and do nothing unless `.forge/config.json` exists at or above the
+working directory. That guard is what keeps forge out of repos it does not manage.
+
+`SessionStart` is the deliberate exception: recall is useful everywhere, so it degrades
+instead of refusing.
 
 | Event | What it does |
 |---|---|
 | `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, and `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`. |
 | `UserPromptSubmit` | Appends every prompt to `Prompts/YYYY-MM.md` in the vault, one line each, with secret-shaped strings redacted. |
-| `SessionStart` | Injects project, branch, stage, plan progress, open items from `STATE.md`, and the last session's title. |
+| `SessionStart` | Injects project, branch, stage, plan progress, open items from `STATE.md`, and the last session's title. **This is the one hook not gated on `.forge/config.json`** — recall is useful everywhere, so it degrades: a plain git repo gets branch and last commit, a directory with nothing to say gets nothing. |
 | `PostToolUse` | Formats the changed file with Prettier. |
 | `Stop` | Runs `tsc` once per turn — not per edit, which would add seconds to every edit. |
 

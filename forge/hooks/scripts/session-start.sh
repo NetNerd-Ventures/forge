@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
-# SessionStart hook. Injects where the project stands, so a new session already knows
-# without you pasting anything.
+# SessionStart hook. Injects what you were doing and what you planned next, so a new
+# session already knows without you pasting anything.
 #
-# The payload is built with `jq -n --arg`, never string concatenation — STATE.md is
-# prose written by a human and will eventually contain quotes, dollars and backslashes.
-# Always exits 0.
+# THIS HOOK IS DELIBERATELY NOT GATED ON .forge/config.json. Recall is useful in every
+# repo, so it degrades: a forge project gets the full picture, a plain git repo gets
+# branch + last commit + any open plan, and a directory with nothing to say gets
+# nothing at all. The WRITE paths — prompt capture, guard rails — keep their gate.
+#
+# The payload is built with `jq -n --arg`, never string concatenation: STATE.md is
+# human prose and will contain quotes, dollars and backslashes. Always exits 0.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,57 +16,83 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/../../lib/hookenv.sh" 2>/dev/null || exit 0
 
 forge_hook_read
-forge_hook_active || exit 0
-root="$(forge_hook_root)" || exit 0
 
-project="$(forge_config_get "$root" '.project')"
-[ -n "$project" ] || project="$(basename "$root")"
+# Resolve a root even outside a forge project.
+cwd="$(forge_hook_field '.cwd')"
+[ -n "$cwd" ] || cwd="$PWD"
+[ -d "$cwd" ] || exit 0
 
-IFS=$'\t' read -r branch dirty <<EOF
-$(forge_git_state "$root")
-EOF
-
-# Stage, via the same ladder the status line uses, so the two never disagree.
-has_spec="$(forge_has_spec "$root")"
-plan="$(forge_plan_for "$root" "$branch")"
-has_plan=0
-[ -n "$plan" ] && has_plan=1
-IFS=$'\t' read -r ticked total <<EOF
-$(forge_plan_progress "$plan")
-EOF
-fresh="$(forge_gates_fresh "$root")"
-IFS=$'\t' read -r stage _color nudge <<EOF
-$(forge_stage "$branch" "$dirty" "$has_spec" "$has_plan" "$ticked" "$total" "$fresh")
-EOF
-
-ctx="Project: ${project}
-Branch: ${branch} (${dirty} uncommitted)
-Stage: ${stage} — next: ${nudge}"
-
-[ -n "$plan" ] && ctx="${ctx}
-Active plan: ${plan#"$root"/} (${ticked}/${total} tasks done)"
-
-# Open items: unticked boxes only, capped so a long STATE.md cannot flood the window.
-if [ -f "$root/brain/STATE.md" ]; then
-  open="$(grep '^- \[ \]' "$root/brain/STATE.md" 2>/dev/null | head -10 || true)"
-  if [ -n "$open" ]; then
-    ctx="${ctx}
-
-Open right now (from brain/STATE.md):
-${open}"
-  fi
+if root="$(forge_root "$cwd" 2>/dev/null)"; then
+  is_forge=1
+elif root="$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null)"; then
+  is_forge=0
+else
+  exit 0   # not a forge project and not a git repo: nothing worth saying
 fi
 
-# Last curated session note, if the vault is wired up on this machine.
-if vault="$(forge_hook_vault 2>/dev/null)"; then
-  last="$(find "$vault/Sessions" -maxdepth 1 -name '*.md' 2>/dev/null | sort | tail -1)"
-  if [ -n "$last" ]; then
-    title="$(grep -m1 '^# ' "$last" 2>/dev/null | sed 's/^# //')"
-    [ -n "$title" ] || title="$(basename "$last" .md)"
-    ctx="${ctx}
+facts="$(forge_recall "$root" 2>/dev/null)" || exit 0
+[ -n "$facts" ] || exit 0
 
-Last session: ${title}"
-  fi
+r_val()  { printf '%s' "$facts" | grep "^$1=" | head -1 | cut -d= -f2-; }
+r_vals() { printf '%s' "$facts" | grep "^$1=" | cut -d= -f2-; }
+
+branch="$(r_val branch)"
+dirty="$(r_val dirty)"
+last="$(r_val last)"
+last_session="$(r_val last_session)"
+unwrapped="$(r_val unwrapped)"
+plan="$(r_val plan)"
+progress="$(r_val plan_progress)"
+
+if [ "$is_forge" = "1" ]; then
+  project="$(forge_config_get "$root" '.project')"
+else
+  project=""
+fi
+[ -n "$project" ] || project="$(basename "$root")"
+
+ctx="Project: ${project}
+Branch: ${branch:-unknown} (${dirty:-0} uncommitted)"
+
+# Stage only makes sense for a forge project — it names forge's own workflow.
+if [ "$is_forge" = "1" ]; then
+  has_spec="$(forge_has_spec "$root")"
+  p="$(forge_plan_for "$root" "${branch:-none}")"
+  has_plan=0
+  [ -n "$p" ] && has_plan=1
+  IFS=$'\t' read -r tk tt <<EOF
+$(forge_plan_progress "$p")
+EOF
+  fresh="$(forge_gates_fresh "$root")"
+  IFS=$'\t' read -r stage _color nudge <<EOF
+$(forge_stage "${branch:-none}" "${dirty:-0}" "$has_spec" "$has_plan" "$tk" "$tt" "$fresh")
+EOF
+  ctx="${ctx}
+Stage: ${stage} — next: ${nudge}"
+fi
+
+ctx="${ctx}
+
+Last thing you did: ${last}"
+
+[ -n "$plan" ] && ctx="${ctx}
+Active plan: ${plan} (${progress} tasks done)"
+
+if [ -n "$last_session" ]; then
+  ctx="${ctx}
+Last session note: ${last_session}"
+  [ "$unwrapped" = "yes" ] && ctx="${ctx}
+  (you have committed work since that note — /wrap when you stop)"
+fi
+
+open="$(r_vals next)"
+if [ -n "$open" ]; then
+  label="Planned next"
+  [ "$(r_val next_kind)" = "none" ] && label="Planned next (nothing recorded)"
+  ctx="${ctx}
+
+${label}:
+$(printf '%s' "$open" | sed 's/^/- /')"
 fi
 
 jq -n --arg c "$ctx" '{

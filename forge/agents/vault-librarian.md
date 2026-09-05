@@ -45,7 +45,25 @@ says so and link back; do not go back and change the old one.
 Do not append a "done" list — that is what the session notes and git history are for.
 A STATE.md that only grows is the failure mode this file exists to prevent.
 
-## 4. Refresh the MOC
+## 4. Refresh the MOC — including the "Right now" block
+
+Keep a **Right now** block at the top of `<vault>/Projects/<name>/<name>.md`, directly
+under the title. Three lines, regenerated wholesale each time:
+
+```markdown
+## Right now
+
+**Last:** <what was actually done, from the session you just wrote>
+**Next:** <the single next action>
+**Updated:** <YYYY-MM-DD>
+```
+
+This is a **rendered view, not a source**. The authority for open threads stays
+`brain/STATE.md`; this block is the one-glance version readable on a phone. Never let it
+disagree with `STATE.md` — if you cannot derive it from what you just wrote and what is
+open, leave the previous block alone rather than invent a new one.
+
+Then the rest of the MOC:
 
 Update `<vault>/Projects/<name>/<name>.md`: the Status line, Recent sessions (newest
 first, keep the last 10), Decisions, and the environment URLs if they changed. Leave

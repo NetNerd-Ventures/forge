@@ -20,6 +20,8 @@ FORGE_HOOKENV_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$FORGE_HOOKENV_DIR/project.sh"
 # shellcheck disable=SC1091
 . "$FORGE_HOOKENV_DIR/stage.sh"
+# shellcheck disable=SC1091
+. "$FORGE_HOOKENV_DIR/recall.sh"
 
 FORGE_HOOK_JSON=""
 

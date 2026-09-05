@@ -67,3 +67,11 @@ assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "AUDIT" "adopt uses p
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" ".forge-proposed" "conflicts land as proposed files"
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "never overwrite" "adopt states the no-overwrite rule"
 assert_eq "1" "$([ -f forge/commands/forge-adopt.md ] && echo 1 || echo 0)" "/forge-adopt command exists"
+
+assert_eq "1" "$([ -f forge/skills/catchup/SKILL.md ] && echo 1 || echo 0)" "catchup skill exists"
+assert_contains "$(cat forge/skills/catchup/SKILL.md)" "forge_recall" "catchup uses the recall lib"
+assert_contains "$(cat forge/skills/catchup/SKILL.md)" "any git repo" "catchup states it works outside forge projects"
+assert_contains "$(cat forge/skills/catchup/SKILL.md)" "One concrete next action" "catchup commits to one next action"
+assert_eq "1" "$([ -f forge/commands/catchup.md ] && echo 1 || echo 0)" "/catchup command exists"
+assert_contains "$(cat forge/agents/vault-librarian.md)" "Right now" "the librarian maintains the Right now block"
+assert_contains "$(cat forge/agents/vault-librarian.md)" "rendered view, not a source" "the Right now block is not a second source of truth"
