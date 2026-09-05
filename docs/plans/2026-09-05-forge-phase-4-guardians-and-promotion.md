@@ -118,7 +118,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test** — network calls are stubbed via `FORGE_FAKE_CLI`
+- [x] **Step 1: Write the failing test** — network calls are stubbed via `FORGE_FAKE_CLI`
 
 `test/test_deploy_facts.sh`:
 
@@ -144,15 +144,15 @@ assert_eq "1" "$(FORGE_FAKE_CLI=1 bash "$S" "$FIX" nonsense >/dev/null 2>&1; ech
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `deploy-facts.sh`** — validates the environment argument against `staging|production`, reads the refs from `.forge/config.json`, then emits `key=value` lines. In `FORGE_FAKE_CLI=1` mode every external call returns a fixed stub so `make verify` needs no network and no credentials.
+- [x] **Step 3: Implement `deploy-facts.sh`** — validates the environment argument against `staging|production`, reads the refs from `.forge/config.json`, then emits `key=value` lines. In `FORGE_FAKE_CLI=1` mode every external call returns a fixed stub so `make verify` needs no network and no credentials.
 
-- [ ] **Step 4: Write `forge/agents/deploy-verifier.md`** — frontmatter with `tools: Read, Glob, Grep, Bash`. Body:
+- [x] **Step 4: Write `forge/agents/deploy-verifier.md`** — frontmatter with `tools: Read, Glob, Grep, Bash`. Body:
   1. Run `deploy-facts.sh` for the requested environment.
   2. Report pass/fail per check with the actual value observed, never a summary adjective. "health_status=200" not "health looks good".
   3. On a failed build, quote the last 30 lines of the build log.
@@ -160,13 +160,13 @@ bash test/run.sh
   5. Compare staging and production migration counts and flag drift.
   6. **Never redeploy, never promote, never write.** End with `VERDICT: staging verified` or `VERDICT: not verified — <reason>`.
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A && git commit -m "feat: deploy-verifier agent and deploy fact extractor"

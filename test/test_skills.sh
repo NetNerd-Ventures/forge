@@ -45,3 +45,10 @@ assert_contains "$(cat "$A3")" "read-only" "guardian is declared read-only"
 assert_contains "$(cat "$A3")" "VERDICT:" "guardian ends with an explicit verdict"
 # Every mention of an applying command must sit inside a prohibition, not an instruction.
 assert_eq "0" "$(grep -i 'db push' "$A3" | grep -vic 'never' || true)" "every db push mention in the guardian is a prohibition"
+
+A4=forge/agents/deploy-verifier.md
+assert_eq "1" "$([ -f "$A4" ] && echo 1 || echo 0)" "deploy-verifier agent exists"
+assert_contains "$(cat "$A4")" "deploy-facts.sh" "verifier uses the fact extractor"
+assert_contains "$(cat "$A4")" "VERDICT:" "verifier ends with an explicit verdict"
+assert_contains "$(cat "$A4")" "never adjectives" "verifier is told to report values, not adjectives"
+assert_contains "$(cat "$A4")" "Absence of evidence" "verifier treats an unrunnable check as a failure"
