@@ -54,7 +54,7 @@
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_hookenv.sh`:
 
@@ -88,21 +88,21 @@ assert_contains "$GARBAGE" "exit=0" "garbage stdin does not error"
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `forge/lib/hookenv.sh`** per the interface above. `forge_hook_field` must use `jq -r '<path> // ""'` with `2>/dev/null` and an `|| true`, so malformed JSON yields empty and exit 0.
+- [x] **Step 3: Implement `forge/lib/hookenv.sh`** per the interface above. `forge_hook_field` must use `jq -r '<path> // ""'` with `2>/dev/null` and an `|| true`, so malformed JSON yields empty and exit 0.
 
-- [ ] **Step 4: Run and verify it passes**
+- [x] **Step 4: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A && git commit -m "feat: hook environment resolver"
