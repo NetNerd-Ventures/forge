@@ -268,12 +268,16 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 - Create: `test/test_skills.sh`
 - Delete: `~/.claude/skills/setup-project-brain/` (after the copy is verified)
 
+> **Execution notes (2026-09-05).** Two things the task text did not anticipate:
+> 1. The inherited `audit.sh` carried four `A && B || C` constructs (SC2015) that fail `make verify`. Rewritten as `if/else` — forge owns the file now, so it meets forge's lint bar. Behaviour re-verified by running the audit against this repo; all four branches still fire correctly.
+> 2. The inherited layer map set the `CLAUDE.md` ceiling at ~250 lines while the spec and the Phase 2 template test both say 200. Aligned to **200**; two documents stating different ceilings is precisely the drift this skill exists to prevent.
+
 **Interfaces:**
 - Produces: the canonical layer map. Phase 2's `forge-init` and Phase 4's `forge-adopt` both call this skill rather than restating the structure.
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_skills.sh`:
 
@@ -290,14 +294,14 @@ done
 assert_eq "6" "$(find forge/skills/project-brain/templates -name '*.md' 2>/dev/null | wc -l | tr -d ' ')" "project-brain ships 6 templates"
 ```
 
-- [ ] **Step 2: Run it and verify it fails**
+- [x] **Step 2: Run it and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 Expected: FAIL — the skill has not been copied yet.
 
-- [ ] **Step 3: Copy the skill in**
+- [x] **Step 3: Copy the skill in**
 
 ```bash
 mkdir -p forge/skills/project-brain
@@ -305,22 +309,22 @@ cp -R ~/.claude/skills/setup-project-brain/. forge/skills/project-brain/
 ls -R forge/skills/project-brain
 ```
 
-- [ ] **Step 4: Rewrite the frontmatter**
+- [x] **Step 4: Rewrite the frontmatter**
 
 Change `name: setup-project-brain` to `name: project-brain`. Update the `description` so it still lists the trigger phrases ("set up Claude for this project", "initialize the brain", "audit my Claude setup") and adds that it is invoked by `/forge-init` and `/forge-adopt`. Replace every in-body reference to `/setup-project-brain` with `project-brain`.
 
-- [ ] **Step 5: Update the layer map for the forge conventions**
+- [x] **Step 5: Update the layer map for the forge conventions**
 
 In the layer-map table, change the spec row to `docs/specs/YYYY-MM-DD-slug.md` (not `docs/superpowers/specs/`), and add a row: `Project identity and env refs | .forge/config.json | edited in place`.
 
-- [ ] **Step 6: Run the test and verify it passes**
+- [x] **Step 6: Run the test and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 Expected: all assertions pass.
 
-- [ ] **Step 7: Remove the old global copy**
+- [x] **Step 7: Remove the old global copy**
 
 ```bash
 rm -rf ~/.claude/skills/setup-project-brain
@@ -328,7 +332,7 @@ ls ~/.claude/skills
 ```
 Expected: `setup-project-brain` is gone. Two definitions of the layer map is the failure mode this whole task exists to prevent.
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add -A && git commit -m "feat: absorb setup-project-brain as forge/skills/project-brain"
