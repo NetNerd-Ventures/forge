@@ -413,7 +413,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_hooks_json.sh`:
 
@@ -433,13 +433,13 @@ done
 assert_eq "Write|Edit" "$(jq -r '.hooks.PostToolUse[0].matcher' "$H")" "post-edit is scoped to Write and Edit"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Write `forge/hooks/hooks.json`**
+- [x] **Step 3: Write `forge/hooks/hooks.json`**
 
 ```json
 {
@@ -479,19 +479,19 @@ bash test/run.sh
 }
 ```
 
-- [ ] **Step 4: Make every hook script executable**
+- [x] **Step 4: Make every hook script executable**
 
 ```bash
 chmod +x forge/hooks/scripts/*.sh
 ```
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 6: Commit and push**
+- [x] **Step 6: Commit and push**
 
 ```bash
 git add -A && git commit -m "feat: declare forge hooks in the plugin manifest" && git push
