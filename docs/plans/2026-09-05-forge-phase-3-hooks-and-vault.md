@@ -269,7 +269,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_capture.sh`:
 
@@ -309,23 +309,23 @@ assert_eq "$BEFORE" "$(wc -l < "$LOG")" "no-ops outside a forge project"
 rm -rf "$PROJ" "$VAULT"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `forge/lib/secrets.sh`** — an ERE matching `sk-[A-Za-z0-9_-]{16,}`, `ghp_[A-Za-z0-9]{20,}`, `gho_`/`ghs_`/`ghu_` equivalents, `eyJ[A-Za-z0-9_-]{10,}\.`, `-----BEGIN [A-Z ]*PRIVATE KEY-----`, and `service_role`. Anchor `sk-` on a word boundary so `sky-blue` does not match.
+- [x] **Step 3: Implement `forge/lib/secrets.sh`** — an ERE matching `sk-[A-Za-z0-9_-]{16,}`, `ghp_[A-Za-z0-9]{20,}`, `gho_`/`ghs_`/`ghu_` equivalents, `eyJ[A-Za-z0-9_-]{10,}\.`, `-----BEGIN [A-Z ]*PRIVATE KEY-----`, and `service_role`. Anchor `sk-` on a word boundary so `sky-blue` does not match.
 
-- [ ] **Step 4: Implement `capture-prompt.sh`** — no-ops unless `forge_hook_active` succeeds **and** `forge_hook_vault` returns a non-empty path. Appends one line `- HH:MM — <prompt>` to `<vault>/Prompts/YYYY-MM.md`, creating the directory and a `# YYYY-MM` heading on first write. Collapses newlines in the prompt to spaces so one prompt is one line. If `forge_looks_secret` matches, writes `- HH:MM — (redacted: prompt contained a secret-shaped string)` instead of the prompt. Always exits 0.
+- [x] **Step 4: Implement `capture-prompt.sh`** — no-ops unless `forge_hook_active` succeeds **and** `forge_hook_vault` returns a non-empty path. Appends one line `- HH:MM — <prompt>` to `<vault>/Prompts/YYYY-MM.md`, creating the directory and a `# YYYY-MM` heading on first write. Collapses newlines in the prompt to spaces so one prompt is one line. If `forge_looks_secret` matches, writes `- HH:MM — (redacted: prompt contained a secret-shaped string)` instead of the prompt. Always exits 0.
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A && git commit -m "feat: prompt capture to the vault with secret redaction"
