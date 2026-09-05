@@ -573,7 +573,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Extend the test**
+- [x] **Step 1: Extend the test**
 
 ```bash
 A=forge/agents/spec-interviewer.md
@@ -582,13 +582,13 @@ assert_contains "$(cat "$A")" "docs/specs/" "writes specs to docs/specs/"
 assert_contains "$(cat "$A")" "Thinking/" "writes the dialogue to the vault"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Write `forge/agents/spec-interviewer.md`** — frontmatter `name`, `description` (triggers: "start a new feature", "spec this out", "help me think through"), `tools: Read, Write, Edit, Glob, Grep, WebSearch, AskUserQuestion`. Body:
+- [x] **Step 3: Write `forge/agents/spec-interviewer.md`** — frontmatter `name`, `description` (triggers: "start a new feature", "spec this out", "help me think through"), `tools: Read, Write, Edit, Glob, Grep, WebSearch, AskUserQuestion`. Body:
   1. Read `brain/CONTEXT.md` and `brain/STATE.md` first so questions are informed by the project rather than generic.
   2. Interview in grouped rounds using `AskUserQuestion`, recommending an option in each group rather than presenting a neutral menu.
   3. Write the **full Q&A dialogue** to `<vault>/Thinking/YYYY-MM-DD-<topic>.md` — this is the thought-partnership record and is the point of the whole vault layer.
@@ -596,13 +596,13 @@ bash test/run.sh
   5. Cross-link: the spec links to the Thinking note, the Thinking note links back to the spec, and the MOC links to both.
   6. Hand off to `superpowers:writing-plans`. Do not write the implementation plan itself.
 
-- [ ] **Step 4: Run and verify it passes**
+- [x] **Step 4: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 5: Bump the plugin version to 0.2.0 and commit**
+- [x] **Step 5: Bump the plugin version to 0.2.0 and commit**
 
 ```bash
 jq '.version="0.2.0"' forge/.claude-plugin/plugin.json > /tmp/p && mv /tmp/p forge/.claude-plugin/plugin.json

@@ -30,3 +30,10 @@ assert_contains "$(cat "$A")" "never invent" "the librarian is told not to inven
 assert_contains "$(cat "$A")" "STATE.md" "the librarian prunes STATE.md"
 assert_eq "1" "$([ -f forge/commands/wrap.md ] && echo 1 || echo 0)" "/wrap command exists"
 assert_contains "$(sed -n '1,10p' forge/commands/wrap.md)" "description:" "/wrap has frontmatter"
+
+A2=forge/agents/spec-interviewer.md
+assert_eq "1" "$([ -f "$A2" ] && echo 1 || echo 0)" "spec-interviewer agent exists"
+assert_contains "$(cat "$A2")" "docs/specs/" "writes specs to docs/specs/"
+assert_contains "$(cat "$A2")" "Thinking/" "writes the dialogue to the vault"
+assert_contains "$(cat "$A2")" "writing-plans" "hands off to writing-plans"
+assert_contains "$(cat "$A2")" "CONTEXT.md" "reads the project brain before interviewing"
