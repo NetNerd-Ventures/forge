@@ -420,7 +420,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify && rm -rf /tmp/fo
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing tests** — assert on dry-run behaviour and guard rails only. These scripts must never create real cloud resources during `make verify`.
+- [x] **Step 1: Write the failing tests** — assert on dry-run behaviour and guard rails only. These scripts must never create real cloud resources during `make verify`.
 
 `test/test_provision.sh`:
 
@@ -445,20 +445,20 @@ assert_contains "$(FORGE_DRY_RUN=1 bash forge/scripts/provision-github.sh "$FIX"
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `provision-github.sh`**
+- [x] **Step 3: Implement `provision-github.sh`**
   - Skip immediately if `.provisioned.github` is true.
   - Print the exact plan: repo name, owner, visibility private, default branch `main`, plus a `staging` branch.
   - If `FORGE_DRY_RUN=1`, print `would create ...` and exit 0 without acting.
   - Otherwise `gh repo create <owner>/<name> --private --source=. --remote=origin --push`, then create and push `staging`, then `gh api` to set branch protection on `main` requiring the CI check, then create the `production` GitHub environment with required reviewers.
   - Write `.github.owner`, `.github.repo`, `.provisioned.github=true`.
 
-- [ ] **Step 4: Implement `provision-supabase.sh`**
+- [x] **Step 4: Implement `provision-supabase.sh`**
   - Skip if `.provisioned.supabase` is true.
   - Print the plan: two projects, `<name>-staging` and `<name>-prod`, the target organisation, and the region.
   - **Print the free-tier warning from the spec explicitly**: Supabase caps active projects per organisation, so this may require a paid plan. Require confirmation.
@@ -467,20 +467,20 @@ bash test/run.sh
   - Set GitHub repo secrets via `gh secret set` reading from stdin, never from an argument (arguments land in shell history).
   - Write `.provisioned.supabase=true`.
 
-- [ ] **Step 5: Implement `provision-vercel.sh`**
+- [x] **Step 5: Implement `provision-vercel.sh`**
   - Skip if `.provisioned.vercel` is true.
   - Print the plan: Vercel project name, linked GitHub repo, production branch `main`, and the branch-scoped Preview variables for `staging`.
   - If `FORGE_DRY_RUN=1`, print and exit 0.
   - Otherwise `vercel link`, then `vercel env add` for each of `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in both `production` and `preview` scopes, reading values from stdin.
   - Write `.vercel.project`, `.vercel.org`, `.provisioned.vercel=true`.
 
-- [ ] **Step 6: Run and verify it passes**
+- [x] **Step 6: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A && git commit -m "feat: resumable provisioning scripts for github, supabase and vercel"
