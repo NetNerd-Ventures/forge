@@ -347,7 +347,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_session_hooks.sh`:
 
@@ -376,23 +376,23 @@ assert_contains "$R" "exit=0" "post-edit exits 0 on a non-source file"
 rm -rf "$PROJ"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `session-start.sh`** — no-ops without `.forge/config.json`. Builds an `additionalContext` string containing: the project name, the current branch, the unticked lines from `brain/STATE.md` (max 10), the title of the newest note in `<vault>/Sessions/` (resolved via `forge_hook_vault`; skip this line if it returns empty), and the current stage from `forge_stage`. Emits `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"..."}}` built with `jq -n --arg`, never string concatenation, so quoting cannot break the JSON.
+- [x] **Step 3: Implement `session-start.sh`** — no-ops without `.forge/config.json`. Builds an `additionalContext` string containing: the project name, the current branch, the unticked lines from `brain/STATE.md` (max 10), the title of the newest note in `<vault>/Sessions/` (resolved via `forge_hook_vault`; skip this line if it returns empty), and the current stage from `forge_stage`. Emits `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"..."}}` built with `jq -n --arg`, never string concatenation, so quoting cannot break the JSON.
 
-- [ ] **Step 4: Implement `post-edit.sh`** — reads `.tool_input.file_path`; returns 0 immediately unless the extension is `ts`, `tsx`, `js`, `jsx`, `css`, `json`, or `md`. Runs `pnpm exec prettier --write "$f"` with output discarded. Accepts a `--typecheck` flag for the `Stop` event, which instead runs `pnpm typecheck` once and, on failure, emits a `systemMessage` naming the first error. Never exits non-zero — `PostToolUse` cannot block anyway, and a formatter failure must not derail a turn.
+- [x] **Step 4: Implement `post-edit.sh`** — reads `.tool_input.file_path`; returns 0 immediately unless the extension is `ts`, `tsx`, `js`, `jsx`, `css`, `json`, or `md`. Runs `pnpm exec prettier --write "$f"` with output discarded. Accepts a `--typecheck` flag for the `Stop` event, which instead runs `pnpm typecheck` once and, on failure, emits a `systemMessage` naming the first error. Never exits non-zero — `PostToolUse` cannot block anyway, and a formatter failure must not derail a turn.
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A && git commit -m "feat: session-start context injection and post-edit formatting"
