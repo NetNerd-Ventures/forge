@@ -1,0 +1,11 @@
+{
+  "name": "andybass-forge",
+  "owner": { "name": "Andy Bass" },
+  "plugins": [
+    {
+      "name": "forge",
+      "source": "./forge",
+      "description": "AI development project framework: scaffolding, knowledge layer, guard rails, status line."
+    }
+  ]
+}

@@ -188,7 +188,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_manifests.sh`:
 
@@ -199,14 +199,14 @@ assert_eq "forge" "$(jq -r '.plugins[0].name' .claude-plugin/marketplace.json)" 
 assert_eq "./forge" "$(jq -r '.plugins[0].source' .claude-plugin/marketplace.json)" "marketplace points at ./forge"
 ```
 
-- [ ] **Step 2: Run it and verify it fails**
+- [x] **Step 2: Run it and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 Expected: FAIL — the manifest files do not exist yet.
 
-- [ ] **Step 3: Write the plugin manifest**
+- [x] **Step 3: Write the plugin manifest**
 
 `forge/.claude-plugin/plugin.json`:
 
@@ -219,7 +219,7 @@ Expected: FAIL — the manifest files do not exist yet.
 }
 ```
 
-- [ ] **Step 4: Write the marketplace manifest**
+- [x] **Step 4: Write the marketplace manifest**
 
 `.claude-plugin/marketplace.json`:
 
@@ -237,16 +237,16 @@ Expected: FAIL — the manifest files do not exist yet.
 }
 ```
 
-- [ ] **Step 5: Run the test and verify it passes**
+- [x] **Step 5: Run the test and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 Expected: 6 assertions, 0 failed.
 
-- [ ] **Step 6: Write README.md** with: what forge is (one paragraph), the install commands (`/plugin marketplace add andybass/forge`, `/plugin install forge`), a link to `docs/specs/2026-09-05-forge-design.md`, and a "Development" section documenting `make verify`.
+- [x] **Step 6: Write README.md** with: what forge is (one paragraph), the install commands (`/plugin marketplace add andybass/forge`, `/plugin install forge`), a link to `docs/specs/2026-09-05-forge-design.md`, and a "Development" section documenting `make verify`.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A && git commit -m "feat: plugin and marketplace manifests"

@@ -1,0 +1,6 @@
+{
+  "name": "forge",
+  "version": "0.1.0",
+  "description": "Scaffolds and governs AI development projects on Next.js, Supabase, Vercel and GitHub, with an Obsidian knowledge layer and a stage-aware status line.",
+  "author": { "name": "Andy Bass", "email": "andy@netnerdventures.com" }
+}
