@@ -148,6 +148,11 @@ assert_eq "1" "$(deny Bash "supabase db push --project-ref $PROD")" "blocks a pu
 assert_eq "1" "$(deny Bash "supabase link --project-ref $PROD")" "blocks linking to the prod ref"
 assert_eq "1" "$(deny Bash "git push --force origin main")" "blocks force push"
 assert_eq "1" "$(deny Bash "git push -f")" "blocks the -f form of force push"
+# Flag-after-args: a prefix glob misses these, which is exactly why guard.sh exists.
+assert_eq "1" "$(deny Bash "git push origin main --force")" "blocks force push with the flag last"
+assert_eq "1" "$(deny Bash "git -C . push --force")" "blocks force push through -C"
+assert_eq "1" "$(deny Bash "git push --mirror origin")" "blocks a mirror push"
+assert_eq "1" "$(deny Bash "cd apps/web && git push --force")" "blocks force push inside a compound command"
 assert_eq "1" "$(deny Bash "git commit -m wip" main)" "blocks a direct commit on main"
 assert_eq "1" "$(deny Bash "git commit -am wip" staging)" "blocks a direct commit on staging"
 assert_eq "1" "$(deny Read ".env.local")" "blocks reading .env.local"

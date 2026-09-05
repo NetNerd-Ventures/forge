@@ -68,3 +68,11 @@ Migrations flow one way: local → `staging` → `main`. Write and test locally 
 - Never read or write `.env*` files. `.env.example` documents the shape.
 - Never force-push.
 - Never use the service-role key anywhere a browser can reach.
+
+`.claude/settings.json` denies the obvious forms of the last three. Those patterns are
+**prefix globs, not a shell parser** — `git push origin main --force` is a different
+string from `git push --force`, and a determined command can always be spelled another
+way. Treat the deny list as a guard rail against slips, not as a security boundary. The
+enforcement that actually inspects the command is the `guard.sh` PreToolUse hook the
+forge plugin installs; the settings denies are what still works if the plugin is
+uninstalled.

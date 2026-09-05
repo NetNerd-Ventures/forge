@@ -8,7 +8,15 @@
       "Write(**/.env)",
       "Write(**/.env.*)",
       "Bash(git push --force*)",
-      "Bash(git push -f*)"
+      "Bash(git push -f *)",
+      "Bash(git push*--force*)",
+      "Bash(git push*--mirror*)",
+      "Bash(git*push*--force*)",
+      "Bash(cat *.env)",
+      "Bash(cat *.env.*)",
+      "Bash(less *.env*)",
+      "Bash(head *.env*)",
+      "Bash(tail *.env*)"
     ]
   }
 }
