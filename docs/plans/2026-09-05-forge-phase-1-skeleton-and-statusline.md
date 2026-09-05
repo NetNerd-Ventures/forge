@@ -991,9 +991,9 @@ cd /Users/andybass/Development/AI/project-setup && make verify && jq -e '.status
 
 **Steps:**
 
-- [ ] **Step 1: Record the decision** in `brain/Decisions/2026-09-05-statusline-installed-to-stable-path.md`: the context (plugin cache paths are version-stamped), the options considered (`${CLAUDE_PLUGIN_ROOT}` reference vs. copy to stable path vs. per-project copy), the choice, and the consequence (forge writes to global settings exactly once).
+- [x] **Step 1: Record the decision** in `brain/Decisions/2026-09-05-statusline-installed-to-stable-path.md`: the context (plugin cache paths are version-stamped), the options considered (`${CLAUDE_PLUGIN_ROOT}` reference vs. copy to stable path vs. per-project copy), the choice, and the consequence (forge writes to global settings exactly once).
 
-- [ ] **Step 2: Create the private repo and push**
+- [x] **Step 2: Create the private repo and push**
 
 ```bash
 gh repo create andybass/forge --private --source=. --remote=origin --push
@@ -1001,14 +1001,14 @@ gh repo view andybass/forge --json name,visibility
 ```
 Expected: `{"name":"forge","visibility":"PRIVATE"}`.
 
-- [ ] **Step 3: Install the plugin in Claude Code** (run these in the Claude Code UI, not in bash)
+- [x] **Step 3: Install the plugin in Claude Code** (run these in the Claude Code UI, not in bash)
 
 ```
 /plugin marketplace add andybass/forge
 /plugin install forge
 ```
 
-- [ ] **Step 4: Commit any README updates**
+- [x] **Step 4: Commit any README updates**
 
 ```bash
 git add -A && git commit -m "docs: install instructions and statusline decision record" && git push
