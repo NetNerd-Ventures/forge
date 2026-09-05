@@ -14,14 +14,34 @@ hooks rather than requests, and shows you where you are in the process with a st
 /plugin install forge
 ```
 
-The status line is installed separately, once, to a stable path outside the versioned
-plugin cache:
+The status line is installed separately, once, from a clone of this repo:
 
 ```bash
-bash "$(dirname "$(command -v claude)")/../.claude/plugins/**/forge/statusline/install.sh"
-# or, from a clone of this repo:
 bash forge/statusline/install.sh
 ```
+
+It copies the renderer and its libraries to `~/.claude/statusline/` and adds a
+`statusLine` key to `~/.claude/settings.json`. **This is the only thing forge writes to
+global config** — `statusLine` is a settings key, not a plugin component type, and
+plugin install paths are version-stamped, so pointing at the cache would break on every
+upgrade. See
+[`brain/Decisions/2026-09-05-statusline-installed-to-stable-path.md`](brain/Decisions/2026-09-05-statusline-installed-to-stable-path.md).
+
+The installer is idempotent, preserves your existing settings, and refuses to touch an
+unparseable `settings.json`. Re-run it after any plugin upgrade that changes the
+renderer.
+
+### What the status line shows
+
+```
+⚒ acme-app  ⎇ staging ✚3  ◷ 41%  $2.14
+▸ VERIFY — deploy-verifier, then /promote
+```
+
+Row 1 is state; row 2 infers where you are in the process and names what to reach for
+next — `SPEC` → `PLAN` → `BUILD n/m` → `REVIEW` → `SHIP` → `VERIFY` → `PROMOTE`, with
+`PROD` in red on `main`. In a non-forge repo it degrades to a single minimal row, so it
+is useful everywhere, not only in adopted projects.
 
 ## Design
 
