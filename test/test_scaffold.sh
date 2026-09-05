@@ -34,3 +34,14 @@ assert_contains "$(cat "$FIX2/.gitignore")" "my-existing-rule" "pre-existing git
 assert_contains "$(cat "$FIX2/.gitignore")" ".forge/last-verify" "forge rules were appended"
 
 rm -rf "$FIX" "$FIX2"
+
+# Gate tooling must be installed, or `pnpm lint` fails on a fresh project.
+# (Regression guard: the first smoke test failed with "prettier: command not found".)
+assert_contains "$(cat "$S")" "pnpm add -D prettier vitest @playwright/test" "scaffold installs the gate tooling"
+for f in .prettierrc .prettierignore vitest.config.ts playwright.config.ts e2e/smoke.spec.ts src/lib/example.test.ts; do
+  assert_eq "1" "$([ -f "forge/templates/repo/$f" ] && echo 1 || echo 0)" "gate config template $f exists"
+done
+assert_contains "$(cat forge/templates/repo/.prettierignore)" "*.md" "prettier ignores prose"
+# .ts must be in the substitution set or example tests keep their placeholders
+assert_contains "$(cat "$S")" "-name '*.ts'" "substitution covers TypeScript files"
+assert_contains "$(cat "$S")" "prettier --write" "scaffold formats the baseline so the first verify is green"

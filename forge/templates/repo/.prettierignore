@@ -1,0 +1,12 @@
+node_modules
+.next
+pnpm-lock.yaml
+supabase/migrations
+playwright-report
+test-results
+
+# Prose is not code. Reformatting these fights the CLAUDE.md line ceiling
+# and makes decision records churn for no reason.
+*.md
+docs
+brain

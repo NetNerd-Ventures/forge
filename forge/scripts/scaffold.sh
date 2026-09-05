@@ -88,7 +88,8 @@ while IFS= read -r f; do
     "$f" 2>/dev/null
 done < <(find "$TARGET" \
   \( -path "$TARGET/node_modules" -o -path "$TARGET/.git" -o -path "$TARGET/.next" \) -prune -o \
-  -type f \( -name '*.md' -o -name '*.yml' -o -name '*.yaml' -o -name '*.sql' -o -name '*.sh' \) -print)
+  -type f \( -name '*.md' -o -name '*.yml' -o -name '*.yaml' -o -name '*.sql' \
+             -o -name '*.sh' -o -name '*.ts' -o -name '*.tsx' \) -print)
 
 # ── 6. config ────────────────────────────────────────────────────────────────
 forge_config_set "$TARGET" '.project' "$NAME"
@@ -96,7 +97,16 @@ forge_config_set "$TARGET" '.created' "$TODAY"
 forge_config_set "$TARGET" '.github.owner' "$OWNER"
 forge_config_set "$TARGET" '.github.repo' "$NAME"
 
-# ── 7. package.json scripts ──────────────────────────────────────────────────
+# ── 7. gate tooling ──────────────────────────────────────────────────────────
+# create-next-app ships tsc and eslint but NOT prettier, vitest or playwright.
+# Without these, `pnpm lint` fails with "prettier: command not found" on a project
+# that has never been touched. Found by the Task 4 Step 5 smoke test.
+if [ -z "$SKIP_CLI" ]; then
+  echo "==> installing gate tooling"
+  (cd "$TARGET" && pnpm add -D prettier vitest @playwright/test) || exit 1
+fi
+
+# ── 7b. package.json scripts ─────────────────────────────────────────────────
 if [ -z "$SKIP_CLI" ] && [ -f "$TARGET/package.json" ]; then
   echo "==> adding gate scripts to package.json"
   tmp="$(mktemp)"
@@ -108,6 +118,15 @@ if [ -z "$SKIP_CLI" ] && [ -f "$TARGET/package.json" ]; then
         "test:e2e": "playwright test",
         "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm test:db && pnpm test:e2e && touch .forge/last-verify"
       }' "$TARGET/package.json" > "$tmp" && mv "$tmp" "$TARGET/package.json"
+fi
+
+# ── 7c. baseline format pass ─────────────────────────────────────────────────
+# create-next-app and shadcn emit their own house style (double quotes), which
+# `prettier --check` then rejects. Formatting once here means `pnpm verify` is green
+# on a project nobody has touched yet. A red gate on day one teaches people to skip it.
+if [ -z "$SKIP_CLI" ]; then
+  echo "==> formatting baseline"
+  (cd "$TARGET" && pnpm exec prettier --write . >/dev/null 2>&1) || true
 fi
 
 # ── 8. summary ───────────────────────────────────────────────────────────────

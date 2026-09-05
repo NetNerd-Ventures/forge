@@ -329,9 +329,17 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 - Consumes: `forge/templates/repo/**`, `forge/lib/config.sh`.
 - Produces: `scaffold.sh <target-dir> <project-name>` — a complete, buildable local project. Makes **no** network calls to GitHub, Supabase or Vercel.
 
+> **Plan defect found by Step 5 (2026-09-05).** The eight stages below never install the tooling the gate commands need. `create-next-app` ships `tsc` and `eslint` but **not** `prettier`, `vitest`, or `@playwright/test` — so `pnpm lint` fails with `prettier: command not found` in every scaffolded project, and `pnpm test`/`test:e2e` fail on missing binaries and missing config.
+>
+> A stage **7b** is required: `pnpm add -D prettier vitest @playwright/test`, plus config templates (`.prettierrc`, `.prettierignore`, `vitest.config.ts`, `playwright.config.ts`) and one passing example test for each runner — `vitest run` and `playwright test` both exit non-zero when they find no tests at all, so an empty suite is a red gate on day one.
+>
+> `.prettierignore` must exclude `*.md`, `docs/`, and `brain/`: prose is not code, and letting prettier reflow `CLAUDE.md` fights the 200-line ceiling.
+>
+> Also noted, not fixed: `create-next-app` sets `package.json` `name` from the **directory**, not the project argument — a project scaffolded into `/tmp/forge-smoke` is named `forge-smoke` regardless. Harmless when the directory is named after the project (which `/forge-init` does), so left alone rather than fighting the upstream CLI.
+
 **Steps:**
 
-- [ ] **Step 1: Write the failing test** — asserts on structure only, since running `create-next-app` in the test suite is too slow
+- [x] **Step 1: Write the failing test** — asserts on structure only, since running `create-next-app` in the test suite is too slow
 
 `test/test_scaffold.sh`:
 
@@ -354,13 +362,13 @@ assert_contains "$(cat "$FIX/.gitignore")" ".forge/local.json" "gitignore was ap
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `scaffold.sh`** with these stages, in order:
+- [x] **Step 3: Implement `scaffold.sh`** with these stages, in order:
   1. Guard: refuse to run if the target directory is non-empty and already contains `.forge/config.json`.
   2. Unless `FORGE_SKIP_CLI=1`: `pnpm dlx create-next-app@latest <dir> --typescript --tailwind --app --src-dir --eslint --use-pnpm --no-turbopack --import-alias "@/*"`, then `pnpm dlx shadcn@latest init -d`, then `supabase init` inside the target.
   3. Copy `forge/templates/repo/` over the target, excluding `.gitignore.append`.
@@ -370,13 +378,13 @@ bash test/run.sh
   7. Unless `FORGE_SKIP_CLI=1`: add the six scripts to `package.json` via `jq` — `typecheck`, `lint`, `test`, `test:db`, `test:e2e`, and `verify` (which chains all five and, on success, runs `touch .forge/last-verify`).
   8. Print a summary of what was created.
 
-- [ ] **Step 4: Run and verify it passes**
+- [x] **Step 4: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 5: Run it for real, once, end to end**
+- [x] **Step 5: Run it for real, once, end to end**
 
 ```bash
 rm -rf /tmp/forge-smoke && bash forge/scripts/scaffold.sh /tmp/forge-smoke smoketest
@@ -384,7 +392,7 @@ cd /tmp/forge-smoke && pnpm install && pnpm typecheck && pnpm lint
 ```
 Expected: a clean install, `tsc --noEmit` passes, lint passes. Paste the tail of the output. This is the first proof the templates actually compose with real upstream output — if `create-next-app` has changed its flags, this is where it shows.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 cd /Users/andybass/Development/AI/project-setup
