@@ -37,3 +37,11 @@ assert_contains "$(cat "$A2")" "docs/specs/" "writes specs to docs/specs/"
 assert_contains "$(cat "$A2")" "Thinking/" "writes the dialogue to the vault"
 assert_contains "$(cat "$A2")" "writing-plans" "hands off to writing-plans"
 assert_contains "$(cat "$A2")" "CONTEXT.md" "reads the project brain before interviewing"
+
+A3=forge/agents/supabase-guardian.md
+assert_eq "1" "$([ -f "$A3" ] && echo 1 || echo 0)" "supabase-guardian agent exists"
+assert_contains "$(cat "$A3")" "migration-facts.sh" "guardian uses the fact extractor"
+assert_contains "$(cat "$A3")" "read-only" "guardian is declared read-only"
+assert_contains "$(cat "$A3")" "VERDICT:" "guardian ends with an explicit verdict"
+# Every mention of an applying command must sit inside a prohibition, not an instruction.
+assert_eq "0" "$(grep -i 'db push' "$A3" | grep -vic 'never' || true)" "every db push mention in the guardian is a prohibition"

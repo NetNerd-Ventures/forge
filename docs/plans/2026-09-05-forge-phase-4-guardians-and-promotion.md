@@ -39,7 +39,7 @@
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_migration_facts.sh`:
 
@@ -72,28 +72,28 @@ assert_contains "$OUT" "drop table public.notes" "quotes the destructive stateme
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `migration-facts.sh`** — `git diff --name-only --diff-filter=A <base>...HEAD -- supabase/migrations/` for the file list, then per file: grep `create table` for table names, check each against `enable row level security` anywhere in the same migration set, list `create policy` statements, and grep case-insensitively for `drop table`, `drop column`, `truncate`, `alter column .* type` as destructive. Output is plain lines, one fact per line, so the agent cannot misread a table.
+- [x] **Step 3: Implement `migration-facts.sh`** — `git diff --name-only --diff-filter=A <base>...HEAD -- supabase/migrations/` for the file list, then per file: grep `create table` for table names, check each against `enable row level security` anywhere in the same migration set, list `create policy` statements, and grep case-insensitively for `drop table`, `drop column`, `truncate`, `alter column .* type` as destructive. Output is plain lines, one fact per line, so the agent cannot misread a table.
 
-- [ ] **Step 4: Write `forge/agents/supabase-guardian.md`** — frontmatter `name`, `description` ("review a migration before it is applied", triggers on migration changes and pre-merge), `tools: Read, Glob, Grep, Bash`. Body:
+- [x] **Step 4: Write `forge/agents/supabase-guardian.md`** — frontmatter `name`, `description` ("review a migration before it is applied", triggers on migration changes and pre-merge), `tools: Read, Glob, Grep, Bash`. Body:
   1. Run `migration-facts.sh` and treat its output as the evidence base.
   2. Report findings in three ranked groups: **Blocking** (a table with no RLS; a policy that grants access without an owner or role predicate; a destructive statement with no corresponding decision record in `brain/Decisions/`), **Should fix** (a policy predicate on an unindexed column; a migration that is not idempotent), **Note** (naming and convention drift).
   3. For every table listed as `rls=no`, check whether a pgTAP test exists in `supabase/tests/`; a missing test is itself a blocking finding.
   4. Compare `supabase migration list` for the staging and production refs and report drift.
   5. **Never apply a migration, never write a file.** End with an explicit verdict line: `VERDICT: safe to merge` or `VERDICT: blocked — <n> blocking findings`.
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A && git commit -m "feat: supabase-guardian agent and migration fact extractor"
