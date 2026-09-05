@@ -357,7 +357,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify && test ! -d ~/.c
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing tests — all eight ladder rows plus edges**
+- [x] **Step 1: Write the failing tests — all eight ladder rows plus edges**
 
 `test/test_stage.sh`:
 
@@ -388,14 +388,14 @@ assert_contains "$(nudge feature/x 2 1 1 3 7 1)" "/plan-execute" "BUILD nudges t
 assert_contains "$(nudge main 0 1 1 3 3 1)" "branch first" "PROD nudges to branch first"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 Expected: FAIL — `forge/lib/stage.sh` does not exist, sourcing it errors.
 
-- [ ] **Step 3: Implement the ladder**
+- [x] **Step 3: Implement the ladder**
 
 `forge/lib/stage.sh`:
 
@@ -452,14 +452,14 @@ forge_stage() {
 }
 ```
 
-- [ ] **Step 4: Run and verify it passes**
+- [x] **Step 4: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 Expected: 14 new assertions pass, 0 failed.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add -A && git commit -m "feat: pure stage inference ladder"
