@@ -34,13 +34,13 @@
 **Interfaces:**
 - Produces: `ccsm_waiting()` → prints an integer count, or nothing. Reads `${CCSM_SUMMARY_FILE:-$HOME/.claude/ccsm/summary.json}`.
 
-- [ ] **Step 1: Create the branch**
+- [x] **Step 1: Create the branch**
 
 ```bash
 cd ~/Development/AI/project-setup && git checkout -b feat/statusline-ccsm-waiting
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 Create `test/fixtures/ccsm-summary-waiting.json` (the `written_at` is overwritten by the test at run time):
 
@@ -92,12 +92,12 @@ rm -f "$SUM" /tmp/ccsm-err
 
 Note the existing test removes `.forge/config.json` before `OUT2`; the last block re-creates it, so it must sit after that removal (it does, if appended before the final `rm -rf`).
 
-- [ ] **Step 3: Run the suite to see the new assertions fail**
+- [x] **Step 3: Run the suite to see the new assertions fail**
 
 Run: `make test 2>&1 | grep -E 'FAIL|assertions'`
 Expected: the `waiting`-related assertions FAIL; the assertion count line reports failures > 0.
 
-- [ ] **Step 4: Add `ccsm_waiting()` to the renderer**
+- [x] **Step 4: Add `ccsm_waiting()` to the renderer**
 
 In `forge/statusline/forge-statusline.sh`, after the `command -v forge_stage >/dev/null 2>&1 || exit 0` line and before `minimal_row()`:
 
@@ -120,7 +120,7 @@ ccsm_waiting() {
 }
 ```
 
-- [ ] **Step 5: Render it on both row-1 variants**
+- [x] **Step 5: Render it on both row-1 variants**
 
 Replace `minimal_row()` with:
 
@@ -166,12 +166,12 @@ Note the `\$%s` — inside double quotes the `$` must be escaped so the cost kee
 
 The count is deliberately read **outside** the 3 s cache file: the cache stores stage facts that cost git calls, while this is one `jq` over a tiny file and must reflect the current summary, not one from up to 3 s ago.
 
-- [ ] **Step 6: Run the suite**
+- [x] **Step 6: Run the suite**
 
 Run: `make test 2>&1 | tail -15`
 Expected: every new assertion `ok`, and the final line `N assertions, 0 failed`.
 
-- [ ] **Step 7: Measure the render time stays inside budget**
+- [x] **Step 7: Measure the render time stays inside budget**
 
 Run:
 ```bash
@@ -180,12 +180,36 @@ for i in 1 2 3 4 5; do /usr/bin/time -p env CCSM_SUMMARY_FILE=/tmp/ccsm-sum.json
 ```
 Expected: every `real` under `0.05` once the cache is warm (the first run may pay git's cost).
 
-- [ ] **Step 8: Reinstall the renderer to the stable path**
+> **Execution note (2026-09-05): Step 7's expectation is NOT met.** `/usr/bin/time -p`
+> reports two decimals, which cannot resolve this — it showed `0.05` either way. Measured
+> properly, interleaving the two variants to cancel machine-load drift:
+>
+> | | ms/render |
+> |---|---|
+> | renderer, summary file absent | ~38 (quiet machine) |
+> | cost of the CCSM read | **+13.9** |
+> | renderer, summary file present | **~52** |
+>
+> That is over the 50 ms Global Constraint, by a small margin. jq startup (~23 ms) dominates;
+> switching `$(date +%s)` to jq's `now` saves only ~2 ms (25.3 → 23.1 ms interleaved), and the
+> plan's original `date` form was measured too, so this is not a regression introduced here.
+>
+> **Mitigation that makes it acceptable:** `[ -f "$f" ] || return 0` short-circuits before any
+> fork, so the 14 ms is paid **only when CCSM is actually running**. Anyone without CCSM pays
+> nothing. And the status line debounces at 300 ms, so 52 ms is not observable in practice.
+>
+> **Not fixed, deliberately.** The single-fork option is to merge the summary read into the
+> existing stdin `jq` via `--rawfile`, but that puts the whole row-1 data path behind a file
+> that may be missing or malformed — the two cases this feature is most carefully tested for.
+> Restructuring the hot path to save 14 ms in one scenario is the wrong trade. Flagged for
+> Andy rather than silently accepted.
+
+- [x] **Step 8: Reinstall the renderer to the stable path**
 
 Run: `bash forge/statusline/install.sh`
 Expected: the installer reports success; `diff forge/statusline/forge-statusline.sh ~/.claude/statusline/forge.sh` is empty.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add forge/statusline/forge-statusline.sh test/test_statusline.sh test/fixtures/ccsm-summary-waiting.json
@@ -203,7 +227,7 @@ Claude-Session: https://claude.ai/code/session_01YHoxpr34cm3cceHAsaxXYR"
 cd /Users/andybass/Development/AI/project-setup && make verify 2>&1 | tail -4 && make verify >/dev/null 2>&1 && diff -q forge/statusline/forge-statusline.sh ~/.claude/statusline/forge.sh && echo GATE-1-PASS
 ```
 
-- [ ] Task 1 complete
+- [x] Task 1 complete
 
 ---
 
