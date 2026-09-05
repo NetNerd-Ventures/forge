@@ -505,7 +505,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_vault.sh`:
 
@@ -534,23 +534,23 @@ assert_eq "1" "$([ -L "$P/repo-brain" ] && echo 1 || echo 0)" "second run leaves
 rm -rf "$PROJ" "$VAULT"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Write the MOC template** `forge/templates/vault/project-moc.md` with frontmatter (`project`, `repo`, `created`, `tags: [project, forge]`) and sections: Status, Environments (staging/production URLs), Open threads, Recent sessions, Decisions, and links to `[[repo-brain/CONTEXT]]` and `[[repo-brain/STATE]]`.
+- [x] **Step 3: Write the MOC template** `forge/templates/vault/project-moc.md` with frontmatter (`project`, `repo`, `created`, `tags: [project, forge]`) and sections: Status, Environments (staging/production URLs), Open threads, Recent sessions, Decisions, and links to `[[repo-brain/CONTEXT]]` and `[[repo-brain/STATE]]`.
 
-- [ ] **Step 4: Implement `vault-bootstrap.sh`** — creates the three directories, writes the MOC from the template with substitutions, and creates the two symlinks with `ln -sfn` (so a re-run replaces rather than nests). **It must symlink `brain/` and `docs/` only** — symlinking the repo root would pull `node_modules` into the Obsidian index. Writes `.forge/local.json`.
+- [x] **Step 4: Implement `vault-bootstrap.sh`** — creates the three directories, writes the MOC from the template with substitutions, and creates the two symlinks with `ln -sfn` (so a re-run replaces rather than nests). **It must symlink `brain/` and `docs/` only** — symlinking the repo root would pull `node_modules` into the Obsidian index. Writes `.forge/local.json`.
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A && git commit -m "feat: vault bootstrap with brain and docs symlinks"
