@@ -25,6 +25,16 @@ _forge_has_force_flag() {
   printf '%s' "$1" | grep -qE "(^|[[:space:]])(--force|--force-with-lease|--mirror|-f)([[:space:]]|=|$)"
 }
 
+# _forge_is_protected <branch> <comma-separated list>
+_forge_is_protected() {
+  local branch="$1" list="$2" item
+  local IFS=','
+  for item in $list; do
+    [ "$branch" = "$item" ] && return 0
+  done
+  return 1
+}
+
 _forge_is_env_path() {
   local base="${1##*/}"
   case "$base" in
@@ -36,6 +46,10 @@ _forge_is_env_path() {
 
 forge_guard_check() {
   local tool="$1" payload="$2" prod="$3" branch="$4"
+  # Branch model comes from .forge/config.json, not from a hardcoded pair. An adopted
+  # repo may be trunk-based (main only) or use develop; telling someone to open a PR
+  # into a branch that does not exist is worse than saying nothing.
+  local protected="${5:-main,staging}" integration="${6:-staging}"
 
   # CI is where production migrations legitimately run, behind the GitHub
   # environment approval. Nothing below applies there.
@@ -57,9 +71,9 @@ forge_guard_check() {
       fi
 
       # 3. Committing directly to a protected branch.
-      if { [ "$branch" = "main" ] || [ "$branch" = "staging" ]; } \
+      if _forge_is_protected "$branch" "$protected" \
         && _forge_is_git_subcommand "$payload" commit; then
-        echo "You are on '$branch', which is protected. Cut a feature branch and open a PR into staging."
+        echo "You are on '$branch', which is protected. Cut a feature branch and open a PR into ${integration}."
         return 1
       fi
 

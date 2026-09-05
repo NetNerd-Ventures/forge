@@ -103,3 +103,42 @@ BADIN="$(printf 'not json' | bash forge/hooks/scripts/guard.sh; echo "exit=$?")"
 assert_eq "exit=0" "$BADIN" "malformed hook input never blocks"
 
 rm -rf "$GFIX"
+
+# ─── the branch model comes from config, not from a hardcoded pair ─────────────
+# council is trunk-based: main is both production and integration, and there is NO
+# staging branch. The guard used to hardcode main|staging, so it told you to "open a
+# PR into staging" — a branch that does not exist. Config was decorative.
+deny5() { forge_guard_check "$1" "$2" "$PROD" "$3" "$4" "$5" >/dev/null 2>&1; echo $?; }
+why5()  { forge_guard_check "$1" "$2" "$PROD" "$3" "$4" "$5" 2>&1; }
+
+# Trunk-based: protected={main}, integration=main
+assert_eq "1" "$(deny5 Bash "git commit -m wip" main "main" "main")" "trunk-based: main is still protected"
+assert_eq "0" "$(deny5 Bash "git commit -m wip" staging "main" "main")" "trunk-based: a branch named staging is NOT protected"
+assert_contains "$(why5 Bash "git commit -m wip" main "main" "main")" "into main" "trunk-based advice names main, not a staging branch that does not exist"
+
+# GitFlow-ish: protected={main,develop}, integration=develop
+assert_eq "1" "$(deny5 Bash "git commit -m wip" develop "main,develop" "develop")" "develop is protected when configured"
+assert_contains "$(why5 Bash "git commit -m wip" develop "main,develop" "develop")" "into develop" "advice names the configured integration branch"
+assert_eq "0" "$(deny5 Bash "git commit -m wip" staging "main,develop" "develop")" "staging is not protected under a develop model"
+
+# Defaults preserved when the extra arguments are absent
+assert_eq "1" "$(deny Bash "git commit -m wip" main)" "defaults still protect main"
+assert_eq "1" "$(deny Bash "git commit -m wip" staging)" "defaults still protect staging"
+assert_eq "0" "$(deny Bash "git commit -m wip" feature/x)" "defaults still allow a feature branch"
+
+# ─── the wrapper must read the branch model from config ───────────────────────
+TFIX="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$TFIX/.forge"
+jq -n '{project:"trunk",supabase:{prod:"zzz"},branches:{integration:"main",production:"main"}}' > "$TFIX/.forge/config.json"
+git -C "$TFIX" init -q -b main
+git -C "$TFIX" add -A; git -C "$TFIX" -c user.email=t@t -c user.name=t commit -q -m init
+
+tfire() {
+  jq -n --arg c "$TFIX" --argjson i "$1" \
+    '{cwd:$c,session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:$i}' \
+    | bash forge/hooks/scripts/guard.sh
+}
+R="$(tfire '{"command":"git commit -m wip"}')"
+assert_eq "deny" "$(printf '%s' "$R" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper protects main in a trunk-based repo"
+assert_contains "$(printf '%s' "$R" | jq -r '.hookSpecificOutput.permissionDecisionReason')" "into main" \
+  "wrapper advice names the configured integration branch, not a phantom staging"
+rm -rf "$TFIX"

@@ -30,7 +30,20 @@ esac
 prod="$(forge_config_get "$root" '.supabase.prod')"
 branch="$(forge_git_state "$root" | cut -f1)"
 
-if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" 2>&1)"; then
+# The branch model is the repo's, not the template's. An adopted trunk-based repo has
+# no staging branch, and advice pointing at one is worse than none.
+production="$(forge_config_get "$root" '.branches.production')"
+[ -n "$production" ] || production="main"
+integration="$(forge_config_get "$root" '.branches.integration')"
+[ -n "$integration" ] || integration="staging"
+
+if [ "$production" = "$integration" ]; then
+  protected="$production"
+else
+  protected="${production},${integration}"
+fi
+
+if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" 2>&1)"; then
   exit 0
 fi
 
