@@ -1,0 +1,118 @@
+# Runbook: maintaining forge
+
+Who runs this: you, on your own machine.
+
+## Releasing a new version
+
+```bash
+cd ~/Development/AI/project-setup
+make verify                                   # must be green before anything else
+jq '.version="X.Y.Z"' forge/.claude-plugin/plugin.json > /tmp/p && mv /tmp/p forge/.claude-plugin/plugin.json
+# update the version assertion in test/test_manifests.sh to match
+make verify
+git add -A && git commit -m "release X.Y.Z" && git push
+git tag -a vX.Y.Z -m "forge X.Y.Z" && git push --tags
+```
+
+## Installing the new version — the two-level cache
+
+**This is the one that will catch you out.** There are two caches, not one:
+
+```
+~/.claude/plugins/marketplaces/andybass-forge/   ← a git CLONE of your repo
+~/.claude/plugins/cache/andybass-forge/forge/<version>/   ← the installed plugin
+```
+
+`/plugin update forge` installs **from the clone**, not from GitHub. If the clone is
+behind, the update faithfully reinstalls the old version and reports success. This
+happened on 2026-09-05: three phases were pushed, `/plugin update forge` reported
+"Installed forge", and the installed copy had no `hooks/` directory at all.
+
+So the order is:
+
+```
+/plugin marketplace update andybass-forge     # fetches the clone
+/plugin update forge                          # installs from it
+```
+
+then **restart Claude Code**.
+
+### Verifying what is actually installed
+
+Do not trust the "Installed" message. Check:
+
+```bash
+PD=$(ls -d ~/.claude/plugins/cache/*/forge/*/ | tail -1)
+echo "$PD"
+jq -r '.version' "$PD/.claude-plugin/plugin.json"
+ls "$PD"                                      # expect: agents commands hooks lib scripts skills statusline templates
+jq -r '.hooks | keys | join(", ")' "$PD/hooks/hooks.json"
+```
+
+If the clone is stuck, fast-forward it by hand — it is an ordinary git clone of your
+own repo:
+
+```bash
+M=~/.claude/plugins/marketplaces/andybass-forge
+git -C "$M" fetch origin && git -C "$M" merge --ff-only origin/main
+```
+
+## Re-running the status line installer
+
+The status line is a **copy** at `~/.claude/statusline/`, not a reference into the
+plugin — see `brain/Decisions/2026-09-05-statusline-installed-to-stable-path.md` for
+why. A plugin upgrade does **not** update it.
+
+After any release that changes `forge/statusline/` or `forge/lib/`:
+
+```bash
+bash forge/statusline/install.sh
+```
+
+Check the installed copy is current:
+
+```bash
+diff ~/.claude/statusline/lib/stage.sh forge/lib/stage.sh && echo "status line is current"
+```
+
+## Debugging a hook that is not firing
+
+1. **Is the plugin actually installed with hooks?** See the verification above. A
+   missing `hooks/` directory is the most likely cause by a wide margin.
+2. **Is the project a forge project?** Every hook exits 0 immediately without
+   `.forge/config.json` at or above the working directory. That is deliberate — plugin
+   hooks fire in every repo.
+3. **Run the hook by hand** with a realistic payload:
+   ```bash
+   PD=$(ls -d ~/.claude/plugins/cache/*/forge/*/ | tail -1)
+   jq -n --arg c "$PWD" '{cwd:$c,session_id:"t",hook_event_name:"PreToolUse",
+     tool_name:"Bash",tool_input:{command:"git push --force"}}' \
+     | bash "$PD/hooks/scripts/guard.sh"
+   ```
+   A deny prints JSON; an allow prints nothing. Both exit 0.
+4. **Check the harness sees it:** `/hooks` in Claude Code, and `claude --debug` for
+   hook execution traces.
+5. **Did you restart?** Hook registration is read at startup.
+
+## Rolling back a bad version
+
+```bash
+cd ~/Development/AI/project-setup
+git revert <sha> && git push
+# then bump, push, and reinstall through the two-level dance above
+```
+
+There is no downgrade command — reinstalling is how you roll back, so the fastest
+route is a revert commit plus a new version number.
+
+## When a guard rail is wrong
+
+If `guard.sh` blocks something legitimate, that is a bug and it is urgent: a guard
+that fires on ordinary work gets switched off, and then it protects nothing.
+
+1. Reproduce it as a `deny`/`allow` assertion in `test/test_guard.sh`.
+2. Watch it fail.
+3. Fix `forge/lib/guardrules.sh`.
+4. `make verify`, release, reinstall.
+
+Do not work around it by disabling the hook.
