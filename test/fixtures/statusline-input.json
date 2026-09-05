@@ -1,0 +1,17 @@
+{
+  "cwd": "/tmp/forge-fixture",
+  "session_id": "test-session-0001",
+  "transcript_path": "/tmp/t.jsonl",
+  "model": { "id": "claude-opus-5", "display_name": "Opus" },
+  "workspace": {
+    "current_dir": "/tmp/forge-fixture",
+    "project_dir": "/tmp/forge-fixture",
+    "added_dirs": [],
+    "repo": { "host": "github.com", "owner": "andybass", "name": "fixture" }
+  },
+  "version": "2.1.261",
+  "output_style": { "name": "default" },
+  "cost": { "total_cost_usd": 2.14, "total_duration_ms": 45000 },
+  "context_window": { "used_percentage": 41, "remaining_percentage": 59, "context_window_size": 1000000 },
+  "exceeds_200k_tokens": false
+}

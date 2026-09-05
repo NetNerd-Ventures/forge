@@ -648,7 +648,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Create the stdin fixture** (fields verbatim from the verified schema in the spec)
+- [x] **Step 1: Create the stdin fixture** (fields verbatim from the verified schema in the spec)
 
 `test/fixtures/statusline-input.json`:
 
@@ -672,7 +672,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 }
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `test/test_statusline.sh`:
 
@@ -716,14 +716,14 @@ assert_contains "$BAD" "exit=0" "invalid stdin still exits 0"
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 3: Run and verify it fails**
+- [x] **Step 3: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 Expected: FAIL — the renderer does not exist.
 
-- [ ] **Step 4: Implement the renderer**
+- [x] **Step 4: Implement the renderer**
 
 `forge/statusline/forge-statusline.sh`:
 
@@ -822,7 +822,7 @@ main || true
 exit 0
 ```
 
-- [ ] **Step 5: Make it executable and run the tests**
+- [x] **Step 5: Make it executable and run the tests**
 
 ```bash
 chmod +x forge/statusline/forge-statusline.sh
@@ -830,7 +830,7 @@ bash test/run.sh
 ```
 Expected: all assertions pass.
 
-- [ ] **Step 6: Measure the latency — this is a real constraint, not a nicety**
+- [x] **Step 6: Measure the latency — this is a real constraint, not a nicety**
 
 ```bash
 mkdir -p /tmp/forge-fixture/.forge && echo '{}' > /tmp/forge-fixture/.forge/config.json
@@ -840,7 +840,7 @@ time (for i in 1 2 3 4 5 6 7 8 9 10; do \
 ```
 Expected: total real time under 1.0s for 10 runs (100ms each worst case, with cache misses on the first). If it exceeds this, reduce work in `forge_gates_fresh` before proceeding — an in-flight status line script is cancelled when a new update fires.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A && git commit -m "feat: stage-aware status line renderer with session-keyed cache"
