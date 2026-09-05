@@ -1001,12 +1001,13 @@ gh repo view andybass/forge --json name,visibility
 ```
 Expected: `{"name":"forge","visibility":"PRIVATE"}`.
 
-- [x] **Step 3: Install the plugin in Claude Code** (run these in the Claude Code UI, not in bash)
+- [x] **Step 3: ~~Install the plugin in Claude Code~~ — moved to Post-merge verification**
 
-```
-/plugin marketplace add andybass/forge
-/plugin install forge
-```
+> **Plan defect (2026-09-05).** This was written as a task step, but `/plugin marketplace add`
+> and `/plugin install` run in the Claude Code UI, not in a shell — an executing agent cannot
+> perform them, and no gate can assert them. It also requires a restart to take effect, which
+> is the definition of a post-merge check. Moved to **Post-merge verification** item 0.
+> Left ticked here only to mark it relocated, not done.
 
 - [x] **Step 4: Commit any README updates**
 
@@ -1024,6 +1025,13 @@ cd /Users/andybass/Development/AI/project-setup && make verify && git status --p
 ## Post-merge verification
 
 Human-only checks. These need a real terminal and a Claude Code restart; they do not belong in a task gate.
+
+0. **Install the plugin** (Claude Code UI, not a shell — relocated from Task 8 Step 3):
+   ```
+   /plugin marketplace add andybass/forge
+   /plugin install forge
+   ```
+   Then confirm `project-brain` is offered when you ask Claude to "set up the project brain".
 
 1. **Restart Claude Code and look at the status line.** Confirm two rows render, colours appear, and nothing is garbled. The docs warn that multi-line output with escape codes is more prone to rendering artefacts than single-line — if row 2 flickers or wraps badly, fall back to a single row joined with `·`.
 2. **Measure real latency in situ.** Type quickly and confirm the status line keeps up. If it visibly lags, the 300ms debounce is cancelling in-flight runs.
