@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-for s in project-brain forge-init; do
+for s in project-brain forge-init vault-sync; do
   f="forge/skills/$s/SKILL.md"
   assert_eq "1" "$([ -f "$f" ] && echo 1 || echo 0)" "$s SKILL.md exists"
   if head -1 "$f" 2>/dev/null | grep -q '^---$'; then
@@ -20,3 +20,13 @@ assert_eq "0" "$(grep -c 'forge-adopt' forge/skills/forge-init/SKILL.md || true)
 # The cost warning has to reach the operator through the skill, not only the script
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "free tier" "forge-init surfaces the supabase cost warning"
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "never print" "forge-init restates the no-secrets rule"
+
+A=forge/agents/vault-librarian.md
+assert_eq "1" "$([ -f "$A" ] && echo 1 || echo 0)" "vault-librarian agent exists"
+assert_contains "$(sed -n '1,20p' "$A")" "description:" "agent has a description"
+assert_contains "$(sed -n '1,20p' "$A")" "tools:" "agent declares its tools"
+assert_contains "$(cat forge/templates/vault/session-note.md)" "Decisions" "session note template has a decisions section"
+assert_contains "$(cat "$A")" "never invent" "the librarian is told not to invent decisions"
+assert_contains "$(cat "$A")" "STATE.md" "the librarian prunes STATE.md"
+assert_eq "1" "$([ -f forge/commands/wrap.md ] && echo 1 || echo 0)" "/wrap command exists"
+assert_contains "$(sed -n '1,10p' forge/commands/wrap.md)" "description:" "/wrap has frontmatter"

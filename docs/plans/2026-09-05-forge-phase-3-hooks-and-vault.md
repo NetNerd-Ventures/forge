@@ -515,7 +515,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Extend the tests**
+- [x] **Step 1: Extend the tests**
 
 Add to `test/test_skills.sh`:
 
@@ -532,27 +532,27 @@ assert_contains "$(sed -n '1,20p' "$A")" "tools:" "agent declares its tools"
 assert_contains "$(cat forge/templates/vault/session-note.md)" "Decisions" "session note template has a decisions section"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Write `forge/templates/vault/session-note.md`** with frontmatter (`date`, `project`, `branch`, `session`, `tags: [session]`) and sections: Summary, What changed (files), Decisions made, Open threads, Next step.
+- [x] **Step 3: Write `forge/templates/vault/session-note.md`** with frontmatter (`date`, `project`, `branch`, `session`, `tags: [session]`) and sections: Summary, What changed (files), Decisions made, Open threads, Next step.
 
-- [ ] **Step 4: Write `forge/agents/vault-librarian.md`** — frontmatter `name`, `description`, and `tools: Read, Write, Edit, Glob, Grep, Bash`. Body: given a project root and vault path, (1) write a session note from the transcript, (2) promote any decision that has a real "we chose X over Y because Z" shape into `brain/Decisions/YYYY-MM-DD-slug.md` — dated notes are never edited afterwards, (3) prune closed items from `brain/STATE.md`, (4) refresh the MOC's Recent sessions and Open threads, (5) report broken `[[links]]` rather than silently rewriting them. It must never invent a decision that was not actually made in the session.
+- [x] **Step 4: Write `forge/agents/vault-librarian.md`** — frontmatter `name`, `description`, and `tools: Read, Write, Edit, Glob, Grep, Bash`. Body: given a project root and vault path, (1) write a session note from the transcript, (2) promote any decision that has a real "we chose X over Y because Z" shape into `brain/Decisions/YYYY-MM-DD-slug.md` — dated notes are never edited afterwards, (3) prune closed items from `brain/STATE.md`, (4) refresh the MOC's Recent sessions and Open threads, (5) report broken `[[links]]` rather than silently rewriting them. It must never invent a decision that was not actually made in the session.
 
-- [ ] **Step 5: Write `forge/skills/vault-sync/SKILL.md`** — frontmatter `name: vault-sync`, a description naming the triggers ("wrap up", "/wrap", "end of session", "write the session note"). Body: resolve the vault from `.forge/local.json`, refuse with a clear message if it is missing, then delegate to `vault-librarian`, then print the session note path and the pruned `STATE.md` diff.
+- [x] **Step 5: Write `forge/skills/vault-sync/SKILL.md`** — frontmatter `name: vault-sync`, a description naming the triggers ("wrap up", "/wrap", "end of session", "write the session note"). Body: resolve the vault from `.forge/local.json`, refuse with a clear message if it is missing, then delegate to `vault-librarian`, then print the session note path and the pruned `STATE.md` diff.
 
-- [ ] **Step 6: Write `forge/commands/wrap.md`** — frontmatter with `description`, body invoking the `vault-sync` skill.
+- [x] **Step 6: Write `forge/commands/wrap.md`** — frontmatter with `description`, body invoking the `vault-sync` skill.
 
-- [ ] **Step 7: Run and verify it passes**
+- [x] **Step 7: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 8: Commit**
+- [x] **Step 8: Commit**
 
 ```bash
 git add -A && git commit -m "feat: vault-librarian agent, vault-sync skill and /wrap"
