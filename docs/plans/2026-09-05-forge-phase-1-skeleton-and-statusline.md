@@ -867,7 +867,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test** — it must run against a fake HOME so the developer's real settings are never touched
+- [x] **Step 1: Write the failing test** — it must run against a fake HOME so the developer's real settings are never touched
 
 `test/test_install.sh`:
 
@@ -897,14 +897,14 @@ assert_eq "not json" "$(cat "$FAKE/.claude/settings.json")" "refuses to overwrit
 rm -rf "$FAKE"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 Expected: FAIL — the installer does not exist.
 
-- [ ] **Step 3: Implement the installer**
+- [x] **Step 3: Implement the installer**
 
 `forge/statusline/install.sh`:
 
@@ -943,7 +943,7 @@ jq --arg cmd "$CMD" \
 echo "registered statusLine in $SETTINGS"
 ```
 
-- [ ] **Step 4: Fix the source paths inside the installed copy**
+- [x] **Step 4: Fix the source paths inside the installed copy**
 
 The installed `forge.sh` sources `$HERE/../lib/*.sh`, but at `~/.claude/statusline/forge.sh` the lib sits at `$HERE/lib/`. Change the two source lines in `forge-statusline.sh` to try both, in this order:
 
@@ -955,14 +955,14 @@ done
 
 Re-run `bash test/run.sh` after this edit — Task 6's tests must still pass.
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 Expected: all assertions pass, including the two idempotency and corruption cases.
 
-- [ ] **Step 6: Install it for real and look at it**
+- [x] **Step 6: Install it for real and look at it**
 
 ```bash
 bash forge/statusline/install.sh
@@ -970,7 +970,7 @@ jq '.statusLine' ~/.claude/settings.json
 ```
 Expected: the `statusLine` block is present and every pre-existing key in `settings.json` is untouched. Confirm `hooks`, `permissions`, and `model` all survived.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add -A && git commit -m "feat: idempotent status line installer"
