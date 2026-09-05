@@ -19,6 +19,7 @@
 - Cache files are keyed on `session_id` from stdin, never `$$` (per the status line docs).
 - macOS-only assumptions are permitted (`stat -f %m`) but must be commented as such.
 - ANSI colour codes used: red `31`, green `32`, yellow `33`, magenta `35`, cyan `36`, dim `2`.
+- **Every `test/test_*.sh` fragment must open with `# shellcheck shell=bash`.** They are sourced, not executed, so they carry no shebang and shellcheck otherwise fails them with SC2148. *(Discovered executing Task 1; `make verify` enforces it.)*
 
 ## Non-goals for this phase
 
@@ -42,14 +43,14 @@
 
 **Steps:**
 
-- [ ] **Step 1: Install shellcheck**
+- [x] **Step 1: Install shellcheck**
 
 ```bash
 brew install shellcheck
 shellcheck --version
 ```
 
-- [ ] **Step 2: Write the assertion library**
+- [x] **Step 2: Write the assertion library**
 
 `test/lib.sh`:
 
@@ -84,7 +85,7 @@ assert_contains() {
 }
 ```
 
-- [ ] **Step 3: Write the runner**
+- [x] **Step 3: Write the runner**
 
 `test/run.sh`:
 
@@ -107,7 +108,7 @@ printf '\n%d assertions, %d failed\n' "$FORGE_TESTS_RUN" "$FORGE_TESTS_FAILED"
 [ "$FORGE_TESTS_FAILED" -eq 0 ]
 ```
 
-- [ ] **Step 4: Write a test that proves the harness itself works**
+- [x] **Step 4: Write a test that proves the harness itself works**
 
 `test/test_harness.sh`:
 
@@ -116,14 +117,14 @@ assert_eq "a" "a" "assert_eq matches identical strings"
 assert_contains "hello world" "lo wo" "assert_contains finds a substring"
 ```
 
-- [ ] **Step 5: Run it and verify it passes**
+- [x] **Step 5: Run it and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 Expected: `2 assertions, 0 failed`, exit 0.
 
-- [ ] **Step 6: Verify the harness actually detects failure**
+- [x] **Step 6: Verify the harness actually detects failure**
 
 ```bash
 printf 'assert_eq "a" "b" "deliberate failure"\n' > test/test_zz_tmp.sh
@@ -132,7 +133,7 @@ rm test/test_zz_tmp.sh
 ```
 Expected: `exit=1` and a `FAIL deliberate failure` line. A harness that cannot fail is worthless — this step is not optional.
 
-- [ ] **Step 7: Write the Makefile** (recipe lines must be real tabs, not spaces)
+- [x] **Step 7: Write the Makefile** (recipe lines must be real tabs, not spaces)
 
 ```make
 .PHONY: verify lint json test
@@ -153,7 +154,7 @@ test:
 	@bash test/run.sh
 ```
 
-- [ ] **Step 8: Extend .gitignore**
+- [x] **Step 8: Extend .gitignore**
 
 ```
 .DS_Store
@@ -161,7 +162,7 @@ node_modules/
 *.cache
 ```
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add -A && git commit -m "test: dependency-free bash test harness and make verify"
