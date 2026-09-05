@@ -256,7 +256,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_ci_templates.sh`:
 
@@ -275,23 +275,23 @@ assert_contains "$(cat "$T/supabase/tests/rls_example.test.sql")" "plan(" "pgTAP
 assert_contains "$(cat "$T/.github/workflows/deploy-production.yml")" "branches:" "production deploy is branch-filtered"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Write `ci.yml`** — triggers on `pull_request` to `staging` and `main`. Steps: checkout, `pnpm/action-setup`, `actions/setup-node` with pnpm cache, `pnpm install --frozen-lockfile`, `supabase start`, `pnpm verify`, upload the Playwright report on failure.
+- [x] **Step 3: Write `ci.yml`** — triggers on `pull_request` to `staging` and `main`. Steps: checkout, `pnpm/action-setup`, `actions/setup-node` with pnpm cache, `pnpm install --frozen-lockfile`, `supabase start`, `pnpm verify`, upload the Playwright report on failure.
 
-- [ ] **Step 4: Write `deploy-staging.yml`** — triggers on `push` to `staging`. Steps: checkout, `supabase link --project-ref ${{ secrets.SUPABASE_STAGING_REF }}`, `supabase db push`, then let the Vercel GitHub integration handle the app deploy. Uses `SUPABASE_ACCESS_TOKEN` and `SUPABASE_STAGING_DB_PASSWORD` from repo secrets.
+- [x] **Step 4: Write `deploy-staging.yml`** — triggers on `push` to `staging`. Steps: checkout, `supabase link --project-ref ${{ secrets.SUPABASE_STAGING_REF }}`, `supabase db push`, then let the Vercel GitHub integration handle the app deploy. Uses `SUPABASE_ACCESS_TOKEN` and `SUPABASE_STAGING_DB_PASSWORD` from repo secrets.
 
-- [ ] **Step 5: Write `deploy-production.yml`** — triggers on `push` to `main`, with `environment: production` on the job so GitHub enforces the manual approval, and `branches: [main]` on the trigger so it can never fire elsewhere. Same shape as staging but with `SUPABASE_PROD_REF`.
+- [x] **Step 5: Write `deploy-production.yml`** — triggers on `push` to `main`, with `environment: production` on the job so GitHub enforces the manual approval, and `branches: [main]` on the trigger so it can never fire elsewhere. Same shape as staging but with `SUPABASE_PROD_REF`.
 
-- [ ] **Step 6: Write `supabase/tests/rls_example.test.sql`** — a runnable pgTAP example that creates a temp role, asserts an authenticated user can select only their own rows, and asserts an anonymous user selects zero rows. It must `plan(N)` and `select * from finish()`. This is the template every future policy test copies.
+- [x] **Step 6: Write `supabase/tests/rls_example.test.sql`** — a runnable pgTAP example that creates a temp role, asserts an authenticated user can select only their own rows, and asserts an anonymous user selects zero rows. It must `plan(N)` and `select * from finish()`. This is the template every future policy test copies.
 
-- [ ] **Step 7: Write `supabase/seed.sql`** with a comment header explaining it runs on `supabase db reset` only, never against staging or production.
+- [x] **Step 7: Write `supabase/seed.sql`** with a comment header explaining it runs on `supabase db reset` only, never against staging or production.
 
-- [ ] **Step 8: Validate the workflow YAML parses**
+- [x] **Step 8: Validate the workflow YAML parses**
 
 ```bash
 for f in forge/templates/repo/.github/workflows/*.yml; do
@@ -300,13 +300,13 @@ done
 echo "workflow shape ok"
 ```
 
-- [ ] **Step 9: Run and verify it passes**
+- [x] **Step 9: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 10: Commit**
+- [x] **Step 10: Commit**
 
 ```bash
 git add -A && git commit -m "feat: supabase pgTAP and GitHub Actions templates"
