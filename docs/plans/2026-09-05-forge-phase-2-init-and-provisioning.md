@@ -151,7 +151,7 @@ cd /Users/andybass/Development/AI/project-setup && make verify
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 `test/test_templates.sh`:
 
@@ -170,13 +170,13 @@ assert_eq "0" "$(jq empty "$T/.claude/settings.json" >/dev/null 2>&1; echo $?)" 
 assert_contains "$(sed -n '1,10p' "$T/.claude/rules/supabase.md")" "paths:" "rules files use paths globs"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Write `CLAUDE.md`** — under 200 lines, containing exactly:
+- [x] **Step 3: Write `CLAUDE.md`** — under 200 lines, containing exactly:
   - Project name `{{PROJECT}}` and one-paragraph description placeholder.
   - **Integration branch is `staging`. Production branch is `main`. Never commit directly to either.**
   - The six gate commands from the spec, verbatim, with `pnpm verify` marked as the pre-PR gate.
@@ -184,11 +184,11 @@ bash test/run.sh
   - "Where things are written down" pointing at `brain/CONTEXT.md`, `brain/STATE.md`, `brain/Decisions/`, `docs/specs/`, `docs/plans/`, `docs/runbooks/`.
   - A "Never" list: never write `.env*`, never run migrations against the production ref by hand, never force-push.
 
-- [ ] **Step 4: Write `.claude/rules/supabase.md`** with frontmatter `paths: ["supabase/**", "**/*.sql"]` and rules: every table gets RLS enabled in the same migration that creates it; every policy gets a matching pgTAP assertion; migrations are additive (no destructive `DROP` without an explicit decision record); the service-role key is never used in client-reachable code.
+- [x] **Step 4: Write `.claude/rules/supabase.md`** with frontmatter `paths: ["supabase/**", "**/*.sql"]` and rules: every table gets RLS enabled in the same migration that creates it; every policy gets a matching pgTAP assertion; migrations are additive (no destructive `DROP` without an explicit decision record); the service-role key is never used in client-reachable code.
 
-- [ ] **Step 5: Write `.claude/rules/testing.md`** with frontmatter `paths: ["**/*.test.ts", "**/*.spec.ts", "tests/**", "e2e/**"]` and rules: tests assert behaviour not implementation; every bug fix starts with a failing test; Playwright specs run against a preview URL supplied by `PLAYWRIGHT_BASE_URL`.
+- [x] **Step 5: Write `.claude/rules/testing.md`** with frontmatter `paths: ["**/*.test.ts", "**/*.spec.ts", "tests/**", "e2e/**"]` and rules: tests assert behaviour not implementation; every bug fix starts with a failing test; Playwright specs run against a preview URL supplied by `PLAYWRIGHT_BASE_URL`.
 
-- [ ] **Step 6: Write `.claude/settings.json`** for generated projects:
+- [x] **Step 6: Write `.claude/settings.json`** for generated projects:
 
 ```json
 {
@@ -207,11 +207,11 @@ bash test/run.sh
 }
 ```
 
-- [ ] **Step 7: Write `docs/plans/_template.md`** matching the shape in `~/.claude/rules/workflow.md`: goal, non-goals, `### Task N:` sections each with **Files**, **Steps** (`- [ ]` checkboxes), and a literal **Gate** command, then a final **Post-merge verification** section.
+- [x] **Step 7: Write `docs/plans/_template.md`** matching the shape in `~/.claude/rules/workflow.md`: goal, non-goals, `### Task N:` sections each with **Files**, **Steps** (`- [ ]` checkboxes), and a literal **Gate** command, then a final **Post-merge verification** section.
 
-- [ ] **Step 8: Write `docs/runbooks/promote-to-production.md`** — the human procedure: verify staging is green, open the `staging` → `main` PR, confirm the migration diff, approve the GitHub Actions production environment, watch the deploy, verify the health check, and what to do to roll back.
+- [x] **Step 8: Write `docs/runbooks/promote-to-production.md`** — the human procedure: verify staging is green, open the `staging` → `main` PR, confirm the migration diff, approve the GitHub Actions production environment, watch the deploy, verify the health check, and what to do to roll back.
 
-- [ ] **Step 9: Write `.gitignore.append`**
+- [x] **Step 9: Write `.gitignore.append`**
 
 ```
 .env
@@ -225,13 +225,13 @@ playwright-report/
 test-results/
 ```
 
-- [ ] **Step 10: Run and verify it passes**
+- [x] **Step 10: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 11: Commit**
+- [x] **Step 11: Commit**
 
 ```bash
 git add -A && git commit -m "feat: repo overlay templates"

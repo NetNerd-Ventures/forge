@@ -1,0 +1,9 @@
+
+# --- forge ---
+.env
+.env.*
+!.env.example
+.forge/local.json
+.forge/last-verify
+playwright-report/
+test-results/
