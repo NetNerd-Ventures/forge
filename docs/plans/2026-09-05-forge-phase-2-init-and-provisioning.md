@@ -46,7 +46,7 @@
 
 **Steps:**
 
-- [ ] **Step 1: Define the committed config template**
+- [x] **Step 1: Define the committed config template**
 
 `forge/templates/repo/.forge/config.json`:
 
@@ -69,7 +69,7 @@
 { "vault": "" }
 ```
 
-- [ ] **Step 2: Write the failing tests**
+- [x] **Step 2: Write the failing tests**
 
 `test/test_config.sh`:
 
@@ -100,27 +100,27 @@ assert_eq "" "$(forge_config_get "$FIX" '.nope.missing')" "missing key returns e
 rm -rf "$FIX"
 ```
 
-- [ ] **Step 3: Run and verify it fails**
+- [x] **Step 3: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 Expected: FAIL — `forge/lib/config.sh` does not exist.
 
-- [ ] **Step 4: Implement the helpers**
+- [x] **Step 4: Implement the helpers**
 
 `forge/lib/config.sh` — required behaviours:
 - `forge_config_get` uses `jq -r '<path> // ""'` so a missing key yields empty string, never the literal `null`.
 - `forge_config_set` writes to `mktemp` then `mv` (atomic), and aborts non-zero if `jq empty` fails on the input.
 - `forge_config_validate` checks these are all non-empty: `.project`, `.supabase.staging`, `.supabase.prod`, `.github.owner`, `.github.repo`, `.vercel.project`. It prints the name of each missing key to stdout and returns 1 if any are missing.
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A && git commit -m "feat: .forge config schema and accessors"
