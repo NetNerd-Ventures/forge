@@ -1,0 +1,105 @@
+# shellcheck shell=bash
+# shellcheck source=forge/lib/guardrules.sh
+. forge/lib/guardrules.sh
+
+PROD="abcdefghijklmnop"
+deny() { forge_guard_check "$1" "$2" "$PROD" "${3:-feature/x}" >/dev/null 2>&1; echo $?; }
+why()  { forge_guard_check "$1" "$2" "$PROD" "${3:-feature/x}" 2>&1; }
+
+# ─── must block ────────────────────────────────────────────────────────────────
+assert_eq "1" "$(deny Bash "supabase db push --project-ref $PROD")" "blocks a push to the prod ref"
+assert_eq "1" "$(deny Bash "supabase link --project-ref $PROD")" "blocks linking to the prod ref"
+assert_eq "1" "$(deny Bash "git push --force origin main")" "blocks force push"
+assert_eq "1" "$(deny Bash "git push -f")" "blocks the -f form of force push"
+assert_eq "1" "$(deny Bash "git push origin main --force")" "blocks force push with the flag last"
+assert_eq "1" "$(deny Bash "git -C . push --force")" "blocks force push through -C"
+assert_eq "1" "$(deny Bash "git push --mirror origin")" "blocks a mirror push"
+assert_eq "1" "$(deny Bash "cd apps/web && git push --force")" "blocks force push inside a compound command"
+assert_eq "1" "$(deny Bash "git commit -m wip" main)" "blocks a direct commit on main"
+assert_eq "1" "$(deny Bash "git commit -am wip" staging)" "blocks a direct commit on staging"
+assert_eq "1" "$(deny Read ".env.local")" "blocks reading .env.local"
+assert_eq "1" "$(deny Write ".env")" "blocks writing .env"
+assert_eq "1" "$(deny Edit "apps/web/.env.production")" "blocks editing a nested .env"
+assert_eq "1" "$(deny Bash "cat .env")" "blocks catting .env"
+assert_eq "1" "$(deny Bash "tail -5 .env.local")" "blocks tailing a .env"
+
+# ─── must NOT block: the near-misses that make a guard unusable ────────────────
+assert_eq "0" "$(deny Bash "supabase db push --project-ref qrstuvwxyzabcdef")" "allows a push to a non-prod ref"
+assert_eq "0" "$(deny Bash "git commit -m wip")" "allows a commit on a feature branch"
+assert_eq "0" "$(deny Bash "git push origin feature/x")" "allows a normal push"
+assert_eq "0" "$(deny Bash "git push --follow-tags")" "allows --follow-tags despite containing -f"
+assert_eq "0" "$(deny Read ".env.example")" "allows reading .env.example"
+assert_eq "0" "$(deny Bash "cat .env.example")" "allows catting .env.example"
+assert_eq "0" "$(deny Write "src/environment.ts")" "allows a file merely containing 'environment'"
+assert_eq "0" "$(deny Bash "echo 'force push is banned'")" "allows prose mentioning force push"
+assert_eq "0" "$(deny Bash "git commit -m 'do not force push'")" "allows a commit message mentioning force push"
+assert_eq "0" "$(deny Bash "supabase db reset")" "allows a local reset"
+assert_eq "0" "$(deny Bash "pnpm verify")" "allows the gate command"
+assert_eq "0" "$(deny Bash "pnpm test:db")" "allows the db test gate"
+assert_eq "0" "$(deny Bash "git log --oneline")" "allows reading history"
+
+# ─── an empty prod ref must not deny everything ───────────────────────────────
+assert_eq "0" "$(forge_guard_check Bash "pnpm verify" "" feature/x >/dev/null 2>&1; echo $?)" \
+  "an unset prod ref does not match every command"
+assert_eq "0" "$(forge_guard_check Bash "supabase db push" "" feature/x >/dev/null 2>&1; echo $?)" \
+  "an unset prod ref does not block supabase entirely"
+
+# ─── CI escape hatch ──────────────────────────────────────────────────────────
+assert_eq "0" "$(CI=true forge_guard_check Bash "supabase db push --project-ref $PROD" "$PROD" main >/dev/null 2>&1; echo $?)" \
+  "allows the prod push when CI=true"
+
+# ─── reasons are actionable ───────────────────────────────────────────────────
+assert_contains "$(why Bash "supabase db push --project-ref $PROD")" "production" "prod deny reason names production"
+assert_contains "$(why Bash "git commit -m wip" main)" "staging" "main-commit reason points at the right branch"
+assert_contains "$(why Read ".env.local")" ".env" "env deny reason names the file class"
+
+# grep/sed/awk dump a file just as effectively as cat. Found by probing cases the
+# original assertions missed.
+assert_eq "1" "$(deny Bash "grep SUPABASE .env")" "blocks grepping a .env"
+assert_eq "1" "$(deny Bash "sed -n 1p .env.local")" "blocks sed on a .env"
+assert_eq "1" "$(deny Bash "awk '{print}' .env")" "blocks awk on a .env"
+assert_eq "0" "$(deny Bash "grep -rn TODO src/")" "allows an ordinary grep"
+assert_eq "0" "$(deny Bash "grep KEY .env.example")" "allows grepping .env.example"
+assert_eq "0" "$(deny Bash "vercel env add NEXT_PUBLIC_X production")" "allows vercel env commands"
+
+# ─── the hook wrapper, driven with real PreToolUse payloads ───────────────────
+GFIX="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$GFIX/.forge"
+jq -n '{project:"acme",supabase:{prod:"abcdefghijklmnop"}}' > "$GFIX/.forge/config.json"
+git -C "$GFIX" init -q -b main
+git -C "$GFIX" add -A >/dev/null 2>&1
+git -C "$GFIX" -c user.email=t@t -c user.name=t commit -q -m init
+
+fire() {  # fire <tool> <json-input-object>
+  jq -n --arg c "$GFIX" --arg t "$1" --argjson i "$2" \
+    '{cwd:$c,session_id:"s1",hook_event_name:"PreToolUse",tool_name:$t,tool_input:$i}' \
+    | bash forge/hooks/scripts/guard.sh
+}
+
+D="$(fire Bash '{"command":"supabase db push --project-ref abcdefghijklmnop"}')"
+assert_eq "deny" "$(printf '%s' "$D" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a prod migration"
+assert_eq "PreToolUse" "$(printf '%s' "$D" | jq -r '.hookSpecificOutput.hookEventName')" "wrapper names the hook event"
+assert_contains "$(printf '%s' "$D" | jq -r '.hookSpecificOutput.permissionDecisionReason')" "production" "the reason reaches the model"
+
+assert_eq "" "$(fire Bash '{"command":"pnpm verify"}')" "wrapper stays silent on an allowed command"
+assert_eq "0" "$(fire Bash '{"command":"pnpm verify"}' >/dev/null 2>&1; echo $?)" "wrapper exits 0 when allowing"
+
+# On main, a commit is denied; the branch comes from real git state, not the payload
+CM="$(fire Bash '{"command":"git commit -m wip"}')"
+assert_eq "deny" "$(printf '%s' "$CM" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper reads the real branch and denies a commit on main"
+
+EN="$(fire Read '{"file_path":".env.local"}')"
+assert_eq "deny" "$(printf '%s' "$EN" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a .env read"
+
+# A tool it does not police must pass through untouched
+assert_eq "" "$(fire Glob '{"pattern":"**/*.ts"}')" "wrapper ignores tools it does not police"
+
+# Outside a forge project it must do nothing at all
+OUTSIDE="$(jq -n '{cwd:"/tmp",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:"git push --force"}}' \
+  | bash forge/hooks/scripts/guard.sh; echo "exit=$?")"
+assert_eq "exit=0" "$OUTSIDE" "no output and exit 0 outside a forge project"
+
+# Malformed input must never block
+BADIN="$(printf 'not json' | bash forge/hooks/scripts/guard.sh; echo "exit=$?")"
+assert_eq "exit=0" "$BADIN" "malformed hook input never blocks"
+
+rm -rf "$GFIX"

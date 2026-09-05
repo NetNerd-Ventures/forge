@@ -131,7 +131,7 @@ This is the highest-risk script in forge. A false negative lets a production mig
 
 **Steps:**
 
-- [ ] **Step 1: Write the failing tests — every rule, and the near-misses that must NOT trigger**
+- [x] **Step 1: Write the failing tests — every rule, and the near-misses that must NOT trigger**
 
 `test/test_guard.sh`:
 
@@ -181,13 +181,13 @@ assert_contains "$(why Bash "supabase db push --project-ref $PROD")" "production
 assert_contains "$(why Bash "git commit -m wip" main)" "staging" "main-commit reason points at the right branch"
 ```
 
-- [ ] **Step 2: Run and verify it fails**
+- [x] **Step 2: Run and verify it fails**
 
 ```bash
 bash test/run.sh
 ```
 
-- [ ] **Step 3: Implement `forge/lib/guardrules.sh`**
+- [x] **Step 3: Implement `forge/lib/guardrules.sh`**
 
 Rules, evaluated in order; the first match denies:
 1. If `CI` is set and non-empty → return 0 immediately (CI is where prod migrations legitimately run).
@@ -199,7 +199,7 @@ Rules, evaluated in order; the first match denies:
 
 Match on word boundaries, not bare substrings — `assert` cases above pin the near-misses that a naive `case` statement gets wrong.
 
-- [ ] **Step 4: Implement `forge/hooks/scripts/guard.sh`**
+- [x] **Step 4: Implement `forge/hooks/scripts/guard.sh`**
 
 ```bash
 #!/usr/bin/env bash
@@ -237,14 +237,14 @@ jq -n --arg r "$reason" '{
 exit 0
 ```
 
-- [ ] **Step 5: Run and verify it passes**
+- [x] **Step 5: Run and verify it passes**
 
 ```bash
 bash test/run.sh
 ```
 Expected: all 24 assertions pass. Do not proceed with any failing near-miss assertion — a guard that blocks `pnpm verify` will be disabled within a day and then protects nothing.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add -A && git commit -m "feat: guard rails blocking prod migrations, force push, protected-branch commits and .env access"
