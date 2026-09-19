@@ -122,6 +122,28 @@ assert_contains "$OUT5" "needs admin:org: gh auth refresh -h github.com -s admin
 assert_eq "0" "$(grep -c 'actions/secrets/FORGE_' <<< "$OUT5")" "no secret is scoped before the admin:org check passes"
 unset FAKE_GH_ORG_SECRETS
 
+# a failed rulesets step (Step 5) must never mark .provisioned.pipeline true, and
+# must not be masked once fixed: a clean re-run applies the rulesets and sets the flag.
+_pipeline_env
+export FAKE_GH_ORG_SECRETS=200
+export FAKE_GH_FAIL=rulesets-fetch
+D5B="$(mktemp -d)"; _pipeline_mk "$D5B" single-tier NetNerd-Ventures
+rc=0
+OUT5B="$(bash forge/scripts/pipeline-github.sh "$D5B" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "a rulesets-step failure exits 1"
+assert_contains "$OUT5B" "pipeline: rulesets step failed — fix and re-run (nothing marked done)" "the rulesets failure prints the remediation message"
+assert_eq "0" "$(printf '%s' "$(jq -r '.provisioned.pipeline // "false"' "$D5B/.forge/config.json")" | grep -c '^true$')" ".provisioned.pipeline is NOT true after a rulesets failure"
+unset FAKE_GH_FAIL
+
+: > "$FAKE_GH_LOG"
+rc=0
+OUT5C="$(bash forge/scripts/pipeline-github.sh "$D5B" 2>&1)" || rc=$?
+assert_eq "0" "$rc" "re-running after clearing the rulesets failure succeeds"
+assert_eq "0" "$(grep -c 'rulesets step failed' <<< "$OUT5C")" "the cleared re-run no longer reports the rulesets failure"
+assert_eq "1" "$(grep -c 'contents/scripts/apply-rulesets.sh' "$FAKE_GH_LOG")" "the re-run actually fetches/applies the rulesets"
+assert_eq "true" "$(jq -r '.provisioned.pipeline' "$D5B/.forge/config.json")" ".provisioned.pipeline is true once the rulesets step succeeds"
+unset FAKE_GH_ORG_SECRETS
+
 # a private repo under another owner exits 1 naming transfer-repo.sh
 _pipeline_env
 export FAKE_GH_VISIBILITY=PRIVATE

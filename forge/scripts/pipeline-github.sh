@@ -144,11 +144,11 @@ else
 fi
 
 # 5. rulesets (Task 6) replace branch protection
-if [ -n "$DRY" ]; then
-  bash "$HERE/rulesets.sh" "$ROOT" --dry-run
-else
-  bash "$HERE/rulesets.sh" "$ROOT"
-fi
+RULESETS_FLAG=""
+[ -n "$DRY" ] && RULESETS_FLAG="--dry-run"
+# shellcheck disable=SC2086  # RULESETS_FLAG is either empty or one flag word, never split
+bash "$HERE/rulesets.sh" "$ROOT" $RULESETS_FLAG \
+  || { echo "pipeline: rulesets step failed — fix and re-run (nothing marked done)" >&2; exit 1; }
 
 # 6. what still needs a human
 DATABASE_URL_LINE=""

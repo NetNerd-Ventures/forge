@@ -107,6 +107,10 @@ case "$CMD" in
         echo "$DEREF_SHA"
         ;;
       repos/NetNerd-Ventures/forge-ci/contents/scripts/apply-rulesets.sh\?ref=*)
+        if [ "$FAIL" = "rulesets-fetch" ]; then
+          echo "fake gh: simulated failure fetching apply-rulesets.sh" >&2
+          exit 1
+        fi
         stub_script | base64
         ;;
       repos/NetNerd-Ventures/forge-ci/contents/rulesets/integration.json\?ref=*)
