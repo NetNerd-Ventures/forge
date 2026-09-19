@@ -1,0 +1,18 @@
+name: promote
+on:
+  push:
+    branches: [{{INTEGRATION}}]
+permissions:
+  contents: read
+jobs:
+  promote:
+    uses: NetNerd-Ventures/forge-ci/.github/workflows/promote.yml@{{FORGE_CI}}
+    with:
+      forge-ci-ref: {{FORGE_CI}}
+      integration-branch: {{INTEGRATION}}
+      production-branch: {{PRODUCTION}}
+      migrations-dir: {{MIGRATIONS_DIR}}
+      pr-title: Promote {{INTEGRATION}} to {{PRODUCTION}}
+    secrets:
+      app-id: ${{ secrets.FORGE_CI_APP_ID }}
+      app-private-key: ${{ secrets.FORGE_CI_APP_PRIVATE_KEY }}

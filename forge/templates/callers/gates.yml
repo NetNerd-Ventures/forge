@@ -1,0 +1,20 @@
+name: gates
+on:
+  push:
+    branches: ['**', '!gh-readonly-queue/**']
+  merge_group:
+concurrency:
+  group: gates-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  gates:
+    uses: NetNerd-Ventures/forge-ci/.github/workflows/gates.yml@{{FORGE_CI}}
+    with:
+      forge-ci-ref: {{FORGE_CI}}
+      package-manager: {{PKG}}
+      typecheck-command: {{PKG}} run typecheck
+      test-command: {{PKG}} run test
+      has-migrations: {{HAS_MIGRATIONS}}
+      migrations-dir: {{MIGRATIONS_DIR}}

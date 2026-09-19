@@ -1,0 +1,18 @@
+name: deploy-status
+on:
+  push:
+    branches: {{DEPLOY_BRANCHES}}
+permissions:
+  contents: read
+  issues: write
+jobs:
+  status:
+    uses: NetNerd-Ventures/forge-ci/.github/workflows/deploy-status.yml@{{FORGE_CI}}
+    with:
+      forge-ci-ref: {{FORGE_CI}}
+      integration-branch: {{INTEGRATION}}
+      production-branch: {{PRODUCTION}}
+      vercel-team-id: {{VERCEL_TEAM}}
+      vercel-projects: '{{VERCEL_PROJECTS}}'
+    secrets:
+      vercel-token: ${{ secrets.VERCEL_TOKEN }}

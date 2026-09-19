@@ -1,0 +1,23 @@
+name: migrate
+on:
+  push:
+    branches: {{DEPLOY_BRANCHES}}
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: Seed _migration_log with every existing migration file (first run on an adopted database)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  issues: write
+jobs:
+  migrate:
+    uses: NetNerd-Ventures/forge-ci/.github/workflows/migrate.yml@{{FORGE_CI}}
+    with:
+      forge-ci-ref: {{FORGE_CI}}
+      integration-branch: {{INTEGRATION}}
+      production-branch: {{PRODUCTION}}
+      migrations-dir: {{MIGRATIONS_DIR}}
+      bootstrap: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap || false }}
+    secrets: inherit
