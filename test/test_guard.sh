@@ -157,3 +157,21 @@ assert_eq "0" "$(forge_guard_check Bash 'bash .forge-ci/scripts/migrate.sh stagi
 assert_eq "1" "$(forge_guard_check mcp__claude_ai_Supabase__apply_migration '{"project_id":"prd","query":"select 1"}' prd feat main,staging staging >/dev/null; echo $?)" "MCP apply_migration on prod blocked"
 assert_eq "0" "$(forge_guard_check mcp__claude_ai_Supabase__apply_migration '{"project_id":"stg","query":"select 1"}' prd feat main,staging staging >/dev/null; echo $?)" "MCP apply_migration on staging allowed"
 assert_eq "1" "$(forge_guard_check Bash 'gh api -X DELETE repos/o/r/rulesets/42' prd feat main,staging staging >/dev/null; echo $?)" "ruleset deletion blocked"
+
+# ─── fix round 1: quote-stripping applies to every new rule, not just gh pr ───
+assert_eq "0" "$(forge_guard_check Bash 'grep -n "supabase db push" docs/x.md' prd feat main,staging staging >/dev/null; echo $?)" "grep for the phrase supabase db push is allowed"
+assert_eq "0" "$(forge_guard_check Bash 'git commit -m "feat(guard): block gh pr create/merge, supabase db push, migrate.sh production"' prd feat main,staging staging >/dev/null; echo $?)" "this task's own commit message is allowed"
+# known limitation: shell wrapper evades the rail — the guard strips quoted
+# substrings so a verb inside a commit message never trips it; the same stripping
+# means a command hidden entirely inside `bash -c "..."` has nothing left outside
+# the quotes to match. Documented, accepted, same class of gap as force-push via a
+# shell variable. This pins the CURRENT behaviour, not a goal.
+assert_eq "0" "$(forge_guard_check Bash 'bash -c "supabase db push"' prd feat main,staging staging >/dev/null; echo $?)" "known limitation: shell wrapper evades the rail"
+
+# ─── fix round 1: --dry-run exemption is scoped to its own command segment ────
+assert_eq "1" "$(forge_guard_check Bash 'migrate.sh production --yes; echo --dry-run' prd feat main,staging staging >/dev/null; echo $?)" "a later segment's --dry-run does not excuse an earlier production run"
+assert_eq "0" "$(forge_guard_check Bash './scripts/migrate.sh production --dry-run && echo done' prd feat main,staging staging >/dev/null; echo $?)" "--dry-run in the same segment allows a following segment"
+assert_eq "0" "$(forge_guard_check Bash 'bash .forge-ci/scripts/migrate.sh production --dry-run --json' prd feat main,staging staging >/dev/null; echo $?)" "migrate.sh production --dry-run --json allowed"
+
+# ─── fix round 1: ruleset DELETE is case-insensitive ───────────────────────────
+assert_eq "1" "$(forge_guard_check Bash 'gh api -x delete repos/o/r/rulesets/42' prd feat main,staging staging >/dev/null; echo $?)" "lowercase -x delete is also blocked"

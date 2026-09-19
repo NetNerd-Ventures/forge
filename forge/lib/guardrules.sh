@@ -25,12 +25,26 @@ _forge_has_force_flag() {
   printf '%s' "$1" | grep -qE "(^|[[:space:]])(--force|--force-with-lease|--mirror|-f)([[:space:]]|=|$)"
 }
 
-# _forge_is_gh_pr_verb <payload> <verb> — matches a real `gh pr <verb>` invocation.
-# Strips single- and double-quoted substrings first so a verb mentioned inside a
-# commit message (e.g. `git commit -m "gh pr create is banned"`) never matches.
+# _forge_strip_quotes <payload> — removes single- and double-quoted substrings, so a
+# verb or phrase mentioned inside a commit message, grep pattern, or echoed string
+# never matches a guard rule (`git commit -m "gh pr create is banned"`,
+# `grep -n "supabase db push" docs/x.md`).
+#
+# This is a rail, not a security boundary: `bash -c "supabase db push"` evades every
+# rule below, because stripping the quoted string removes the entire command,
+# leaving nothing outside the quotes to match against. That is an accepted,
+# documented gap — the same class as the pre-existing force-push rule, which a
+# command built from a shell variable also evades. The guard exists to catch
+# commands typed by hand, not to be adversarial-proof; see
+# `known limitation: shell wrapper evades the rail` in test/test_guard.sh.
+_forge_strip_quotes() {
+  printf '%s' "$1" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g"
+}
+
+# _forge_is_gh_pr_verb <payload> <verb> — matches a real `gh pr <verb>` invocation
+# against the quote-stripped payload.
 _forge_is_gh_pr_verb() {
-  printf '%s' "$1" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g" \
-    | grep -qE "(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+$2([[:space:]]|$)"
+  _forge_strip_quotes "$1" | grep -qE "(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+$2([[:space:]]|$)"
 }
 
 # _forge_has_word <payload> <regex> — word-boundary containment check. The boundary
@@ -66,6 +80,7 @@ forge_guard_check() {
   # repo may be trunk-based (main only) or use develop; telling someone to open a PR
   # into a branch that does not exist is worse than saying nothing.
   local protected="${5:-main,staging}" integration="${6:-staging}"
+  local stripped=""
 
   # CI is where production migrations legitimately run, behind the GitHub
   # environment approval. Nothing below applies there.
@@ -113,22 +128,32 @@ forge_guard_check() {
         return 1
       fi
 
+      # Rules 7-9 match against the quote-stripped payload, so a phrase inside a
+      # commit message or grep pattern never trips them (see _forge_strip_quotes).
+      stripped="$(_forge_strip_quotes "$payload")"
+
       # 7. supabase db push — migrations reach every remote database through
       #    migrate.yml on merge, never from a session, regardless of ref.
-      if _forge_has_word "$payload" "supabase[[:space:]]+db[[:space:]]+push"; then
+      if _forge_has_word "$stripped" "supabase[[:space:]]+db[[:space:]]+push"; then
         echo "Migrations reach every remote database through migrate.yml on merge. supabase db push is never run from a session."
         return 1
       fi
 
-      # 8. migrate.sh production — allowed only with --dry-run.
-      if _forge_has_word "$payload" "migrate\.sh[[:space:]]+production" \
-        && ! _forge_has_word "$payload" "--dry-run"; then
-        echo "migrate.sh production applies to production. Only CI runs it; use --dry-run here."
-        return 1
-      fi
+      # 8. migrate.sh production — allowed only when --dry-run is in the SAME
+      #    command segment. The payload is split on ; && || | so a later segment's
+      #    --dry-run cannot excuse an earlier, unqualified production run, e.g.
+      #    `migrate.sh production --yes; echo --dry-run` still blocks.
+      while IFS= read -r seg; do
+        if _forge_has_word "$seg" "migrate\.sh[[:space:]]+production" \
+          && ! _forge_has_word "$seg" "--dry-run"; then
+          echo "migrate.sh production applies to production. Only CI runs it; use --dry-run here."
+          return 1
+        fi
+      done < <(printf '%s\n' "$stripped" | sed -E 's/(;|&&|\|\||\|)/\n/g')
 
-      # 9. Deleting a GitHub ruleset removes the merge gate.
-      if _forge_has_word "$payload" "gh[[:space:]]+api.*-X[[:space:]]+DELETE.*rulesets"; then
+      # 9. Deleting a GitHub ruleset removes the merge gate. -X/DELETE are matched
+      #    case-insensitively — curl-style flags and verbs are often lowercased.
+      if printf '%s' "$stripped" | grep -qiE "(^|[^a-zA-Z0-9_])gh[[:space:]]+api.*-x[[:space:]]+delete.*rulesets([^a-zA-Z0-9_]|$)"; then
         echo "Rulesets are managed by forge (scripts/rulesets.sh). Deleting one removes the merge gate."
         return 1
       fi
