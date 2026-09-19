@@ -1,10 +1,19 @@
 {
   "project": "",
   "created": "",
-  "forgeVersion": "0.1.0",
+  "forgeVersion": "1.2.0",
   "branches": { "integration": "staging", "production": "main" },
   "supabase": { "staging": "", "prod": "" },
   "vercel": { "project": "", "org": "" },
   "github": { "owner": "", "repo": "" },
-  "provisioned": { "github": false, "supabase": false, "vercel": false }
+  "provisioned": { "github": false, "supabase": false, "vercel": false },
+  "pipeline": {
+    "mode": "two-tier",
+    "forgeCi": "v1",
+    "reviewRequired": true,
+    "packageManager": "pnpm",
+    "migrationsDir": "supabase/migrations",
+    "vercel": { "teamId": "", "projects": [] },
+    "extraGates": []
+  }
 }

@@ -31,4 +31,14 @@ echo 'not json' > "$FIX/.forge/config.json"
 assert_eq "1" "$(forge_config_set "$FIX" '.project' "x" >/dev/null 2>&1; echo $?)" "set refuses an unparseable config"
 assert_eq "not json" "$(cat "$FIX/.forge/config.json")" "unparseable config is left untouched"
 
+# Single-tier mode does not require supabase.staging
+ST="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$ST/.forge"
+cp forge/templates/repo/.forge/config.json "$ST/.forge/config.json"
+jq '.pipeline.mode="single-tier" | .branches.integration="main" | .branches.production="main" |
+    .project="acme" | .supabase.staging="" | .supabase.prod="klmnopqrst" |
+    .github.owner="andybass" | .github.repo="acme" | .vercel.project="acme"' \
+  "$ST/.forge/config.json" > "$ST/x" && mv "$ST/x" "$ST/.forge/config.json"
+assert_eq "0" "$(forge_config_validate "$ST" >/dev/null 2>&1; echo $?)" "single-tier config validates with empty supabase.staging"
+rm -rf "$ST"
+
 rm -rf "$FIX"
