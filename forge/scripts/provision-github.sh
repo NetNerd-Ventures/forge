@@ -4,6 +4,12 @@
 # protection and the environments are no longer set here — pipeline-github.sh
 # (rulesets + deployment-scoped environments) runs at the end. Resumable and
 # idempotent.
+#
+# .provisioned.github (repo/branch creation) and .provisioned.pipeline (the
+# pipeline-github.sh step) are tracked separately: pipeline-github.sh can fail
+# partway (admin:org, an owner outside NetNerd-Ventures) after the repo already
+# exists, and a re-run must retry the pipeline step rather than skip everything
+# because the repo itself is done.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
@@ -14,13 +20,32 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/provision-common.sh"
 
 forge_prov_init "${1:-}" || exit 1
-forge_prov_done "$ROOT" github && { forge_prov_skip github; exit 0; }
 
 OWNER="$(forge_config_get "$ROOT" '.github.owner')"
 [ -n "$OWNER" ] || OWNER="$(gh api user -q .login 2>/dev/null || echo unknown)"
 REPO="$(forge_config_get "$ROOT" '.github.repo')"
 [ -n "$REPO" ] || REPO="$PROJECT"
 MODE="$(forge_pipeline_mode "$ROOT")"
+
+PIPELINE_DONE="$(forge_config_get "$ROOT" '.provisioned.pipeline')"
+
+if forge_prov_done "$ROOT" github; then
+  if [ "$PIPELINE_DONE" = "true" ]; then
+    forge_prov_skip github
+    exit 0
+  fi
+
+  echo "github repo already provisioned for $PROJECT — resuming the pipeline step"
+  if [ -n "$DRY" ]; then
+    echo "[dry run] would run: pipeline-github.sh $ROOT --dry-run"
+    echo "[dry run] nothing was created"
+    exit 0
+  fi
+
+  bash "$HERE/pipeline-github.sh" "$ROOT" || exit 1
+  echo "==> github provisioned: https://github.com/$OWNER/$REPO"
+  exit 0
+fi
 
 cat <<PLAN
 ==> GitHub plan for $PROJECT

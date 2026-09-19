@@ -86,18 +86,22 @@ assert_contains "$OUT" "gh repo edit NetNerd-Ventures/acme --enable-auto-merge -
 assert_contains "$OUT" "gh variable set PIPELINE_ENABLED --body false" "dry-run prints the PIPELINE_ENABLED command"
 assert_eq "0" "$(grep -cE '^repo edit|^variable set|environments/.*/deployment-branch-policies$' "$FAKE_GH_LOG")" "dry-run's fake gh log has no write calls"
 
-# two-tier creates both environments; single-tier only production-db
+# two-tier creates both environments; single-tier only production-db — and each
+# environment gets EXACTLY ONE creating/configuring PUT (no separate bare-create PUT).
 _pipeline_env
 D2="$(mktemp -d)"; _pipeline_mk "$D2" two-tier NetNerd-Ventures
 OUT2="$(bash forge/scripts/pipeline-github.sh "$D2" 2>&1)"
 assert_contains "$OUT2" "environments/production-db" "two-tier creates the production-db environment"
 assert_contains "$OUT2" "environments/staging-db" "two-tier creates the staging-db environment"
+assert_eq "1" "$(grep -cE -- '-X PUT repos/[^ ]+/environments/production-db( |$)' "$FAKE_GH_LOG")" "exactly one PUT creates+configures production-db"
+assert_eq "1" "$(grep -cE -- '-X PUT repos/[^ ]+/environments/staging-db( |$)' "$FAKE_GH_LOG")" "exactly one PUT creates+configures staging-db"
 
 _pipeline_env
 D3="$(mktemp -d)"; _pipeline_mk "$D3" single-tier NetNerd-Ventures
 OUT3="$(bash forge/scripts/pipeline-github.sh "$D3" 2>&1)"
 assert_contains "$OUT3" "environments/production-db" "single-tier creates the production-db environment"
 assert_eq "0" "$(grep -c 'environments/staging-db' <<< "$OUT3")" "single-tier does not create a staging-db environment"
+assert_eq "1" "$(grep -cE -- '-X PUT repos/[^ ]+/environments/production-db( |$)' "$FAKE_GH_LOG")" "single-tier: exactly one PUT creates+configures production-db"
 
 # NetNerd-Ventures owner scopes five secrets when the probe answers 200
 _pipeline_env
@@ -136,6 +140,41 @@ OUT7="$(bash forge/scripts/pipeline-github.sh "$D7" 2>&1)"
 assert_eq "5" "$(grep -c '^gh secret set .* -R someone-else/acme$' <<< "$OUT7")" "public repo under another owner prints five per-repo secret fallback lines"
 assert_eq "per-repo" "$(jq -r '.deviations[0].secrets' "$D7/.forge/config.json")" "the per-repo secrets fallback is recorded as a deviation"
 unset FAKE_GH_VISIBILITY
+
+# --- resumability: a pipeline-step failure must not be masked by .provisioned.github ---
+# (a) the org-secrets probe answers 403 -> provision-github.sh exits 1 and does NOT
+#     mark .provisioned.pipeline true, even though the repo itself was created.
+_pipeline_env
+DR="$(mktemp -d)"; mkdir -p "$DR/.forge"
+jq -n '{project: "acme", branches: {integration: "main", production: "main"},
+  supabase: {staging: "", prod: ""}, vercel: {project: "", org: ""},
+  github: {owner: "NetNerd-Ventures", repo: "acme"},
+  provisioned: {github: false, supabase: false, vercel: false},
+  pipeline: {mode: "single-tier", forgeCi: "v1", reviewRequired: false, packageManager: "npm",
+    migrationsDir: "supabase/migrations", vercel: {teamId: "", projects: []}, extraGates: []}
+}' > "$DR/.forge/config.json"
+rc=0
+FORGE_ASSUME_YES=1 FAKE_GH_ORG_SECRETS=403 bash forge/scripts/provision-github.sh "$DR" > /dev/null 2>&1 || rc=$?
+assert_eq "1" "$rc" "a 403 on the org-secrets probe fails provision-github.sh"
+assert_eq "true" "$(jq -r '.provisioned.github' "$DR/.forge/config.json")" "the repo itself is still marked provisioned"
+assert_eq "0" "$(printf '%s' "$(jq -r '.provisioned.pipeline // "false"' "$DR/.forge/config.json")" | grep -c '^true$')" ".provisioned.pipeline is NOT true after the pipeline step fails"
+
+# (b) re-running with the probe now answering 200 resumes the pipeline step (it does not
+#     re-create the repo, but it does scope the five org secrets) and marks it done.
+: > "$FAKE_GH_LOG"
+rc=0
+FORGE_ASSUME_YES=1 FAKE_GH_ORG_SECRETS=200 bash forge/scripts/provision-github.sh "$DR" > /tmp/forge-test-resume-b.$$ 2>&1 || rc=$?
+assert_eq "0" "$rc" "re-running with the probe passing succeeds"
+assert_eq "5" "$(grep -c 'actions/secrets/FORGE_' /tmp/forge-test-resume-b.$$)" "resuming provision-github.sh applies the five org-secret PUTs"
+assert_eq "true" "$(jq -r '.provisioned.pipeline' "$DR/.forge/config.json")" ".provisioned.pipeline is true once the pipeline step succeeds"
+rm -f /tmp/forge-test-resume-b.$$
+
+# (c) a third run is a full skip — no gh calls logged at all.
+: > "$FAKE_GH_LOG"
+OUT_RESUME_C="$(FORGE_ASSUME_YES=1 bash forge/scripts/provision-github.sh "$DR" 2>&1)"
+assert_contains "$OUT_RESUME_C" "already provisioned" "a third run reports it is already fully provisioned"
+assert_eq "0" "$(wc -l < "$FAKE_GH_LOG" | tr -d ' ')" "a third, fully-provisioned run makes no gh calls at all"
+rm -rf "$DR"
 
 # single-tier provision-github.sh creates no staging branch (checked via its dry-run plan)
 D8="$(mktemp -d)"; mkdir -p "$D8/.forge"

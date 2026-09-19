@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pipeline-github.sh <project-root> [--dry-run]
+# pipeline-github.sh <project-root> [--dry-run] [--force]
 #
 # Provisions the pipeline-specific GitHub state that provision-github.sh's repo
 # creation does not cover: auto-merge, the deployment-branch-scoped environments,
@@ -7,6 +7,12 @@
 # live), org-scoped secrets (or a per-repo fallback for repos outside
 # NetNerd-Ventures), and the forge-ci rulesets. Idempotent: every action is
 # printed before it runs, so re-running is always safe.
+#
+# On full success (not --dry-run) this sets .provisioned.pipeline=true and, on
+# a later run, skips (message only) unless --force — this is a separate flag
+# from .provisioned.github so a run that fails partway (e.g. the admin:org
+# check, or an owner outside NetNerd-Ventures) is retried on the next
+# provision-github.sh invocation instead of silently skipping forever.
 #
 # The merge queue forge-ci relies on is org-only, so secrets are scoped to the
 # NetNerd-Ventures org. A repo owned elsewhere either needs transferring
@@ -24,21 +30,30 @@ ORG_SECRETS=(FORGE_CI_APP_ID FORGE_CI_APP_PRIVATE_KEY FORGE_REVIEW_OPENAI_API_KE
 
 _gh() { gh "$@"; }
 
-ROOT="${1:-}"; ACTION="${2:-}"
+ROOT="${1:-}"
 [ -n "$ROOT" ] && [ -f "$ROOT/.forge/config.json" ] || { echo "not a forge project: ${ROOT:-<none>}" >&2; exit 1; }
+shift || true
 ROOT="$(cd "$ROOT" && pwd)"
 
-case "$ACTION" in
-  "" | --dry-run) ;;
-  *) echo "usage: pipeline-github.sh <root> [--dry-run]" >&2; exit 1 ;;
-esac
 DRY=""
-[ "$ACTION" = "--dry-run" ] && DRY=1
+FORCE=""
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY=1 ;;
+    --force) FORCE=1 ;;
+    *) echo "usage: pipeline-github.sh <root> [--dry-run] [--force]" >&2; exit 1 ;;
+  esac
+done
 
 OWNER="$(forge_config_get "$ROOT" '.github.owner')"
 REPO="$(forge_config_get "$ROOT" '.github.repo')"
 [ -n "$OWNER" ] && [ -n "$REPO" ] || { echo "missing github.owner/github.repo in .forge/config.json" >&2; exit 1; }
 SLUG="$OWNER/$REPO"
+
+if [ "$(forge_config_get "$ROOT" '.provisioned.pipeline')" = "true" ] && [ -z "$FORCE" ]; then
+  echo "pipeline already provisioned for $SLUG — skipping (use --force to re-run)"
+  exit 0
+fi
 
 MODE="$(forge_pipeline_mode "$ROOT")"
 PRODUCTION="$(forge_config_get "$ROOT" '.branches.production')"; [ -n "$PRODUCTION" ] || PRODUCTION=main
@@ -75,10 +90,11 @@ echo "==> pipeline GitHub setup for $SLUG ($MODE)"
 # 1. auto-merge + delete-branch-on-merge, so the merge queue can clean up after itself
 act _gh repo edit "$SLUG" --enable-auto-merge --delete-branch-on-merge
 
-# 2. deployment environments, each scoped to the one branch that may deploy to it
+# 2. deployment environments, each scoped to the one branch that may deploy to it.
+# A single PUT both creates the environment and sets its branch policy (the API
+# upserts) — no separate bare-create PUT needed.
 add_environment() { # add_environment <name> <branch>
   local name="$1" branch="$2"
-  act _gh api -X PUT "repos/$SLUG/environments/$name"
   act_tolerate _gh api -X PUT "repos/$SLUG/environments/$name" \
     -f 'deployment_branch_policy[protected_branches]=false' \
     -f 'deployment_branch_policy[custom_branch_policies]=true'
@@ -135,12 +151,20 @@ else
 fi
 
 # 6. what still needs a human
+DATABASE_URL_LINE=""
+if [ "$(forge_config_get "$ROOT" '.provisioned.supabase')" != "true" ]; then
+  DATABASE_URL_LINE=$'\n  - add DATABASE_URL to each environment (provision-supabase.sh does this for you)'
+fi
 cat <<EOF
 
 ==> still needs a human for $SLUG
-  - install the FORGE_CI_APP on $SLUG (GitHub UI)
-  - add DATABASE_URL to each environment (provision-supabase.sh already does this
-    for you — check first)
+  - install the FORGE_CI_APP on $SLUG (GitHub UI)${DATABASE_URL_LINE}
   - add VERCEL_TOKEN
   - once the rulesets are live: gh variable set PIPELINE_ENABLED --body true -R $SLUG
 EOF
+
+# Full success (never in --dry-run) — tracked separately from .provisioned.github so
+# a partial failure above (admin:org, private-owner) is retried on the next run.
+if [ -z "$DRY" ]; then
+  forge_config_set "$ROOT" '.provisioned.pipeline' "true"
+fi
