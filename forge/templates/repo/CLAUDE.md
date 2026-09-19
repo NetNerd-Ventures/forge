@@ -3,23 +3,14 @@
 <!-- Replace this paragraph with what {{PROJECT}} actually is and who uses it. -->
 
 ## Branches
-
-- **`main`** — production. Deploys to the production Vercel environment and the
-  `{{PROJECT}}-prod` Supabase project.
-- **`staging`** — integration. This is the branch you open PRs against.
-- **`feature/*`** — working branches, cut from `staging`.
-
-Never commit directly to `main` or `staging`. Cut a branch and open a PR.
+Feature branches (`<you>/<topic>`) branch from `origin/{{INTEGRATION}}`. Pushing opens the PR; the pipeline merges it through the merge queue when the gates are green. Nobody pushes to `{{INTEGRATION}}` or `{{PRODUCTION}}`. The full loop: `docs/runbooks/developer-workflow.md`.
 
 ## Environments
-
-| Tier | Branch | App | Database |
+| Tier | Branch | DB | Migrations |
 |---|---|---|---|
-| local | `feature/*` | `pnpm dev` | `supabase start` (Docker) |
-| staging | `staging` | Vercel Preview | Supabase `{{PROJECT}}-staging` |
-| production | `main` | Vercel Production | Supabase `{{PROJECT}}-prod` |
-
-Both Supabase project refs are in `.forge/config.json`.
+| local | feature | `supabase start` | `supabase db reset` |
+| integration | `{{INTEGRATION}}` | Supabase `{{PROJECT}}-staging` (two-tier only) | `migrate.yml` on merge |
+| production | `{{PRODUCTION}}` | Supabase `{{PROJECT}}-prod` | `migrate.yml` on merge, after the promote PR is approved |
 
 ## Commands
 
@@ -62,9 +53,13 @@ Migrations flow one way: local → `staging` → `main`. Write and test locally 
 
 ## Never
 
-- Never commit directly to `main` or `staging`.
+- Never commit directly to `{{INTEGRATION}}` or `{{PRODUCTION}}`.
 - Never run a migration against the production Supabase ref by hand. CI does it,
-  behind the GitHub `production` environment approval.
+  through `migrate.yml` after the promote PR is approved.
+- Never open or merge PRs by hand (`gh pr create` / `gh pr merge`): the pipeline
+  opens them and humans merge in the GitHub UI.
+- Never apply migrations to a remote database from this machine; CI's migrate job
+  is the only writer of the ledger.
 - Never read or write `.env*` files. `.env.example` documents the shape.
 - Never force-push.
 - Never use the service-role key anywhere a browser can reach.

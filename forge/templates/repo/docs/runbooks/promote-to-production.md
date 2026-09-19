@@ -1,89 +1,93 @@
-# Runbook: promote staging to production
+# Runbook: promote to production
 
-Who runs this: a human. `/promote` automates the checks and opens the PR, but the
-production migration is applied by CI only after **you** approve the GitHub
-`production` environment.
+Who runs this: a human. The pipeline keeps a standing PR, titled **Promote
+`{{INTEGRATION}}` to `{{PRODUCTION}}`**, open whenever `{{INTEGRATION}}` is ahead
+of `{{PRODUCTION}}`. `/promote` runs the preflight checks below and opens or
+refreshes it; you are the one who approves and merges it.
 
-## Before you start
+## What refreshes the PR
 
-You need: push access to `{{PROJECT}}`, approver rights on the `production` GitHub
-environment, and the Supabase dashboard open for `{{PROJECT}}-prod`.
+Every merge to `{{INTEGRATION}}` regenerates the promote PR's body: the commit
+log and the list of migration files that would ship to production. There is
+nothing to create by hand — if the PR is missing, either there is nothing to
+promote or the pipeline is misconfigured.
 
-## 1. Confirm staging is actually green
+## Before you approve
 
-```bash
-git checkout staging && git pull
-pnpm verify
-gh run list --branch staging --limit 1
-```
+You need: push access to `{{PROJECT}}` and approver rights on the promote PR.
 
-All three must be clean. A green local run with a red CI run means something differs
-between your machine and CI — find out what before promoting, don't re-run until it
-passes.
+1. **Confirm the integration deployment is actually green.**
 
-## 2. Read the migration diff
+   ```bash
+   git fetch origin
+   gh pr checks --repo {{OWNER}}/{{PROJECT}} $(gh pr list --base {{PRODUCTION}} --head {{INTEGRATION}} --json number -q '.[0].number')
+   ```
 
-```bash
-git diff origin/main...staging -- supabase/migrations/
-```
+   `migrate` and `deploy-status` must both be green on the latest
+   `{{INTEGRATION}}` commit.
 
-For every migration about to reach production, answer:
+2. **Read the migration diff**, if the PR body lists any migration files.
+   For every migration about to reach production, answer:
+   - Does every new table have `enable row level security`?
+   - Does every new policy have a pgTAP test?
+   - Is anything destructive (`drop`, `truncate`, a narrowing `alter column`)?
+     If so, is there a decision record in `brain/Decisions/` saying what
+     happens to existing rows?
 
-- Does every new table have `enable row level security`?
-- Does every new policy have a pgTAP test?
-- Is anything destructive (`drop`, `truncate`, a narrowing `alter column`)? If so, is
-  there a decision record in `brain/Decisions/` saying what happens to existing rows?
-- Will it apply to a database that already has data, not just an empty one?
+   If you cannot answer all of these, stop and run `supabase-guardian`.
 
-If you cannot answer all four, stop and run `supabase-guardian`.
+3. **Read the commit log** in the PR body. Anything you did not expect is a
+   reason to stop and ask, not to approve.
 
-## 3. Read the commit diff
+## Who approves
 
-```bash
-git log --oneline origin/main..staging
-```
+Anyone with approver rights on the promote PR. There is no separate reviewer
+role in the pipeline config — approving is the point of no return, so read the
+checklist above before you click it.
 
-Anything here you did not expect is a reason to stop.
+## Approve and merge
 
-## 4. Open the promotion PR
+Approve the PR, then merge immediately. A new push to `{{INTEGRATION}}` after
+your approval dismisses it, so approve and merge in the same sitting.
+Auto-merge is never enabled on the promote PR — nothing reaches production
+without a person clicking Merge.
 
-```bash
-gh pr create --base main --head staging \
-  --title "Promote staging to production" \
-  --body "Commits and migrations listed below."
-```
+## What `migrate.yml` does after the merge
 
-Or run `/promote`, which does steps 1-4 and refuses if any precondition fails.
+The merge to `{{PRODUCTION}}` triggers `migrate.yml`, which applies every
+pending migration file to the production database using credentials that only
+exist for `{{PRODUCTION}}`, then verifies the migration ledger against the
+repo. `deploy-status.yml` runs alongside it and fails loudly if the production
+deployment never goes READY. Both open a GitHub issue if they fail.
 
-## 5. Merge and approve
-
-Merging to `main` triggers `deploy-production.yml`, which **pauses** on the
-`production` environment approval. Approve it only when you are ready for the
-migration to apply. Approving is the point of no return.
-
-## 6. Verify
+## Verify
 
 ```bash
 gh run watch
 curl -sS -o /dev/null -w '%{http_code}\n' https://<production-url>/api/health
-supabase migration list --project-ref <prod-ref>
 ```
 
-Health check returns 200, and the production migration list matches staging.
+Health check returns 200, and the `migrate` and `deploy-status` checks on the
+`{{PRODUCTION}}` commit are both green.
 
 ## If it goes wrong
 
-**The app is broken but the database is fine.** Revert the code and redeploy:
+**The app is broken but the database is fine.** Revert the code and let it
+flow back through the pipeline as a normal PR into `{{INTEGRATION}}`, then
+promote again:
 
 ```bash
-git revert <merge-sha> && git push
+git revert <merge-sha>
+git push -u origin <you>/revert-<topic>
 ```
 
-**The migration is the problem.** Do not revert it blindly — a reverting migration on
-a table that has taken writes can lose data. Write a *new* forward migration that
-fixes the problem, test it locally against a restored copy of the production
-snapshot, and promote that through the same path.
+**The migration is the problem.** Never delete rows from the migration ledger
+by hand, and do not revert the migration file blindly — a reverting migration
+on a table that has taken writes can lose data. Write a *new* forward
+migration that fixes the problem, test it locally against a restored copy of
+the production snapshot, and promote that through the same path: local →
+`{{INTEGRATION}}` → the promote PR.
 
 Supabase keeps automatic backups; restore is in the dashboard under Database →
-Backups. Restoring loses everything written since the snapshot, so treat it as the
-last option, and write down what you chose and why in `brain/Decisions/`.
+Backups. Restoring loses everything written since the snapshot, so treat it as
+the last option, and write down what you chose and why in `brain/Decisions/`.

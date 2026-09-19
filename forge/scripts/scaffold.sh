@@ -15,6 +15,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FORGE_ROOT="$(cd "$HERE/.." && pwd)"
 # shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
 . "$FORGE_ROOT/lib/config.sh"
+# shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
+. "$FORGE_ROOT/lib/pipeline.sh"
 
 TARGET="${1:-}"
 NAME="${2:-}"
@@ -78,13 +80,34 @@ mkdir -p "$TARGET/brain/Decisions" "$TARGET/brain/Technical" "$TARGET/brain/Proj
 [ -f "$BRAIN_TPL/Session-Log.md" ]  && cp "$BRAIN_TPL/Session-Log.md"  "$TARGET/brain/Project/Session-Log.md"
 [ -f "$BRAIN_TPL/_index.md" ]       && cp "$BRAIN_TPL/_index.md"       "$TARGET/brain/_index.md"
 
-# ── 5. substitute placeholders ───────────────────────────────────────────────
+# ── 5a. render the forge-ci caller workflows and the mode runbook ───────────
+# Must run before the placeholder substitution below so the copied runbook's
+# {{PROJECT}}/{{INTEGRATION}}/{{PRODUCTION}}/{{PKG}} placeholders get resolved
+# in the same pass as everything else. The overlaid .forge/config.json already
+# carries default branches (staging/main) and pipeline settings (forgeCi,
+# packageManager), so this needs no config write first.
+echo "==> rendering CI caller workflows"
+bash "$HERE/render-callers.sh" "$TARGET" --force
+
+MODE="$(forge_pipeline_mode "$TARGET")"
+RUNBOOK_SRC="$FORGE_ROOT/templates/runbooks/developer-workflow.$MODE.md"
+mkdir -p "$TARGET/docs/runbooks"
+[ -f "$RUNBOOK_SRC" ] && cp "$RUNBOOK_SRC" "$TARGET/docs/runbooks/developer-workflow.md"
+
+# ── 5b. substitute placeholders ──────────────────────────────────────────────
 echo "==> substituting placeholders"
+INTEGRATION="$(forge_config_get "$TARGET" '.branches.integration')"
+PRODUCTION="$(forge_config_get "$TARGET" '.branches.production')"; [ -n "$PRODUCTION" ] || PRODUCTION=main
+[ -n "$INTEGRATION" ] || INTEGRATION="$PRODUCTION"
+PKG="$(forge_pipeline_get "$TARGET" packageManager)"
 while IFS= read -r f; do
   LC_ALL=C sed -i '' \
     -e "s|{{PROJECT}}|${NAME}|g" \
     -e "s|{{OWNER}}|${OWNER}|g" \
     -e "s|{{DATE}}|${TODAY}|g" \
+    -e "s|{{INTEGRATION}}|${INTEGRATION}|g" \
+    -e "s|{{PRODUCTION}}|${PRODUCTION}|g" \
+    -e "s|{{PKG}}|${PKG}|g" \
     "$f" 2>/dev/null
 done < <(find "$TARGET" \
   \( -path "$TARGET/node_modules" -o -path "$TARGET/.git" -o -path "$TARGET/.next" \) -prune -o \
@@ -96,6 +119,7 @@ forge_config_set "$TARGET" '.project' "$NAME"
 forge_config_set "$TARGET" '.created' "$TODAY"
 forge_config_set "$TARGET" '.github.owner' "$OWNER"
 forge_config_set "$TARGET" '.github.repo' "$NAME"
+forge_config_set "$TARGET" '.pipeline.packageManager' pnpm
 
 # ── 7. gate tooling ──────────────────────────────────────────────────────────
 # create-next-app ships tsc and eslint but NOT prettier, vitest or playwright.
@@ -140,9 +164,9 @@ cat <<SUMMARY
   .forge/config.json              project identity (unprovisioned)
   brain/                          CONTEXT, STATE, Decisions/, Technical/
   docs/plans/_template.md         plan shape for /plan-execute
-  docs/runbooks/                  promote-to-production
+  docs/runbooks/                  developer-workflow, promote-to-production
   supabase/tests/                 pgTAP RLS example
-  .github/workflows/              ci, deploy-staging, deploy-production
+  .github/workflows/              $(RENDERED_CALLERS="$(find "$TARGET/.github/workflows" -maxdepth 1 -type f -name '*.yml' -exec basename {} .yml \; 2>/dev/null | sort | paste -sd, -)"; echo "${RENDERED_CALLERS//,/, }")
 
 Nothing has been provisioned. Next:
   provision-github.sh   $TARGET

@@ -22,8 +22,8 @@ paths: ["supabase/**", "**/*.sql"]
   the existing data.
 - Verify locally with `supabase db reset` before pushing — that proves the migration
   applies from scratch, not just against your current database.
-- Never apply a migration to the production ref by hand. CI applies it, behind the
-  GitHub `production` environment approval.
+- Never apply a migration to the production ref by hand. CI applies it, through
+  `migrate.yml` after the promote PR is approved.
 - Index any column used in a policy predicate. RLS predicates run on every row touched.
 
 ## Types

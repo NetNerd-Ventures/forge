@@ -23,3 +23,8 @@ M=docs/runbooks/forge-maintenance.md
 assert_eq "1" "$([ -f "$M" ] && echo 1 || echo 0)" "maintenance runbook exists"
 assert_contains "$(cat "$M")" "marketplace" "runbook covers the marketplace clone"
 assert_contains "$(cat "$M")" "install.sh" "runbook covers re-running the statusline installer"
+
+# The CLAUDE.md template must reflect the pipeline, not the old direct-deploy flow
+CM=forge/templates/repo/CLAUDE.md
+assert_eq "0" "$(grep -c 'deploy-production.yml' "$CM")" "CLAUDE.md template no longer mentions deploy-production.yml"
+assert_contains "$(cat "$CM")" "developer-workflow.md" "CLAUDE.md template points at the developer-workflow runbook"

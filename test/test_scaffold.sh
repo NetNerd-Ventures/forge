@@ -45,3 +45,14 @@ assert_contains "$(cat forge/templates/repo/.prettierignore)" "*.md" "prettier i
 # .ts must be in the substitution set or example tests keep their placeholders
 assert_contains "$(cat "$S")" "-name '*.ts'" "substitution covers TypeScript files"
 assert_contains "$(cat "$S")" "prettier --write" "scaffold formats the baseline so the first verify is green"
+
+# scaffold.sh renders the forge-ci caller workflows and the mode runbook
+FIX="$(cd "$(mktemp -d)" && pwd)"
+FORGE_SKIP_CLI=1 bash "$S" "$FIX" acme >/dev/null 2>&1
+assert_eq "1" "$([ -f "$FIX/.github/workflows/gates.yml" ] && echo 1 || echo 0)" "scaffold renders the gates caller"
+assert_eq "1" "$([ -f "$FIX/.github/workflows/promote.yml" ] && echo 1 || echo 0)" "scaffold default is two-tier (promote caller present)"
+assert_eq "0" "$([ -f "$FIX/.github/workflows/ci.yml" ] && echo 1 || echo 0)" "old ci.yml template is gone"
+assert_eq "1" "$([ -f "$FIX/.github/pull_request_template.md" ] && echo 1 || echo 0)" "PR template overlaid"
+assert_contains "$(cat "$FIX/docs/runbooks/developer-workflow.md")" "origin/staging" "runbook rendered for two-tier"
+assert_contains "$(jq -c '.permissions.deny' "$FIX/.claude/settings.json")" "gh pr create" "settings deny gh pr create"
+rm -rf "$FIX"
