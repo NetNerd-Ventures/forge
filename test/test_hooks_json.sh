@@ -18,7 +18,7 @@ done < <(jq -r '[.. | .command? // empty] | .[]' "$H")
 
 assert_eq "Write|Edit" "$(jq -r '.hooks.PostToolUse[0].matcher' "$H")" "post-edit is scoped to Write and Edit"
 assert_contains "$(jq -r '.hooks.Stop[0].hooks[0].command' "$H")" "--typecheck" "the Stop hook runs the typecheck mode"
-assert_eq "Bash|Write|Edit|Read" "$(jq -r '.hooks.PreToolUse[0].matcher' "$H")" "the guard covers the tools it polices"
+assert_eq "Bash|Write|Edit|Read|mcp__.*" "$(jq -r '.hooks.PreToolUse[0].matcher' "$H")" "the guard covers the tools it polices"
 
 # Every hook needs a timeout, or a hung script stalls the session
 assert_eq "0" "$(jq -r '[.. | objects | select(has("type") and .type == "command") | select(has("timeout") | not)] | length' "$H")" \

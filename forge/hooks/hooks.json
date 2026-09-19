@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|Write|Edit|Read",
+        "matcher": "Bash|Write|Edit|Read|mcp__.*",
         "hooks": [
           { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard.sh", "timeout": 10 }
         ]

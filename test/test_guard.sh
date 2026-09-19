@@ -24,7 +24,7 @@ assert_eq "1" "$(deny Bash "cat .env")" "blocks catting .env"
 assert_eq "1" "$(deny Bash "tail -5 .env.local")" "blocks tailing a .env"
 
 # ─── must NOT block: the near-misses that make a guard unusable ────────────────
-assert_eq "0" "$(deny Bash "supabase db push --project-ref qrstuvwxyzabcdef")" "allows a push to a non-prod ref"
+assert_eq "1" "$(deny Bash "supabase db push --project-ref qrstuvwxyzabcdef")" "supabase db push is blocked even for a non-prod ref"
 assert_eq "0" "$(deny Bash "git commit -m wip")" "allows a commit on a feature branch"
 assert_eq "0" "$(deny Bash "git push origin feature/x")" "allows a normal push"
 assert_eq "0" "$(deny Bash "git push --follow-tags")" "allows --follow-tags despite containing -f"
@@ -41,8 +41,8 @@ assert_eq "0" "$(deny Bash "git log --oneline")" "allows reading history"
 # ─── an empty prod ref must not deny everything ───────────────────────────────
 assert_eq "0" "$(forge_guard_check Bash "pnpm verify" "" feature/x >/dev/null 2>&1; echo $?)" \
   "an unset prod ref does not match every command"
-assert_eq "0" "$(forge_guard_check Bash "supabase db push" "" feature/x >/dev/null 2>&1; echo $?)" \
-  "an unset prod ref does not block supabase entirely"
+assert_eq "1" "$(forge_guard_check Bash "supabase db push" "" feature/x >/dev/null 2>&1; echo $?)" \
+  "supabase db push is blocked even with an unset prod ref"
 
 # ─── CI escape hatch ──────────────────────────────────────────────────────────
 assert_eq "0" "$(CI=true forge_guard_check Bash "supabase db push --project-ref $PROD" "$PROD" main >/dev/null 2>&1; echo $?)" \
@@ -142,3 +142,18 @@ assert_eq "deny" "$(printf '%s' "$R" | jq -r '.hookSpecificOutput.permissionDeci
 assert_contains "$(printf '%s' "$R" | jq -r '.hookSpecificOutput.permissionDecisionReason')" "into main" \
   "wrapper advice names the configured integration branch, not a phantom staging"
 rm -rf "$TFIX"
+
+# ─── Task 5: gh pr / supabase db push / migrate.sh production / MCP writes ────
+assert_eq "1" "$(forge_guard_check Bash 'gh pr create --base staging' prd feat main,staging staging >/dev/null; echo $?)" "gh pr create blocked"
+assert_eq "1" "$(forge_guard_check Bash 'gh pr merge 12 --merge' prd feat main,staging staging >/dev/null; echo $?)" "gh pr merge blocked"
+assert_eq "0" "$(forge_guard_check Bash 'gh pr list --state open' prd feat main,staging staging >/dev/null; echo $?)" "gh pr list allowed"
+assert_eq "0" "$(forge_guard_check Bash 'git commit -m "gh pr create is banned"' prd feat main,staging staging >/dev/null; echo $?)" "commit message mentioning gh pr create allowed"
+assert_eq "0" "$(forge_guard_check Bash "git commit -m 'never gh pr create here'" prd feat main,staging staging >/dev/null; echo $?)" "single-quoted commit message allowed (the verb is inside quotes)"
+assert_eq "1" "$(forge_guard_check Bash 'supabase db push --linked' prd feat main,staging staging >/dev/null; echo $?)" "supabase db push blocked"
+assert_eq "0" "$(forge_guard_check Bash 'supabase db reset' prd feat main,staging staging >/dev/null; echo $?)" "supabase db reset allowed"
+assert_eq "1" "$(forge_guard_check Bash 'bash scripts/migrate.sh production --yes' prd feat main,staging staging >/dev/null; echo $?)" "migrate.sh production blocked"
+assert_eq "0" "$(forge_guard_check Bash './scripts/migrate.sh production --dry-run' prd feat main,staging staging >/dev/null; echo $?)" "migrate.sh production --dry-run allowed"
+assert_eq "0" "$(forge_guard_check Bash 'bash .forge-ci/scripts/migrate.sh staging' prd feat main,staging staging >/dev/null; echo $?)" "migrate.sh staging allowed"
+assert_eq "1" "$(forge_guard_check mcp__claude_ai_Supabase__apply_migration '{"project_id":"prd","query":"select 1"}' prd feat main,staging staging >/dev/null; echo $?)" "MCP apply_migration on prod blocked"
+assert_eq "0" "$(forge_guard_check mcp__claude_ai_Supabase__apply_migration '{"project_id":"stg","query":"select 1"}' prd feat main,staging staging >/dev/null; echo $?)" "MCP apply_migration on staging allowed"
+assert_eq "1" "$(forge_guard_check Bash 'gh api -X DELETE repos/o/r/rulesets/42' prd feat main,staging staging >/dev/null; echo $?)" "ruleset deletion blocked"

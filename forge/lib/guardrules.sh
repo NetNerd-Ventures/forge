@@ -25,6 +25,22 @@ _forge_has_force_flag() {
   printf '%s' "$1" | grep -qE "(^|[[:space:]])(--force|--force-with-lease|--mirror|-f)([[:space:]]|=|$)"
 }
 
+# _forge_is_gh_pr_verb <payload> <verb> — matches a real `gh pr <verb>` invocation.
+# Strips single- and double-quoted substrings first so a verb mentioned inside a
+# commit message (e.g. `git commit -m "gh pr create is banned"`) never matches.
+_forge_is_gh_pr_verb() {
+  printf '%s' "$1" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g" \
+    | grep -qE "(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+$2([[:space:]]|$)"
+}
+
+# _forge_has_word <payload> <regex> — word-boundary containment check. The boundary
+# is "not an identifier character" rather than whitespace-only, so it still matches
+# a path like `scripts/migrate.sh production` (preceded by `/`) or a flag glued to
+# a path suffix like `rulesets/42` (followed by `/`).
+_forge_has_word() {
+  printf '%s' "$1" | grep -qE "(^|[^a-zA-Z0-9_])$2([^a-zA-Z0-9_]|$)"
+}
+
 # _forge_is_protected <branch> <comma-separated list>
 _forge_is_protected() {
   local branch="$1" list="$2" item
@@ -82,6 +98,45 @@ forge_guard_check() {
         && printf '%s' "$payload" | grep -qE "\.env(\.[a-zA-Z0-9_-]+)?([^a-zA-Z0-9._-]|$)" \
         && ! printf '%s' "$payload" | grep -qE "\.env\.(example|sample|template)"; then
         echo "That reads a .env file. Secrets never enter this session — .env.example documents the shape."
+        return 1
+      fi
+
+      # 5. Opening a PR by hand. The pipeline opens PRs on push (open-pr.yml).
+      if _forge_is_gh_pr_verb "$payload" create; then
+        echo "The pipeline opens the PR when you push the branch (open-pr.yml). Do not gh pr create."
+        return 1
+      fi
+
+      # 6. Merging by hand. Humans merge in the GitHub UI after checks and approval.
+      if _forge_is_gh_pr_verb "$payload" merge; then
+        echo "Merging happens in the GitHub UI after the required checks and approval. Do not gh pr merge."
+        return 1
+      fi
+
+      # 7. supabase db push — migrations reach every remote database through
+      #    migrate.yml on merge, never from a session, regardless of ref.
+      if _forge_has_word "$payload" "supabase[[:space:]]+db[[:space:]]+push"; then
+        echo "Migrations reach every remote database through migrate.yml on merge. supabase db push is never run from a session."
+        return 1
+      fi
+
+      # 8. migrate.sh production — allowed only with --dry-run.
+      if _forge_has_word "$payload" "migrate\.sh[[:space:]]+production" \
+        && ! _forge_has_word "$payload" "--dry-run"; then
+        echo "migrate.sh production applies to production. Only CI runs it; use --dry-run here."
+        return 1
+      fi
+
+      # 9. Deleting a GitHub ruleset removes the merge gate.
+      if _forge_has_word "$payload" "gh[[:space:]]+api.*-X[[:space:]]+DELETE.*rulesets"; then
+        echo "Rulesets are managed by forge (scripts/rulesets.sh). Deleting one removes the merge gate."
+        return 1
+      fi
+      ;;
+
+    mcp__*Supabase__apply_migration | mcp__*Supabase__execute_sql)
+      if [ -n "$prod" ] && printf '%s' "$payload" | grep -qF -- "$prod"; then
+        echo "This command names the production Supabase project ($prod). Migrations reach production through CI, behind the GitHub 'production' environment approval — see docs/runbooks/promote-to-production.md."
         return 1
       fi
       ;;

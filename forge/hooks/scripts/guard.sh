@@ -22,6 +22,7 @@ tool="$(forge_hook_field '.tool_name')"
 case "$tool" in
   Bash) payload="$(forge_hook_field '.tool_input.command')" ;;
   Read | Write | Edit) payload="$(forge_hook_field '.tool_input.file_path')" ;;
+  mcp__*) payload="$(printf '%s' "$FORGE_HOOK_JSON" | jq -c '.tool_input' 2>/dev/null)" ;;
   *) exit 0 ;;
 esac
 
