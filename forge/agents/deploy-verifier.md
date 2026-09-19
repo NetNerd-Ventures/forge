@@ -22,7 +22,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/deploy-facts.sh" <root> <staging|production>
 Returns `key=value` lines: `deployment_state`, `deployment_url`, `deployed_sha`,
 `branch_head`, `stale_deploy`, `root_status`, `health_status`,
 `deploy status (<name>)` (one per matching check-run on the branch tip),
-`ledger <target>: N applied, M unapplied`, `supabase_ref`.
+`ledger <target>: N applied, M unapplied, K orphans`, `supabase_ref`.
 
 ## 2. Report each check with its value
 

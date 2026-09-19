@@ -54,7 +54,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/deploy-facts.sh" <root> staging
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/deploy-facts.sh" <root> production
 ```
 
-Compare the `ledger <target>: N applied, M unapplied` line each run prints — it comes
+Compare the `ledger <target>: N applied, M unapplied, K orphans` line each run prints — it comes
 from forge-ci's `check-migration-drift.cjs --check-db` against `_migration_log`, the
 record CI actually maintains. If production is ahead of staging, something was applied
 out of band — that is a blocking finding regardless of the diff.

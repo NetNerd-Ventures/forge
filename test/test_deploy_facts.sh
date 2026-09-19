@@ -3,6 +3,21 @@ S=forge/scripts/deploy-facts.sh
 assert_eq "1" "$([ -x "$S" ] && echo 1 || echo 0)" "deploy-facts.sh is executable"
 assert_contains "$(cat "$S")" "FORGE_FAKE_CLI" "supports a stub mode for testing"
 
+# --- forge_ledger_summary: parses check-migration-drift.cjs's real --check-db
+# summary lines (plain text, not JSON) ------------------------------------------
+# shellcheck disable=SC1091
+. forge/lib/ledger.sh
+DRIFT_TEXT=$'Checked 12 migration files (highest number: 12).\nLedger _migration_log: 3 orphans, 2 unapplied.'
+LEDGER_LINE="$(forge_ledger_summary staging <<< "$DRIFT_TEXT")"
+assert_eq "ledger staging: 10 applied, 2 unapplied, 3 orphans" "$LEDGER_LINE" \
+  "parses check-migration-drift.cjs's Checked/Ledger summary lines"
+
+BAD_TEXT="some unrelated output"
+BAD_LINE="$(forge_ledger_summary production <<< "$BAD_TEXT")"; BAD_RC=$?
+assert_eq "1" "$BAD_RC" "returns non-zero when the summary lines are not found"
+assert_eq "ledger production: unavailable (unexpected check-migration-drift output)" "$BAD_LINE" \
+  "reports unavailable when the output does not match"
+
 FIX="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$FIX/.forge"
 jq -n '{project:"acme",supabase:{staging:"aaa",prod:"bbb"},vercel:{project:"acme"}}' > "$FIX/.forge/config.json"
 
@@ -22,6 +37,12 @@ assert_contains "$OUT" "ledger staging:" "reports the migration ledger"
 OUTNOENV="$(unset FORGE_FAKE_CLI; bash "$S" "$FIX" staging 2>&1)"
 assert_contains "$OUTNOENV" "ledger staging: unavailable (no scripts/.env.staging)" \
   "the ledger check says it could not find scripts/.env.staging"
+
+# With the env file present, FAKE mode still stubs the actual node call
+mkdir -p "$FIX/scripts"; echo "DATABASE_URL=postgres://fake" > "$FIX/scripts/.env.staging"
+OUTENV="$(FORGE_FAKE_CLI=1 bash "$S" "$FIX" staging)"
+assert_contains "$OUTENV" "orphans" "the ledger line reports orphans alongside applied/unapplied"
+rm -rf "$FIX/scripts"
 
 OUT2="$(FORGE_FAKE_CLI=1 bash "$S" "$FIX" production)"
 assert_contains "$OUT2" "supabase_ref=bbb" "uses the prod ref for production"

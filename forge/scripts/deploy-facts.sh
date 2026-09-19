@@ -16,6 +16,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/../lib/pipeline.sh"
 # shellcheck disable=SC1091
 . "$HERE/../lib/forgeci-cache.sh"
+# shellcheck disable=SC1091
+. "$HERE/../lib/ledger.sh"
 
 ROOT="${1:-}"
 ENVNAME="${2:-}"
@@ -126,7 +128,7 @@ ENVFILE="$ROOT/scripts/.env.$ENVNAME"
 if [ ! -f "$ENVFILE" ]; then
   echo "ledger ${ENVNAME}: unavailable (no scripts/.env.${ENVNAME})"
 elif [ -n "$FAKE" ]; then
-  echo "ledger ${ENVNAME}: 3 applied, 0 unapplied"
+  echo "ledger ${ENVNAME}: 3 applied, 0 unapplied, 0 orphans"
 else
   DATABASE_URL="$(grep -E '^DATABASE_URL=' "$ENVFILE" 2>/dev/null | tail -1 | cut -d= -f2-)"
   if [ -z "$DATABASE_URL" ]; then
@@ -140,16 +142,14 @@ else
       MIGRATIONS_DIR="$(forge_pipeline_get "$ROOT" migrationsDir)"; [ -n "$MIGRATIONS_DIR" ] || MIGRATIONS_DIR=supabase/migrations
       result=""
       if forge_ci_fetch_file "$SHA" "scripts/check-migration-drift.cjs" "$DRIFT_SCRIPT" 2>/dev/null; then
+        # Never --strict: an unapplied file is expected mid-promotion, not an
+        # error here. Ignore the exit code — a real DB failure still exits
+        # non-zero, but the "Checked ..."/"Ledger ..." summary lines print to
+        # stdout before it does, so the parser reads them regardless.
         result="$(REPO_ROOT="$ROOT" MIGRATIONS_DIR="$MIGRATIONS_DIR" DATABASE_URL="$DATABASE_URL" \
-          node "$DRIFT_SCRIPT" --check-db 2>/dev/null)"
+          node "$DRIFT_SCRIPT" --check-db 2>/dev/null || true)"
       fi
-      applied="$(jq -r '.applied // empty' <<<"$result" 2>/dev/null)"
-      unapplied="$(jq -r '.unapplied // empty' <<<"$result" 2>/dev/null)"
-      if [ -n "$applied" ] && [ -n "$unapplied" ]; then
-        echo "ledger ${ENVNAME}: ${applied} applied, ${unapplied} unapplied"
-      else
-        echo "ledger ${ENVNAME}: unavailable (check-migration-drift did not report)"
-      fi
+      forge_ledger_summary "$ENVNAME" <<< "$result"
     fi
   fi
 fi
