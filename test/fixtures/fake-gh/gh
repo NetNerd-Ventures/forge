@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Fake `gh` for test_rulesets.sh: logs every invocation to $FAKE_GH_LOG and
+# answers the handful of `gh api` calls rulesets.sh (and the cached
+# apply-rulesets.sh stub it fetches) make.
+set -uo pipefail
+
+LOG="${FAKE_GH_LOG:-/dev/null}"
+printf '%s\n' "$*" >> "$LOG"
+
+TAG_SHA="${FAKE_GH_TAG_SHA:-1111111111111111111111111111111111aaaa}"
+TAG_TYPE="${FAKE_GH_TAG_TYPE:-commit}"
+DEREF_SHA="${FAKE_GH_DEREF_SHA:-$TAG_SHA}"
+RULESETS_TSV="${FAKE_GH_RULESETS_TSV:-$(printf '1\tforge-ci: main')}"
+LIVE_CONTEXTS="${FAKE_GH_LIVE_CONTEXTS:-gates / typecheck,gates / unit tests,gates / migration drift,gates / gitleaks,gates / actionlint,build gates}"
+
+# The stub apply-rulesets.sh served via the contents endpoint: echoes its
+# args, and in --dry-run prints one fixed ruleset JSON per branch it is
+# asked to render followed by the upstream-shaped marker line.
+stub_script() {
+  cat <<'STUB'
+#!/usr/bin/env bash
+set -uo pipefail
+echo "ARGS: $*" >&2
+REPO="" MODE="" INTEGRATION="" PRODUCTION="" DRY_RUN=false
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --repo) REPO="$2"; shift 2 ;;
+    --mode) MODE="$2"; shift 2 ;;
+    --integration) INTEGRATION="$2"; shift 2 ;;
+    --production) PRODUCTION="$2"; shift 2 ;;
+    --extra-gate) shift 2 ;;
+    --dry-run) DRY_RUN=true; shift ;;
+    *) shift ;;
+  esac
+done
+render() {
+  local branch="$1"
+  jq -n --arg branch "$branch" '{
+    name: ("forge-ci: " + $branch),
+    rules: [
+      {type: "required_status_checks", parameters: {required_status_checks: [
+        {context: "gates / typecheck"}, {context: "gates / unit tests"},
+        {context: "gates / migration drift"}, {context: "gates / gitleaks"},
+        {context: "gates / actionlint"}, {context: "build gates"}
+      ]}},
+      {type: "pull_request", parameters: {required_approving_review_count: 1}}
+    ]
+  }'
+}
+apply_or_print() {
+  local branch="$1" body
+  body="$(render "$branch")"
+  if [ "$DRY_RUN" = true ]; then
+    printf '%s\n' "$body"
+    echo "# would apply ruleset 'forge-ci: $branch' to $REPO"
+  fi
+}
+if [ "$MODE" = two-tier ]; then
+  apply_or_print "$INTEGRATION"
+  apply_or_print "$PRODUCTION"
+else
+  apply_or_print "$PRODUCTION"
+fi
+STUB
+}
+
+tiny_template() {
+  echo '{"name":"placeholder","conditions":{"ref_name":{"include":[],"exclude":[]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[]}}]}'
+}
+
+if [ "${1:-}" != "api" ]; then
+  echo "fake gh: unsupported command: $*" >&2
+  exit 1
+fi
+shift
+
+path="${1:-}"; shift || true
+
+case "$path" in
+  repos/NetNerd-Ventures/forge-ci/git/ref/tags/*)
+    case " $* " in
+      *" -q .object.sha"*) echo "$TAG_SHA" ;;
+      *" -q .object.type"*) echo "$TAG_TYPE" ;;
+      *) echo "{}" ;;
+    esac
+    ;;
+  repos/NetNerd-Ventures/forge-ci/git/tags/*)
+    echo "$DEREF_SHA"
+    ;;
+  repos/NetNerd-Ventures/forge-ci/contents/scripts/apply-rulesets.sh\?ref=*)
+    stub_script | base64
+    ;;
+  repos/NetNerd-Ventures/forge-ci/contents/rulesets/integration.json\?ref=*)
+    tiny_template | base64
+    ;;
+  repos/NetNerd-Ventures/forge-ci/contents/rulesets/production.json\?ref=*)
+    tiny_template | base64
+    ;;
+  repos/*/rulesets)
+    printf '%s\n' "$RULESETS_TSV"
+    ;;
+  repos/*/rulesets/*)
+    id="${path##*/}"
+    ctx_json="[]"
+    IFS=',' read -r -a ctxs <<< "$LIVE_CONTEXTS"
+    for c in "${ctxs[@]}"; do
+      [ -n "$c" ] || continue
+      ctx_json="$(jq -c --arg c "$c" '. + [{context: $c}]' <<<"$ctx_json")"
+    done
+    jq -n --argjson checks "$ctx_json" --arg id "$id" '{
+      id: ($id | tonumber),
+      name: "forge-ci: main",
+      rules: [
+        {type: "required_status_checks", parameters: {required_status_checks: $checks}},
+        {type: "pull_request", parameters: {required_approving_review_count: 1}}
+      ]
+    }'
+    ;;
+  *)
+    echo "fake gh: unknown path: $path ($*)" >&2
+    exit 1
+    ;;
+esac
