@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # provision-github.sh <project-root>
-# Creates the private repo, the staging branch, branch protection on main, and the
-# production environment. Resumable and idempotent.
+# Creates the private repo and, in two-tier mode, the staging branch. Branch
+# protection and the environments are no longer set here — pipeline-github.sh
+# (rulesets + deployment-scoped environments) runs at the end. Resumable and
+# idempotent.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
 . "$HERE/../lib/config.sh"
+# shellcheck disable=SC1091
+. "$HERE/../lib/pipeline.sh"
 # shellcheck disable=SC1091
 . "$HERE/provision-common.sh"
 
@@ -16,6 +20,7 @@ OWNER="$(forge_config_get "$ROOT" '.github.owner')"
 [ -n "$OWNER" ] || OWNER="$(gh api user -q .login 2>/dev/null || echo unknown)"
 REPO="$(forge_config_get "$ROOT" '.github.repo')"
 [ -n "$REPO" ] || REPO="$PROJECT"
+MODE="$(forge_pipeline_mode "$ROOT")"
 
 cat <<PLAN
 ==> GitHub plan for $PROJECT
@@ -23,15 +28,22 @@ cat <<PLAN
   repository        $OWNER/$REPO
   visibility        private
   default branch    main   (production)
-  extra branch      staging (integration)
-  protection        main requires the CI check and blocks force-push
-  environment       production, with required reviewers
+PLAN
+if [ "$MODE" = "two-tier" ]; then
+  echo "  extra branch      staging (integration)"
+fi
+cat <<PLAN
+  pipeline setup    auto-merge, deployment environments, PIPELINE_ENABLED,
+                    secret scoping and rulesets (via pipeline-github.sh)
 
 PLAN
 
 if [ -n "$DRY" ]; then
   echo "[dry run] would run: gh repo create $OWNER/$REPO --private --source=. --remote=origin --push"
-  echo "[dry run] would create branch staging, protect main, and add the production environment"
+  if [ "$MODE" = "two-tier" ]; then
+    echo "[dry run] would create branch staging"
+  fi
+  echo "[dry run] would run: pipeline-github.sh $ROOT --dry-run"
   echo "[dry run] nothing was created"
   exit 0
 fi
@@ -44,21 +56,14 @@ forge_confirm "Create $OWNER/$REPO on GitHub?" || exit 1
   gh repo create "$OWNER/$REPO" --private --source=. --remote=origin --push
 ) || exit 1
 
-( cd "$ROOT" && git checkout -q -b staging && git push -q -u origin staging && git checkout -q main ) || true
-
-gh api -X PUT "repos/$OWNER/$REPO/branches/main/protection" \
-  -F "required_status_checks[strict]=true" \
-  -f "required_status_checks[contexts][]=verify" \
-  -F "enforce_admins=false" \
-  -F "required_pull_request_reviews[required_approving_review_count]=0" \
-  -F "restrictions=null" \
-  -F "allow_force_pushes=false" >/dev/null 2>&1 \
-  || echo "note: could not set branch protection (private repos need a paid plan for this API)"
-
-gh api -X PUT "repos/$OWNER/$REPO/environments/production" >/dev/null 2>&1 \
-  || echo "note: could not create the production environment automatically — create it by hand"
+if [ "$MODE" = "two-tier" ]; then
+  ( cd "$ROOT" && git checkout -q -b staging && git push -q -u origin staging && git checkout -q main ) || true
+fi
 
 forge_config_set "$ROOT" '.github.owner' "$OWNER"
 forge_config_set "$ROOT" '.github.repo' "$REPO"
 forge_config_set "$ROOT" '.provisioned.github' "true"
+
+bash "$HERE/pipeline-github.sh" "$ROOT" || exit 1
+
 echo "==> github provisioned: https://github.com/$OWNER/$REPO"

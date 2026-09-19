@@ -51,3 +51,133 @@ assert_contains "$UNATTENDED" "nothing was created" "an unattended real run says
 assert_eq "0" "$(printf '%s' "$UNATTENDED" | grep -c 'unbound variable' || true)" "declining does not crash on an unbound variable"
 assert_eq "false" "$(jq -r '.provisioned.github' "$FIX3/.forge/config.json")" "an unattended run leaves nothing provisioned"
 rm -rf "$FIX3"
+
+# --- pipeline-github.sh / transfer-repo.sh, driven by the fake gh -------------
+
+FAKE_GH_DIR="$(cd test/fixtures/fake-gh && pwd)"
+
+_pipeline_env() {
+  export PATH="$FAKE_GH_DIR:$PATH"
+  export XDG_CACHE_HOME; XDG_CACHE_HOME="$(mktemp -d)"
+  export FAKE_GH_LOG; FAKE_GH_LOG="$(mktemp)"
+  unset FAKE_GH_VISIBILITY FAKE_GH_ORG_SECRETS FAKE_GH_REPO_ID FAKE_GH_VARIABLE_PIPELINE_ENABLED FAKE_GH_FAIL
+}
+
+_pipeline_mk() { # _pipeline_mk <dir> <mode> <owner>
+  local d="$1" mode="$2" owner="$3"
+  mkdir -p "$d/.forge"
+  jq -n --arg mode "$mode" --arg owner "$owner" '{
+    project: "acme",
+    branches: {integration: "staging", production: "main"},
+    supabase: {staging: "", prod: ""},
+    vercel: {project: "", org: ""},
+    github: {owner: $owner, repo: "acme"},
+    provisioned: {github: false, supabase: false, vercel: false},
+    pipeline: {mode: $mode, forgeCi: "v1", reviewRequired: false, packageManager: "npm",
+      migrationsDir: "supabase/migrations", vercel: {teamId: "", projects: []}, extraGates: []}
+  }' > "$d/.forge/config.json"
+}
+
+# dry-run prints every intended command and makes none
+_pipeline_env
+D="$(mktemp -d)"; _pipeline_mk "$D" two-tier NetNerd-Ventures
+OUT="$(bash forge/scripts/pipeline-github.sh "$D" --dry-run 2>&1)"
+assert_contains "$OUT" "gh repo edit NetNerd-Ventures/acme --enable-auto-merge --delete-branch-on-merge" "dry-run prints the repo-edit command"
+assert_contains "$OUT" "gh variable set PIPELINE_ENABLED --body false" "dry-run prints the PIPELINE_ENABLED command"
+assert_eq "0" "$(grep -cE '^repo edit|^variable set|environments/.*/deployment-branch-policies$' "$FAKE_GH_LOG")" "dry-run's fake gh log has no write calls"
+
+# two-tier creates both environments; single-tier only production-db
+_pipeline_env
+D2="$(mktemp -d)"; _pipeline_mk "$D2" two-tier NetNerd-Ventures
+OUT2="$(bash forge/scripts/pipeline-github.sh "$D2" 2>&1)"
+assert_contains "$OUT2" "environments/production-db" "two-tier creates the production-db environment"
+assert_contains "$OUT2" "environments/staging-db" "two-tier creates the staging-db environment"
+
+_pipeline_env
+D3="$(mktemp -d)"; _pipeline_mk "$D3" single-tier NetNerd-Ventures
+OUT3="$(bash forge/scripts/pipeline-github.sh "$D3" 2>&1)"
+assert_contains "$OUT3" "environments/production-db" "single-tier creates the production-db environment"
+assert_eq "0" "$(grep -c 'environments/staging-db' <<< "$OUT3")" "single-tier does not create a staging-db environment"
+
+# NetNerd-Ventures owner scopes five secrets when the probe answers 200
+_pipeline_env
+export FAKE_GH_ORG_SECRETS=200
+D4="$(mktemp -d)"; _pipeline_mk "$D4" single-tier NetNerd-Ventures
+OUT4="$(bash forge/scripts/pipeline-github.sh "$D4" 2>&1)"
+assert_eq "5" "$(grep -c 'actions/secrets/FORGE_' <<< "$OUT4")" "five org secrets are scoped to the repo"
+unset FAKE_GH_ORG_SECRETS
+
+# ... and stops with the admin:org message when it answers 403
+_pipeline_env
+export FAKE_GH_ORG_SECRETS=403
+D5="$(mktemp -d)"; _pipeline_mk "$D5" single-tier NetNerd-Ventures
+rc=0
+OUT5="$(bash forge/scripts/pipeline-github.sh "$D5" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "a 403 on the org-secrets probe exits 1"
+assert_contains "$OUT5" "needs admin:org: gh auth refresh -h github.com -s admin:org" "the 403 case prints the admin:org remediation"
+assert_eq "0" "$(grep -c 'actions/secrets/FORGE_' <<< "$OUT5")" "no secret is scoped before the admin:org check passes"
+unset FAKE_GH_ORG_SECRETS
+
+# a private repo under another owner exits 1 naming transfer-repo.sh
+_pipeline_env
+export FAKE_GH_VISIBILITY=PRIVATE
+D6="$(mktemp -d)"; _pipeline_mk "$D6" single-tier someone-else
+rc=0
+OUT6="$(bash forge/scripts/pipeline-github.sh "$D6" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "a private repo under another owner exits 1"
+assert_contains "$OUT6" "transfer-repo.sh" "the private-owner case names transfer-repo.sh as the next step"
+unset FAKE_GH_VISIBILITY
+
+# a public repo under another owner prints the per-repo fallback and records the deviation
+_pipeline_env
+export FAKE_GH_VISIBILITY=PUBLIC
+D7="$(mktemp -d)"; _pipeline_mk "$D7" single-tier someone-else
+OUT7="$(bash forge/scripts/pipeline-github.sh "$D7" 2>&1)"
+assert_eq "5" "$(grep -c '^gh secret set .* -R someone-else/acme$' <<< "$OUT7")" "public repo under another owner prints five per-repo secret fallback lines"
+assert_eq "per-repo" "$(jq -r '.deviations[0].secrets' "$D7/.forge/config.json")" "the per-repo secrets fallback is recorded as a deviation"
+unset FAKE_GH_VISIBILITY
+
+# single-tier provision-github.sh creates no staging branch (checked via its dry-run plan)
+D8="$(mktemp -d)"; mkdir -p "$D8/.forge"
+cp forge/templates/repo/.forge/config.json "$D8/.forge/config.json"
+jq '.project="acme" | .pipeline.mode="single-tier"' "$D8/.forge/config.json" > "$D8/t" && mv "$D8/t" "$D8/.forge/config.json"
+OUT8="$(FORGE_DRY_RUN=1 bash forge/scripts/provision-github.sh "$D8" 2>&1)"
+assert_eq "0" "$(grep -c 'staging' <<< "$OUT8")" "single-tier provision-github.sh plan mentions no staging branch"
+rm -rf "$D8"
+
+# provision-supabase.sh (dry-run): DATABASE_URL is announced without a value, and no
+# SUPABASE_*_REF secret lines remain (those are gone — only DATABASE_URL is set now)
+D9="$(mktemp -d)"; mkdir -p "$D9/.forge"
+cp forge/templates/repo/.forge/config.json "$D9/.forge/config.json"
+jq '.project="acme"' "$D9/.forge/config.json" > "$D9/t" && mv "$D9/t" "$D9/.forge/config.json"
+OUT9="$(FORGE_DRY_RUN=1 bash forge/scripts/provision-supabase.sh "$D9" 2>&1)"
+assert_contains "$OUT9" "gh secret set DATABASE_URL --env production-db" "supabase dry-run announces DATABASE_URL for production-db"
+assert_eq "0" "$(grep -c 'postgresql://' <<< "$OUT9")" "the DATABASE_URL dry-run line never carries a constructed URL"
+assert_eq "0" "$(grep -cE 'SUPABASE_(STAGING|PROD)_REF|SUPABASE_ACCESS_TOKEN' <<< "$OUT9")" "supabase dry-run no longer mentions the removed SUPABASE_*_REF/ACCESS_TOKEN secrets"
+rm -rf "$D9"
+
+# DATABASE_URL must never be passed as a `gh secret set --body` argument (that would put
+# it in argv, visible to `ps`/`/proc`) — the real write pipes it on stdin instead, same
+# as the old code did for the raw password.
+assert_eq "0" "$(grep -c -- '--body' forge/scripts/provision-supabase.sh)" "provision-supabase.sh never passes a secret via --body (argv exposure)"
+# shellcheck disable=SC2016  # the single-quoted needle is a literal source snippet, not meant to expand
+assert_contains "$(cat forge/scripts/provision-supabase.sh)" 'printf '"'"'%s'"'"' "$url" | gh secret set DATABASE_URL' "DATABASE_URL is piped to gh secret set on stdin, not passed as an argument"
+
+# provision-vercel.sh (dry-run): announces the projects[0].id write
+D10="$(mktemp -d)"; mkdir -p "$D10/.forge"
+cp forge/templates/repo/.forge/config.json "$D10/.forge/config.json"
+jq '.project="acme"' "$D10/.forge/config.json" > "$D10/t" && mv "$D10/t" "$D10/.forge/config.json"
+OUT10="$(FORGE_DRY_RUN=1 bash forge/scripts/provision-vercel.sh "$D10" 2>&1)"
+assert_contains "$OUT10" "pipeline.vercel.projects[0].id" "vercel dry-run announces the pipeline.vercel.projects[0].id write"
+rm -rf "$D10"
+
+# transfer-repo.sh without --yes and "no" on stdin exits 1 and calls nothing
+_pipeline_env
+D11="$(mktemp -d)"; mkdir -p "$D11/.forge"
+jq -n '{project: "acme", github: {owner: "someone", repo: "acme"}}' > "$D11/.forge/config.json"
+rc=0
+OUT11="$(printf 'no\n' | bash forge/scripts/transfer-repo.sh "$D11" NetNerd-Ventures 2>&1)" || rc=$?
+assert_eq "1" "$rc" "declining the transfer confirmation exits 1"
+assert_contains "$OUT11" "declined — nothing was transferred" "declining says nothing was transferred"
+assert_eq "0" "$(wc -l < "$FAKE_GH_LOG" | tr -d ' ')" "declining the transfer calls gh nothing at all"
+assert_eq "someone" "$(jq -r '.github.owner' "$D11/.forge/config.json")" "declining the transfer leaves github.owner unchanged"

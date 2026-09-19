@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# pipeline-github.sh <project-root> [--dry-run]
+#
+# Provisions the pipeline-specific GitHub state that provision-github.sh's repo
+# creation does not cover: auto-merge, the deployment-branch-scoped environments,
+# PIPELINE_ENABLED (starts false — a human flips it on once the rulesets are
+# live), org-scoped secrets (or a per-repo fallback for repos outside
+# NetNerd-Ventures), and the forge-ci rulesets. Idempotent: every action is
+# printed before it runs, so re-running is always safe.
+#
+# The merge queue forge-ci relies on is org-only, so secrets are scoped to the
+# NetNerd-Ventures org. A repo owned elsewhere either needs transferring
+# (private) or falls back to per-repo secrets (public).
+set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FORGE_ROOT="$(cd "$HERE/.." && pwd)"
+# shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
+. "$FORGE_ROOT/lib/config.sh"
+# shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
+. "$FORGE_ROOT/lib/pipeline.sh"
+
+FORGE_ORG="NetNerd-Ventures"
+ORG_SECRETS=(FORGE_CI_APP_ID FORGE_CI_APP_PRIVATE_KEY FORGE_REVIEW_OPENAI_API_KEY FORGE_REVIEW_XAI_API_KEY FORGE_REVIEW_ANTHROPIC_API_KEY)
+
+_gh() { gh "$@"; }
+
+ROOT="${1:-}"; ACTION="${2:-}"
+[ -n "$ROOT" ] && [ -f "$ROOT/.forge/config.json" ] || { echo "not a forge project: ${ROOT:-<none>}" >&2; exit 1; }
+ROOT="$(cd "$ROOT" && pwd)"
+
+case "$ACTION" in
+  "" | --dry-run) ;;
+  *) echo "usage: pipeline-github.sh <root> [--dry-run]" >&2; exit 1 ;;
+esac
+DRY=""
+[ "$ACTION" = "--dry-run" ] && DRY=1
+
+OWNER="$(forge_config_get "$ROOT" '.github.owner')"
+REPO="$(forge_config_get "$ROOT" '.github.repo')"
+[ -n "$OWNER" ] && [ -n "$REPO" ] || { echo "missing github.owner/github.repo in .forge/config.json" >&2; exit 1; }
+SLUG="$OWNER/$REPO"
+
+MODE="$(forge_pipeline_mode "$ROOT")"
+PRODUCTION="$(forge_config_get "$ROOT" '.branches.production')"; [ -n "$PRODUCTION" ] || PRODUCTION=main
+INTEGRATION="$(forge_config_get "$ROOT" '.branches.integration')"; [ -n "$INTEGRATION" ] || INTEGRATION="$PRODUCTION"
+
+forge_pipeline_warnings "$ROOT"
+
+# act <gh ...> — prints the command, then runs it unless --dry-run.
+act() {
+  echo "$*"
+  [ -n "$DRY" ] && return 0
+  "$@"
+}
+
+# act_tolerate <gh ...> — like act, but a failure whose message mentions
+# "already exists" is not an error (idempotent re-run of a create call).
+act_tolerate() {
+  echo "$*"
+  [ -n "$DRY" ] && return 0
+  local out rc=0
+  out="$("$@" 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    if grep -qi 'already exists' <<< "$out"; then
+      return 0
+    fi
+    printf '%s\n' "$out" >&2
+    return "$rc"
+  fi
+  return 0
+}
+
+echo "==> pipeline GitHub setup for $SLUG ($MODE)"
+
+# 1. auto-merge + delete-branch-on-merge, so the merge queue can clean up after itself
+act _gh repo edit "$SLUG" --enable-auto-merge --delete-branch-on-merge
+
+# 2. deployment environments, each scoped to the one branch that may deploy to it
+add_environment() { # add_environment <name> <branch>
+  local name="$1" branch="$2"
+  act _gh api -X PUT "repos/$SLUG/environments/$name"
+  act_tolerate _gh api -X PUT "repos/$SLUG/environments/$name" \
+    -f 'deployment_branch_policy[protected_branches]=false' \
+    -f 'deployment_branch_policy[custom_branch_policies]=true'
+  act_tolerate _gh api -X POST "repos/$SLUG/environments/$name/deployment-branch-policies" -f "name=$branch"
+}
+add_environment production-db "$PRODUCTION"
+if [ "$MODE" = "two-tier" ]; then
+  add_environment staging-db "$INTEGRATION"
+fi
+
+# 3. PIPELINE_ENABLED starts false — the human flips it once the rulesets are live
+VAR_LIST="$(_gh variable list -R "$SLUG" 2>/dev/null || true)"
+if grep -q '^PIPELINE_ENABLED' <<< "$VAR_LIST"; then
+  echo "PIPELINE_ENABLED already set — skipping"
+else
+  act _gh variable set PIPELINE_ENABLED --body false -R "$SLUG"
+fi
+
+# 4. secrets need an org-scoped repo — the merge queue itself is org-only
+if [ "$OWNER" != "$FORGE_ORG" ]; then
+  VISIBILITY="$(_gh repo view "$SLUG" --json visibility -q .visibility 2>/dev/null || echo "")"
+  if [ "$VISIBILITY" = "PRIVATE" ]; then
+    echo "repo is private and owned by $OWNER, not $FORGE_ORG — org secrets and the merge queue need it transferred"
+    echo "next: bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/transfer-repo.sh\" $ROOT $FORGE_ORG"
+    exit 1
+  fi
+
+  echo "repo is public and owned by $OWNER, not $FORGE_ORG — falling back to per-repo secrets"
+  for s in "${ORG_SECRETS[@]}"; do
+    echo "gh secret set $s -R $SLUG"
+  done
+  NEW_DEVIATIONS="$(jq -c '(.deviations // []) + [{"secrets":"per-repo"}]' "$ROOT/.forge/config.json")"
+  forge_config_set_json "$ROOT" '.deviations' "$NEW_DEVIATIONS"
+else
+  PROBE_OUT="$(_gh api -H 'Accept: application/vnd.github+json' "orgs/$FORGE_ORG/actions/secrets" 2>&1)"
+  PROBE_RC=$?
+  if [ "$PROBE_RC" -ne 0 ]; then
+    printf '%s\n' "$PROBE_OUT" >&2
+    echo "needs admin:org: gh auth refresh -h github.com -s admin:org"
+    exit 1
+  fi
+
+  REPO_ID="$(_gh api "repos/$SLUG" -q .id)"
+  for s in "${ORG_SECRETS[@]}"; do
+    act _gh api -X PUT "orgs/$FORGE_ORG/actions/secrets/$s/repositories/$REPO_ID"
+  done
+fi
+
+# 5. rulesets (Task 6) replace branch protection
+if [ -n "$DRY" ]; then
+  bash "$HERE/rulesets.sh" "$ROOT" --dry-run
+else
+  bash "$HERE/rulesets.sh" "$ROOT"
+fi
+
+# 6. what still needs a human
+cat <<EOF
+
+==> still needs a human for $SLUG
+  - install the FORGE_CI_APP on $SLUG (GitHub UI)
+  - add DATABASE_URL to each environment (provision-supabase.sh already does this
+    for you — check first)
+  - add VERCEL_TOKEN
+  - once the rulesets are live: gh variable set PIPELINE_ENABLED --body true -R $SLUG
+EOF

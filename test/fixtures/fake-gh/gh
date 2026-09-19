@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Fake `gh` for test_rulesets.sh: logs every invocation to $FAKE_GH_LOG and
-# answers the handful of `gh api` calls rulesets.sh (and the cached
-# apply-rulesets.sh stub it fetches) make.
+# Fake `gh` for test_rulesets.sh and test_provision.sh: logs every invocation to
+# $FAKE_GH_LOG and answers the `gh api` / `gh repo` / `gh variable` / `gh secret`
+# calls that rulesets.sh, pipeline-github.sh, transfer-repo.sh and the
+# provision-*.sh scripts (and the cached apply-rulesets.sh stub it fetches) make.
 set -uo pipefail
 
 LOG="${FAKE_GH_LOG:-/dev/null}"
@@ -13,6 +14,10 @@ DEREF_SHA="${FAKE_GH_DEREF_SHA:-$TAG_SHA}"
 RULESETS_TSV="${FAKE_GH_RULESETS_TSV:-$(printf '1\tforge-ci: main')}"
 LIVE_CONTEXTS="${FAKE_GH_LIVE_CONTEXTS:-gates / typecheck,gates / unit tests,gates / migration drift,gates / gitleaks,gates / actionlint,build gates}"
 FAIL="${FAKE_GH_FAIL:-}"
+VISIBILITY="${FAKE_GH_VISIBILITY:-PRIVATE}"
+ORG_SECRETS="${FAKE_GH_ORG_SECRETS:-200}"
+REPO_ID="${FAKE_GH_REPO_ID:-1234}"
+VARIABLE_SET="${FAKE_GH_VARIABLE_PIPELINE_ENABLED:-}"
 
 # The stub apply-rulesets.sh served via the contents endpoint: echoes its
 # args, and in --dry-run prints one fixed ruleset JSON per branch it is
@@ -69,65 +74,151 @@ tiny_template() {
   echo '{"name":"placeholder","conditions":{"ref_name":{"include":[],"exclude":[]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[]}}]}'
 }
 
-if [ "${1:-}" != "api" ]; then
-  echo "fake gh: unsupported command: $*" >&2
-  exit 1
-fi
-shift
+CMD="${1:-}"
+[ $# -gt 0 ] && shift
 
-path="${1:-}"; shift || true
+case "$CMD" in
+  api)
+    # Find the first non-flag argument: the API path. Several callers put
+    # -X/-H/-f/-F/-q before the path (gh api -X PUT repos/...), so the path is
+    # not reliably argv[1] — scan for it instead of assuming position.
+    path=""
+    skip=0
+    for a in "$@"; do
+      if [ "$skip" = 1 ]; then skip=0; continue; fi
+      case "$a" in
+        -X | -H | -f | -F | -q) skip=1 ;;
+        --paginate) ;;
+        -*) ;;
+        *) path="$a"; break ;;
+      esac
+    done
 
-case "$path" in
-  repos/NetNerd-Ventures/forge-ci/git/ref/tags/*)
-    case " $* " in
-      *" -q .object.sha + \" \" + .object.type"*) echo "$TAG_SHA $TAG_TYPE" ;;
-      *" -q .object.sha"*) echo "$TAG_SHA" ;;
-      *" -q .object.type"*) echo "$TAG_TYPE" ;;
-      *) echo "{}" ;;
+    case "$path" in
+      repos/NetNerd-Ventures/forge-ci/git/ref/tags/*)
+        case " $* " in
+          *" -q .object.sha + \" \" + .object.type"*) echo "$TAG_SHA $TAG_TYPE" ;;
+          *" -q .object.sha"*) echo "$TAG_SHA" ;;
+          *" -q .object.type"*) echo "$TAG_TYPE" ;;
+          *) echo "{}" ;;
+        esac
+        ;;
+      repos/NetNerd-Ventures/forge-ci/git/tags/*)
+        echo "$DEREF_SHA"
+        ;;
+      repos/NetNerd-Ventures/forge-ci/contents/scripts/apply-rulesets.sh\?ref=*)
+        stub_script | base64
+        ;;
+      repos/NetNerd-Ventures/forge-ci/contents/rulesets/integration.json\?ref=*)
+        tiny_template | base64
+        ;;
+      repos/NetNerd-Ventures/forge-ci/contents/rulesets/production.json\?ref=*)
+        tiny_template | base64
+        ;;
+      repos/*/rulesets)
+        if [ "$FAIL" = "rulesets-list" ]; then
+          echo "fake gh: simulated failure listing rulesets" >&2
+          exit 1
+        fi
+        printf '%s\n' "$RULESETS_TSV"
+        ;;
+      repos/*/rulesets/*)
+        if [ "$FAIL" = "rulesets-get" ]; then
+          echo "fake gh: simulated failure fetching ruleset" >&2
+          exit 1
+        fi
+        id="${path##*/}"
+        ctx_json="[]"
+        IFS=',' read -r -a ctxs <<< "$LIVE_CONTEXTS"
+        for c in "${ctxs[@]}"; do
+          [ -n "$c" ] || continue
+          ctx_json="$(jq -c --arg c "$c" '. + [{context: $c}]' <<<"$ctx_json")"
+        done
+        jq -n --argjson checks "$ctx_json" --arg id "$id" '{
+          id: ($id | tonumber),
+          name: "forge-ci: main",
+          rules: [
+            {type: "required_status_checks", parameters: {required_status_checks: $checks}},
+            {type: "pull_request", parameters: {required_approving_review_count: 1}}
+          ]
+        }'
+        ;;
+      repos/*/environments/*/deployment-branch-policies)
+        if [ "$FAIL" = "branch-policy-exists" ]; then
+          echo "fake gh: simulated failure: branch policy already exists" >&2
+          exit 1
+        fi
+        echo '{}'
+        ;;
+      repos/*/environments/*)
+        if [ "$FAIL" = "environment" ]; then
+          echo "fake gh: simulated failure creating environment" >&2
+          exit 1
+        fi
+        echo '{}'
+        ;;
+      repos/*/transfer)
+        if [ "$FAIL" = "transfer" ]; then
+          echo "fake gh: simulated failure transferring repo" >&2
+          exit 1
+        fi
+        echo '{}'
+        ;;
+      orgs/NetNerd-Ventures/actions/secrets)
+        if [ "$ORG_SECRETS" = "403" ]; then
+          echo "fake gh: 403 Forbidden — token lacks admin:org" >&2
+          exit 1
+        fi
+        echo '{"total_count":0,"secrets":[]}'
+        ;;
+      orgs/NetNerd-Ventures/actions/secrets/*/repositories/*)
+        echo '{}'
+        ;;
+      repos/*)
+        # bare `gh api repos/<o>/<r> -q .id`
+        echo "$REPO_ID"
+        ;;
+      *)
+        echo "fake gh: unknown path: $path ($*)" >&2
+        exit 1
+        ;;
     esac
     ;;
-  repos/NetNerd-Ventures/forge-ci/git/tags/*)
-    echo "$DEREF_SHA"
+
+  repo)
+    SUB="${1:-}"
+    [ $# -gt 0 ] && shift
+    case "$SUB" in
+      edit) ;;
+      view) echo "$VISIBILITY" ;;
+      create) ;;
+      *) echo "fake gh: unsupported repo subcommand: $SUB" >&2; exit 1 ;;
+    esac
     ;;
-  repos/NetNerd-Ventures/forge-ci/contents/scripts/apply-rulesets.sh\?ref=*)
-    stub_script | base64
+
+  variable)
+    SUB="${1:-}"
+    [ $# -gt 0 ] && shift
+    case "$SUB" in
+      list)
+        [ -n "$VARIABLE_SET" ] && printf 'PIPELINE_ENABLED\t%s\n' "$VARIABLE_SET"
+        ;;
+      set) ;;
+      *) echo "fake gh: unsupported variable subcommand: $SUB" >&2; exit 1 ;;
+    esac
     ;;
-  repos/NetNerd-Ventures/forge-ci/contents/rulesets/integration.json\?ref=*)
-    tiny_template | base64
+
+  secret)
+    SUB="${1:-}"
+    [ $# -gt 0 ] && shift
+    case "$SUB" in
+      set) ;;
+      *) echo "fake gh: unsupported secret subcommand: $SUB" >&2; exit 1 ;;
+    esac
     ;;
-  repos/NetNerd-Ventures/forge-ci/contents/rulesets/production.json\?ref=*)
-    tiny_template | base64
-    ;;
-  repos/*/rulesets)
-    if [ "$FAIL" = "rulesets-list" ]; then
-      echo "fake gh: simulated failure listing rulesets" >&2
-      exit 1
-    fi
-    printf '%s\n' "$RULESETS_TSV"
-    ;;
-  repos/*/rulesets/*)
-    if [ "$FAIL" = "rulesets-get" ]; then
-      echo "fake gh: simulated failure fetching ruleset" >&2
-      exit 1
-    fi
-    id="${path##*/}"
-    ctx_json="[]"
-    IFS=',' read -r -a ctxs <<< "$LIVE_CONTEXTS"
-    for c in "${ctxs[@]}"; do
-      [ -n "$c" ] || continue
-      ctx_json="$(jq -c --arg c "$c" '. + [{context: $c}]' <<<"$ctx_json")"
-    done
-    jq -n --argjson checks "$ctx_json" --arg id "$id" '{
-      id: ($id | tonumber),
-      name: "forge-ci: main",
-      rules: [
-        {type: "required_status_checks", parameters: {required_status_checks: $checks}},
-        {type: "pull_request", parameters: {required_approving_review_count: 1}}
-      ]
-    }'
-    ;;
+
   *)
-    echo "fake gh: unknown path: $path ($*)" >&2
+    echo "fake gh: unsupported command: $CMD $*" >&2
     exit 1
     ;;
 esac
