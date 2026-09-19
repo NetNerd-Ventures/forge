@@ -12,6 +12,7 @@ TAG_TYPE="${FAKE_GH_TAG_TYPE:-commit}"
 DEREF_SHA="${FAKE_GH_DEREF_SHA:-$TAG_SHA}"
 RULESETS_TSV="${FAKE_GH_RULESETS_TSV:-$(printf '1\tforge-ci: main')}"
 LIVE_CONTEXTS="${FAKE_GH_LIVE_CONTEXTS:-gates / typecheck,gates / unit tests,gates / migration drift,gates / gitleaks,gates / actionlint,build gates}"
+FAIL="${FAKE_GH_FAIL:-}"
 
 # The stub apply-rulesets.sh served via the contents endpoint: echoes its
 # args, and in --dry-run prints one fixed ruleset JSON per branch it is
@@ -20,7 +21,7 @@ stub_script() {
   cat <<'STUB'
 #!/usr/bin/env bash
 set -uo pipefail
-echo "ARGS: $*" >&2
+printf 'ARG: %s\n' "$@" >&2
 REPO="" MODE="" INTEGRATION="" PRODUCTION="" DRY_RUN=false
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -79,6 +80,7 @@ path="${1:-}"; shift || true
 case "$path" in
   repos/NetNerd-Ventures/forge-ci/git/ref/tags/*)
     case " $* " in
+      *" -q .object.sha + \" \" + .object.type"*) echo "$TAG_SHA $TAG_TYPE" ;;
       *" -q .object.sha"*) echo "$TAG_SHA" ;;
       *" -q .object.type"*) echo "$TAG_TYPE" ;;
       *) echo "{}" ;;
@@ -97,9 +99,17 @@ case "$path" in
     tiny_template | base64
     ;;
   repos/*/rulesets)
+    if [ "$FAIL" = "rulesets-list" ]; then
+      echo "fake gh: simulated failure listing rulesets" >&2
+      exit 1
+    fi
     printf '%s\n' "$RULESETS_TSV"
     ;;
   repos/*/rulesets/*)
+    if [ "$FAIL" = "rulesets-get" ]; then
+      echo "fake gh: simulated failure fetching ruleset" >&2
+      exit 1
+    fi
     id="${path##*/}"
     ctx_json="[]"
     IFS=',' read -r -a ctxs <<< "$LIVE_CONTEXTS"

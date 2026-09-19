@@ -41,8 +41,7 @@ mapfile -t EXTRA_GATES < <(jq -r '.pipeline.extraGates[]? // empty' "$ROOT/.forg
 # --- resolve pipeline.forgeCi to a commit sha, dereferencing annotated tags ---
 resolve_sha() {
   local tag="$1" sha type
-  sha="$(_gh api "repos/$FORGE_CI_REPO/git/ref/tags/$tag" -q .object.sha)" || return 1
-  type="$(_gh api "repos/$FORGE_CI_REPO/git/ref/tags/$tag" -q .object.type)" || return 1
+  read -r sha type < <(_gh api "repos/$FORGE_CI_REPO/git/ref/tags/$tag" -q '.object.sha + " " + .object.type') || return 1
   if [ "$type" = "tag" ]; then
     sha="$(_gh api "repos/$FORGE_CI_REPO/git/tags/$sha" -q .object.sha)" || return 1
   fi
@@ -118,7 +117,8 @@ norm() {
   }'
 }
 
-LIVE_TSV="$(_gh api "repos/$OWNER/$REPO/rulesets" --paginate -q '.[] | [.id, .name] | @tsv')"
+LIVE_TSV="$(_gh api "repos/$OWNER/$REPO/rulesets" --paginate -q '.[] | [.id, .name] | @tsv')" \
+  || { echo "error: could not read rulesets for $OWNER/$REPO" >&2; exit 2; }
 
 EXIT=0
 for name in "${NAMES[@]}"; do
@@ -128,7 +128,8 @@ for name in "${NAMES[@]}"; do
     EXIT=1
     continue
   fi
-  live_json="$(_gh api "repos/$OWNER/$REPO/rulesets/$id")"
+  live_json="$(_gh api "repos/$OWNER/$REPO/rulesets/$id")" \
+    || { echo "error: could not read rulesets for $OWNER/$REPO" >&2; exit 2; }
   rendered_norm="$(norm <<< "${RENDERED[$name]}")"
   live_norm="$(norm <<< "$live_json")"
   if [ "$rendered_norm" = "$live_norm" ]; then

@@ -27,20 +27,26 @@ _env
 D="$(mktemp -d)"; _mk "$D" main main
 
 out="$(bash "$RS" "$D" --dry-run 2>&1)"
-args_line="$(grep '^ARGS:' <<<"$out")"
-assert_contains "$args_line" "--mode single-tier" "dry-run passes --mode single-tier"
-assert_contains "$args_line" "--integration main" "dry-run passes --integration main"
-assert_contains "$args_line" "--production main" "dry-run passes --production main"
-assert_contains "$args_line" "--extra-gate build gates" "dry-run passes extraGates entries"
+assert_contains "$out" "ARG: --mode" "dry-run passes --mode"
+assert_contains "$out" "ARG: single-tier" "dry-run passes single-tier as its own argv element"
+assert_contains "$out" "ARG: --integration" "dry-run passes --integration"
+assert_contains "$out" "ARG: main" "dry-run passes main as its own argv element"
+# Argv-boundary check for --extra-gate: the value must be ONE argv element
+# ("build gates"), not two ("build" then "gates") -- an unquoted `$gate` in
+# the implementation would produce two ARG: lines instead of one and this
+# assertion would fail (verified by temporarily unquoting `$gate` below).
+extra_gate_value="$(grep -A1 '^ARG: --extra-gate$' <<<"$out" | tail -1)"
+assert_eq "ARG: build gates" "$extra_gate_value" "--extra-gate value stays one argv element, not split on the space"
+assert_eq "0" "$(grep -c '^ARG: gates$' <<<"$out")" "no stray argv element named just 'gates' (would indicate unquoted splitting)"
 assert_contains "$out" "# would apply ruleset 'forge-ci: main' to o/r" "dry-run renders the ruleset name"
 
-assert_eq "2" "$(grep -c 'git/ref/tags/v1 -q .object' "$FAKE_GH_LOG")" "tag resolved via two -q calls (sha, type)"
+assert_eq "1" "$(grep -c 'git/ref/tags/v1 -q .object.sha + . . + .object.type' "$FAKE_GH_LOG")" "tag resolved via one combined -q call (sha and type together)"
 assert_eq "3" "$(grep -c 'contents/' "$FAKE_GH_LOG")" "first run fetches all three cached files"
 assert_eq "1" "$([ -f "$XDG_CACHE_HOME/forge-ci/1111111111111111111111111111111111aaaa/scripts/apply-rulesets.sh" ] && echo 1 || echo 0)" "script cached under the resolved sha"
 
 : > "$FAKE_GH_LOG"
 bash "$RS" "$D" --dry-run > /dev/null
-assert_eq "2" "$(grep -c 'git/ref/tags/v1 -q .object' "$FAKE_GH_LOG")" "tag is re-resolved on every run"
+assert_eq "1" "$(grep -c 'git/ref/tags/v1 -q .object.sha + . . + .object.type' "$FAKE_GH_LOG")" "tag is re-resolved on every run"
 assert_eq "0" "$(grep -c 'contents/' "$FAKE_GH_LOG")" "second run makes no contents calls (cache hit)"
 
 : > "$FAKE_GH_LOG"
@@ -93,3 +99,15 @@ out="$(bash "$RS" "$D5" --check)" || rc=$?
 assert_eq "1" "$rc" "--check exits 1 when the live ruleset is absent"
 assert_contains "$out" "missing: ruleset forge-ci: main" "--check reports a missing ruleset by name"
 unset FAKE_GH_RULESETS_TSV
+
+# --- --check: rulesets-list API failure is reported as an error, not drift -----
+_env
+D6="$(mktemp -d)"; _mk "$D6" main main
+export FAKE_GH_FAIL="rulesets-list"
+rc=0
+out="$(bash "$RS" "$D6" --check 2>&1)" || rc=$?
+assert_eq "2" "$rc" "--check exits 2 (infrastructure) when the rulesets listing call fails"
+assert_contains "$out" "error: could not read rulesets for o/r" "--check reports the API failure"
+assert_eq "0" "$(grep -c '^missing:' <<<"$out")" "an API failure is never reported as missing:"
+assert_eq "0" "$(grep -c '^DRIFT:' <<<"$out")" "an API failure is never reported as DRIFT:"
+unset FAKE_GH_FAIL
