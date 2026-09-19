@@ -48,8 +48,10 @@ are always edited in place.
 Every table gets RLS enabled in the same migration that creates it, and every policy
 gets a matching pgTAP assertion. See `.claude/rules/supabase.md`.
 
-Migrations flow one way: local → `staging` → `main`. Write and test locally with
-`supabase db reset`; CI applies them to staging and production.
+Migrations flow one way: local → `{{INTEGRATION}}` → `{{PRODUCTION}}` (in single-tier
+these are the same branch). Write and test locally with `supabase db reset`;
+`migrate.yml` applies them on merge, recording each file in `_migration_log`. Never
+apply a migration to a remote database from this machine.
 
 ## Never
 

@@ -80,12 +80,18 @@ mkdir -p "$TARGET/brain/Decisions" "$TARGET/brain/Technical" "$TARGET/brain/Proj
 [ -f "$BRAIN_TPL/Session-Log.md" ]  && cp "$BRAIN_TPL/Session-Log.md"  "$TARGET/brain/Project/Session-Log.md"
 [ -f "$BRAIN_TPL/_index.md" ]       && cp "$BRAIN_TPL/_index.md"       "$TARGET/brain/_index.md"
 
-# ── 5a. render the forge-ci caller workflows and the mode runbook ───────────
-# Must run before the placeholder substitution below so the copied runbook's
-# {{PROJECT}}/{{INTEGRATION}}/{{PRODUCTION}}/{{PKG}} placeholders get resolved
-# in the same pass as everything else. The overlaid .forge/config.json already
-# carries default branches (staging/main) and pipeline settings (forgeCi,
-# packageManager), so this needs no config write first.
+# ── 5. config ────────────────────────────────────────────────────────────────
+forge_config_set "$TARGET" '.project' "$NAME"
+forge_config_set "$TARGET" '.created' "$TODAY"
+forge_config_set "$TARGET" '.github.owner' "$OWNER"
+forge_config_set "$TARGET" '.github.repo' "$NAME"
+forge_config_set "$TARGET" '.pipeline.packageManager' pnpm
+
+# ── 6a. render the forge-ci caller workflows and the mode runbook ───────────
+# Runs after the config writes above so nothing here can see stale values.
+# Must still run before the placeholder substitution below so the copied
+# runbook's {{PROJECT}}/{{INTEGRATION}}/{{PRODUCTION}}/{{PKG}} placeholders get
+# resolved in the same pass as everything else.
 echo "==> rendering CI caller workflows"
 bash "$HERE/render-callers.sh" "$TARGET" --force
 
@@ -94,7 +100,7 @@ RUNBOOK_SRC="$FORGE_ROOT/templates/runbooks/developer-workflow.$MODE.md"
 mkdir -p "$TARGET/docs/runbooks"
 [ -f "$RUNBOOK_SRC" ] && cp "$RUNBOOK_SRC" "$TARGET/docs/runbooks/developer-workflow.md"
 
-# ── 5b. substitute placeholders ──────────────────────────────────────────────
+# ── 6b. substitute placeholders ──────────────────────────────────────────────
 echo "==> substituting placeholders"
 INTEGRATION="$(forge_config_get "$TARGET" '.branches.integration')"
 PRODUCTION="$(forge_config_get "$TARGET" '.branches.production')"; [ -n "$PRODUCTION" ] || PRODUCTION=main
@@ -113,13 +119,6 @@ done < <(find "$TARGET" \
   \( -path "$TARGET/node_modules" -o -path "$TARGET/.git" -o -path "$TARGET/.next" \) -prune -o \
   -type f \( -name '*.md' -o -name '*.yml' -o -name '*.yaml' -o -name '*.sql' \
              -o -name '*.sh' -o -name '*.ts' -o -name '*.tsx' \) -print)
-
-# ── 6. config ────────────────────────────────────────────────────────────────
-forge_config_set "$TARGET" '.project' "$NAME"
-forge_config_set "$TARGET" '.created' "$TODAY"
-forge_config_set "$TARGET" '.github.owner' "$OWNER"
-forge_config_set "$TARGET" '.github.repo' "$NAME"
-forge_config_set "$TARGET" '.pipeline.packageManager' pnpm
 
 # ── 7. gate tooling ──────────────────────────────────────────────────────────
 # create-next-app ships tsc and eslint but NOT prettier, vitest or playwright.

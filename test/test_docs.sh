@@ -28,3 +28,8 @@ assert_contains "$(cat "$M")" "install.sh" "runbook covers re-running the status
 CM=forge/templates/repo/CLAUDE.md
 assert_eq "0" "$(grep -c 'deploy-production.yml' "$CM")" "CLAUDE.md template no longer mentions deploy-production.yml"
 assert_contains "$(cat "$CM")" "developer-workflow.md" "CLAUDE.md template points at the developer-workflow runbook"
+
+# The Database section must be mode-neutral: parameterised, no bare branch names
+DB_SECTION="$(awk '/^## Database/{f=1;next} /^## /{f=0} f' "$CM")"
+assert_contains "$DB_SECTION" "{{PRODUCTION}}" "CLAUDE.md Database section is parameterised with {{PRODUCTION}}"
+assert_eq "0" "$(printf '%s' "$DB_SECTION" | grep -ocE '\bstaging\b|\bmain\b')" "CLAUDE.md Database section has no bare staging/main words"
