@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # promote-preflight.sh <project-root>
 #
-# Six preconditions for promoting staging to production. Runs EVERY check before
-# returning, so one invocation tells you everything that is wrong rather than the
-# first thing — a preflight you have to run six times to learn six problems is a
-# preflight people stop running.
+# In single-tier mode there is nothing to preflight: the PR into production IS
+# the approval, so this refuses outright.
 #
-# Read-only. Returns 0 only when every check passes.
+# In two-tier mode, seven preconditions for promoting staging to production.
+# Runs EVERY check before returning, so one invocation tells you everything
+# that is wrong rather than the first thing — a preflight you have to run
+# seven times to learn seven problems is a preflight people stop running.
+#
+# Read-only. Never writes, never opens a PR. Returns 0 only when every check
+# passes.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,6 +18,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/../lib/config.sh"
 # shellcheck disable=SC1091
 . "$HERE/../lib/project.sh"
+# shellcheck disable=SC1091
+. "$HERE/../lib/pipeline.sh"
+# shellcheck disable=SC1091
+. "$HERE/../lib/forgeci-cache.sh"
 
 ROOT="${1:-}"
 if [ -z "$ROOT" ] || [ ! -f "$ROOT/.forge/config.json" ]; then
@@ -22,8 +30,19 @@ if [ -z "$ROOT" ] || [ ! -f "$ROOT/.forge/config.json" ]; then
 fi
 ROOT="$(cd "$ROOT" && pwd)"
 
+PRODUCTION="$(forge_config_get "$ROOT" '.branches.production')"
+[ -n "$PRODUCTION" ] || PRODUCTION=main
 INTEGRATION="$(forge_config_get "$ROOT" '.branches.integration')"
-[ -n "$INTEGRATION" ] || INTEGRATION=staging
+[ -n "$INTEGRATION" ] || INTEGRATION="$PRODUCTION"
+
+MODE="$(forge_pipeline_mode "$ROOT")"
+if [ "$MODE" = single-tier ]; then
+  echo "promote is not a step in single-tier mode: the PR into $PRODUCTION is the approval"
+  exit 2
+fi
+
+OWNER="$(forge_config_get "$ROOT" '.github.owner')"
+REPO="$(forge_config_get "$ROOT" '.github.repo')"
 
 failed=0
 ok()   { printf 'ok:   %s\n' "$1"; }
@@ -57,24 +76,47 @@ else
   ok "no origin/$INTEGRATION to compare against (local only)"
 fi
 
-# 4. gates fresh
-if [ "$(forge_gates_fresh "$ROOT")" = "1" ]; then
-  ok "gates are fresh (.forge/last-verify newer than sources)"
+# 4. gates green on origin/<integration>'s tip
+if [ -n "${FORGE_SKIP_CI:-}" ]; then
+  ok "gate check skipped (FORGE_SKIP_CI)"
+elif ! command -v gh >/dev/null 2>&1; then
+  fail "gh not available — cannot confirm the gates"
 else
-  fail "gates are stale — run pnpm verify"
+  sha="$(git -C "$ROOT" rev-parse "origin/$INTEGRATION" 2>/dev/null || echo "")"
+  if [ -z "$OWNER" ] || [ -z "$REPO" ]; then
+    fail "missing github.owner/github.repo in .forge/config.json — cannot confirm the gates"
+  elif [ -z "$sha" ]; then
+    fail "could not resolve origin/$INTEGRATION — cannot confirm the gates"
+  else
+    runs="$(gh api --paginate "repos/$OWNER/$REPO/commits/$sha/check-runs" -q '.check_runs[] | [.name, .conclusion] | @tsv' 2>/dev/null)"
+    gate_bad=0
+    while IFS= read -r ctx; do
+      [ -n "$ctx" ] || continue
+      concl="$(printf '%s\n' "$runs" | awk -F'\t' -v n="$ctx" '$1 == n {print $2; exit}')"
+      if [ -z "$concl" ]; then
+        fail "gate '$ctx' has not reported"
+        gate_bad=1
+      elif [ "$concl" != "success" ]; then
+        fail "gate '$ctx' concluded $concl"
+        gate_bad=1
+      fi
+    done < <(forge_pipeline_contexts "$ROOT")
+    [ "$gate_bad" -eq 0 ] && ok "all gates green on origin/$INTEGRATION"
+  fi
 fi
 
-# 5. CI green on the branch head
+# 5. rulesets match forge-ci
 if [ -n "${FORGE_SKIP_CI:-}" ]; then
-  ok "CI check skipped (FORGE_SKIP_CI)"
-elif ! command -v gh >/dev/null 2>&1; then
-  fail "gh not available — cannot confirm CI is green"
+  ok "ruleset check skipped (FORGE_SKIP_CI)"
 else
-  concl="$(gh run list --branch "$INTEGRATION" --limit 1 --json conclusion -q '.[0].conclusion' 2>/dev/null || echo "")"
-  case "$concl" in
-    success) ok "CI is green on $INTEGRATION" ;;
-    "") fail "could not read CI status for $INTEGRATION" ;;
-    *) fail "CI on $INTEGRATION concluded '$concl'" ;;
+  rs_out="$(bash "$HERE/rulesets.sh" "$ROOT" --check 2>&1)"; rs_rc=$?
+  case "$rs_rc" in
+    0) ok "rulesets match forge-ci" ;;
+    2) fail "could not verify rulesets" ;;
+    *)
+      fail "rulesets have drifted from forge-ci — run rulesets.sh $ROOT --check for the diff"
+      printf '%s\n' "$rs_out" | sed 's/^/      /'
+      ;;
   esac
 fi
 
@@ -93,9 +135,33 @@ else
   fail "plan(s) still open:${openplans}"
 fi
 
+# 7. the standing promote PR exists, with auto-merge off
+if [ -n "${FORGE_SKIP_CI:-}" ]; then
+  ok "promote PR check skipped (FORGE_SKIP_CI)"
+elif ! command -v gh >/dev/null 2>&1; then
+  fail "gh not available — cannot confirm the promote PR"
+elif [ -z "$OWNER" ] || [ -z "$REPO" ]; then
+  fail "missing github.owner/github.repo in .forge/config.json — cannot confirm the promote PR"
+else
+  prjson="$(gh pr list -R "$OWNER/$REPO" --head "$INTEGRATION" --base "$PRODUCTION" --state open \
+    --json number,url,autoMergeRequest 2>/dev/null)"
+  count="$(jq 'length' <<<"$prjson" 2>/dev/null)"; [ -n "$count" ] || count=0
+  if [ "${count:-0}" -eq 0 ]; then
+    fail "no open promote PR"
+  else
+    prurl="$(jq -r '.[0].url' <<<"$prjson")"
+    amr="$(jq -r '.[0].autoMergeRequest' <<<"$prjson")"
+    if [ -n "$amr" ] && [ "$amr" != "null" ]; then
+      fail "auto-merge is enabled on the promote PR"
+    else
+      ok "promote PR: $prurl"
+    fi
+  fi
+fi
+
 echo
 if [ "$failed" -eq 0 ]; then
-  echo "preflight passed — safe to open the promotion PR"
+  echo "preflight passed — safe to promote"
 else
   echo "preflight FAILED — do not promote"
 fi

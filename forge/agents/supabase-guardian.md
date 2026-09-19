@@ -50,15 +50,17 @@ extractor cannot see, but never contradict it without saying why.
 ## 3. Check environment drift
 
 ```bash
-supabase migration list --project-ref <staging-ref>
-supabase migration list --project-ref <prod-ref>
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/deploy-facts.sh" <root> staging
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/deploy-facts.sh" <root> production
 ```
 
-Refs are in `.forge/config.json`. If production is ahead of staging, something was
-applied out of band — that is a blocking finding regardless of the diff.
+Compare the `ledger <target>: N applied, M unapplied` line each run prints — it comes
+from forge-ci's `check-migration-drift.cjs --check-db` against `_migration_log`, the
+record CI actually maintains. If production is ahead of staging, something was applied
+out of band — that is a blocking finding regardless of the diff.
 
-If the CLI is not authenticated, say the check could not run. **Do not report drift as
-"none found" when you did not look.**
+If a `ledger` line reads `unavailable`, say the check could not run and why. **Do not
+report drift as "none found" when you did not look.**
 
 ## 4. Verdict
 

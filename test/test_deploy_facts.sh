@@ -12,6 +12,17 @@ assert_contains "$OUT" "supabase_ref=aaa" "uses the staging ref"
 assert_contains "$OUT" "deployment_state=" "reports a deployment state"
 assert_contains "$OUT" "health_status=" "reports a health check status"
 
+# The old `supabase migration list` count is gone; the ledger line from
+# check-migration-drift.cjs replaces it.
+assert_eq "0" "$(printf '%s' "$OUT" | grep -c 'applied_migrations=' || true)" "no longer reports applied_migrations"
+assert_contains "$OUT" "ledger staging:" "reports the migration ledger"
+
+# No scripts/.env.<target> on disk (real, not FAKE-stubbed check) must say so
+# rather than silently reporting nothing.
+OUTNOENV="$(unset FORGE_FAKE_CLI; bash "$S" "$FIX" staging 2>&1)"
+assert_contains "$OUTNOENV" "ledger staging: unavailable (no scripts/.env.staging)" \
+  "the ledger check says it could not find scripts/.env.staging"
+
 OUT2="$(FORGE_FAKE_CLI=1 bash "$S" "$FIX" production)"
 assert_contains "$OUT2" "supabase_ref=bbb" "uses the prod ref for production"
 

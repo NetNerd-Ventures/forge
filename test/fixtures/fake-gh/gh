@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Fake `gh` for test_rulesets.sh and test_provision.sh: logs every invocation to
-# $FAKE_GH_LOG and answers the `gh api` / `gh repo` / `gh variable` / `gh secret`
-# calls that rulesets.sh, pipeline-github.sh, transfer-repo.sh and the
+# Fake `gh` for test_rulesets.sh, test_provision.sh and test_promote.sh: logs
+# every invocation to $FAKE_GH_LOG and answers the `gh api` / `gh repo` /
+# `gh variable` / `gh secret` / `gh pr` calls that rulesets.sh,
+# pipeline-github.sh, transfer-repo.sh, promote-preflight.sh and the
 # provision-*.sh scripts (and the cached apply-rulesets.sh stub it fetches) make.
 set -uo pipefail
 
@@ -18,6 +19,10 @@ VISIBILITY="${FAKE_GH_VISIBILITY:-PRIVATE}"
 ORG_SECRETS="${FAKE_GH_ORG_SECRETS:-200}"
 REPO_ID="${FAKE_GH_REPO_ID:-1234}"
 VARIABLE_SET="${FAKE_GH_VARIABLE_PIPELINE_ENABLED:-}"
+DEFAULT_CHECK_RUNS="$(printf 'gates / typecheck\tsuccess\ngates / unit tests\tsuccess\ngates / migration drift\tsuccess\ngates / gitleaks\tsuccess\ngates / actionlint\tsuccess\nreview / cross-model review\tsuccess\n')"
+CHECK_RUNS="${FAKE_GH_CHECK_RUNS:-$DEFAULT_CHECK_RUNS}"
+DEFAULT_PR_LIST='[{"number":42,"url":"https://github.com/o/r/pull/42","autoMergeRequest":null}]'
+PR_LIST="${FAKE_GH_PR_LIST:-$DEFAULT_PR_LIST}"
 
 # The stub apply-rulesets.sh served via the contents endpoint: echoes its
 # args, and in --dry-run prints one fixed ruleset JSON per branch it is
@@ -147,6 +152,13 @@ case "$CMD" in
           ]
         }'
         ;;
+      repos/*/commits/*/check-runs)
+        if [ "$FAIL" = "check-runs" ]; then
+          echo "fake gh: simulated failure fetching check-runs" >&2
+          exit 1
+        fi
+        printf '%s\n' "$CHECK_RUNS"
+        ;;
       repos/*/environments/*/deployment-branch-policies)
         if [ "$FAIL" = "branch-policy-exists" ]; then
           echo "fake gh: simulated failure: branch policy already exists" >&2
@@ -218,6 +230,26 @@ case "$CMD" in
     case "$SUB" in
       set) ;;
       *) echo "fake gh: unsupported secret subcommand: $SUB" >&2; exit 1 ;;
+    esac
+    ;;
+
+  pr)
+    SUB="${1:-}"
+    [ $# -gt 0 ] && shift
+    case "$SUB" in
+      list)
+        if [ "$FAIL" = "pr-list" ]; then
+          echo "fake gh: simulated failure listing PRs" >&2
+          exit 1
+        fi
+        printf '%s\n' "$PR_LIST"
+        ;;
+      comment) ;;
+      create)
+        echo "fake gh: pr create must never be called by forge scripts" >&2
+        exit 1
+        ;;
+      *) echo "fake gh: unsupported pr subcommand: $SUB" >&2; exit 1 ;;
     esac
     ;;
 

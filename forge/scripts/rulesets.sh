@@ -11,8 +11,8 @@ FORGE_ROOT="$(cd "$HERE/.." && pwd)"
 . "$FORGE_ROOT/lib/config.sh"
 # shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
 . "$FORGE_ROOT/lib/pipeline.sh"
-
-FORGE_CI_REPO="NetNerd-Ventures/forge-ci"
+# shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
+. "$FORGE_ROOT/lib/forgeci-cache.sh"
 
 _gh() { gh "$@"; }
 
@@ -39,41 +39,18 @@ FORGE_CI_TAG="$(forge_pipeline_get "$ROOT" forgeCi)"
 mapfile -t EXTRA_GATES < <(jq -r '.pipeline.extraGates[]? // empty' "$ROOT/.forge/config.json" 2>/dev/null)
 
 # --- resolve pipeline.forgeCi to a commit sha, dereferencing annotated tags ---
-resolve_sha() {
-  local tag="$1" sha type
-  read -r sha type < <(_gh api "repos/$FORGE_CI_REPO/git/ref/tags/$tag" -q '.object.sha + " " + .object.type') || return 1
-  if [ "$type" = "tag" ]; then
-    sha="$(_gh api "repos/$FORGE_CI_REPO/git/tags/$sha" -q .object.sha)" || return 1
-  fi
-  [ -n "$sha" ] || return 1
-  printf '%s\n' "$sha"
-}
-SHA="$(resolve_sha "$FORGE_CI_TAG")" || { echo "failed to resolve $FORGE_CI_REPO tag $FORGE_CI_TAG" >&2; exit 1; }
+SHA="$(forge_ci_resolve_sha "$ROOT")" || { echo "failed to resolve $FORGE_CI_REPO tag $FORGE_CI_TAG" >&2; exit 1; }
 
 # --- fetch (and cache) apply-rulesets.sh and its templates at that sha --------
-CACHE_ROOT="${XDG_CACHE_HOME:-$HOME/.cache}/forge-ci/$SHA"
+CACHE_ROOT="$(forge_ci_cache_dir "$SHA")"
 SCRIPT="$CACHE_ROOT/scripts/apply-rulesets.sh"
 TPL_INTEGRATION="$CACHE_ROOT/rulesets/integration.json"
 TPL_PRODUCTION="$CACHE_ROOT/rulesets/production.json"
 
-fetch_file() { # <repo-relative-path> <dest>
-  local path="$1" dest="$2" tmp
-  mkdir -p "$(dirname "$dest")"
-  tmp="$(mktemp)"
-  if ! _gh api "repos/$FORGE_CI_REPO/contents/$path?ref=$SHA" -q .content | base64 -d > "$tmp"; then
-    rm -f "$tmp"
-    echo "failed to fetch $path@$SHA from $FORGE_CI_REPO" >&2
-    exit 1
-  fi
-  mv "$tmp" "$dest"
-}
-
-if [ ! -f "$SCRIPT" ] || [ ! -f "$TPL_INTEGRATION" ] || [ ! -f "$TPL_PRODUCTION" ]; then
-  fetch_file "scripts/apply-rulesets.sh" "$SCRIPT"
-  chmod +x "$SCRIPT"
-  fetch_file "rulesets/integration.json" "$TPL_INTEGRATION"
-  fetch_file "rulesets/production.json" "$TPL_PRODUCTION"
-fi
+forge_ci_fetch_file "$SHA" "scripts/apply-rulesets.sh" "$SCRIPT" || exit 1
+chmod +x "$SCRIPT"
+forge_ci_fetch_file "$SHA" "rulesets/integration.json" "$TPL_INTEGRATION" || exit 1
+forge_ci_fetch_file "$SHA" "rulesets/production.json" "$TPL_PRODUCTION" || exit 1
 
 # --- build the apply-rulesets.sh invocation -----------------------------------
 ARGS=(--repo "$OWNER/$REPO" --mode "$MODE" --integration "$INTEGRATION" --production "$PRODUCTION")

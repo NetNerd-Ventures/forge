@@ -59,6 +59,8 @@ assert_contains "$(cat forge/skills/promote/SKILL.md)" "deploy-verifier" "promot
 assert_contains "$(cat forge/skills/promote/SKILL.md)" "supabase-guardian" "promote consults supabase-guardian"
 assert_contains "$(cat forge/skills/promote/SKILL.md)" "origin/main" "the guardian is given the production base, not staging"
 assert_contains "$(cat forge/skills/promote/SKILL.md)" "Never merge the PR yourself" "promote does not merge"
+assert_contains "$(cat forge/skills/promote/SKILL.md)" "gh pr comment" "promote comments verdicts on the standing PR"
+assert_eq "0" "$(grep -c 'gh pr create' forge/skills/promote/SKILL.md)" "promote never opens a new PR"
 assert_eq "1" "$([ -f forge/commands/promote.md ] && echo 1 || echo 0)" "/promote command exists"
 
 assert_eq "1" "$([ -f forge/skills/forge-adopt/SKILL.md ] && echo 1 || echo 0)" "forge-adopt skill exists"

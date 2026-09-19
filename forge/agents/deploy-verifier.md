@@ -20,8 +20,9 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/deploy-facts.sh" <root> <staging|production>
 ```
 
 Returns `key=value` lines: `deployment_state`, `deployment_url`, `deployed_sha`,
-`branch_head`, `stale_deploy`, `root_status`, `health_status`, `applied_migrations`,
-`supabase_ref`.
+`branch_head`, `stale_deploy`, `root_status`, `health_status`,
+`deploy status (<name>)` (one per matching check-run on the branch tip),
+`ledger <target>: N applied, M unapplied`, `supabase_ref`.
 
 ## 2. Report each check with its value
 
@@ -31,7 +32,8 @@ Returns `key=value` lines: `deployment_state`, `deployment_url`, `deployed_sha`,
 | Root | `root_status=200` | the code |
 | Health | `health_status=200` | the code |
 | Freshness | `deployed_sha` == `branch_head` | both SHAs |
-| Migrations | staging and production counts agree | both counts |
+| Deploy status | every `deploy status (<name>)` concluded `success` | each name and conclusion |
+| Migrations | staging and production `ledger` lines agree | both lines |
 
 Anything reported as `unavailable`, `unknown`, `unreachable` or `not_provisioned` is
 **not a pass**. Say the check could not run and why. Never convert a failed lookup
@@ -49,7 +51,7 @@ person fixing it needs.
 
 ## 4. Migration drift
 
-Run `deploy-facts.sh` for both environments and compare `applied_migrations`.
+Run `deploy-facts.sh` for both environments and compare their `ledger` lines.
 Production ahead of staging means something was applied out of band — report it as a
 failure even if every other check is green.
 

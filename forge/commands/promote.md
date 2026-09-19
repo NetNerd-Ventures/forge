@@ -1,5 +1,5 @@
 ---
-description: Promote staging to production — six-check preflight, deploy and migration verdicts, then open the PR. Does not apply the production migration; CI does that after a human approves.
+description: Promote staging to production — seven-check preflight, deploy and migration verdicts, then comment them on the standing promote PR. Does not apply the production migration; CI does that after a human approves.
 ---
 
 Invoke the `promote` skill.

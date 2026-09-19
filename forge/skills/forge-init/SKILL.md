@@ -103,7 +103,8 @@ Print:
 - the Vercel project and its staging URL
 - the vault folder path
 - what is still manual: storing both database passwords in a password manager, and
-  approving the GitHub `production` environment on the first promotion
+  approving the standing promote PR on the first promotion — after that approval,
+  `migrate.yml` applies the production migration
 
 Then say what to do next: cut a branch from `staging` and start the first feature with
 the `spec-interviewer` agent.

@@ -1,5 +1,99 @@
 # shellcheck shell=bash
 P=forge/scripts/promote-preflight.sh
+FAKE_GH_DIR="$(cd test/fixtures/fake-gh && pwd)"
+ORIG_PATH="$PATH"
+
+_env() {
+  export PATH="$FAKE_GH_DIR:$ORIG_PATH"
+  export XDG_CACHE_HOME; XDG_CACHE_HOME="$(mktemp -d)"
+  export FAKE_GH_LOG; FAKE_GH_LOG="$(mktemp)"
+  unset FAKE_GH_TAG_SHA FAKE_GH_TAG_TYPE FAKE_GH_DEREF_SHA FAKE_GH_LIVE_CONTEXTS \
+    FAKE_GH_CHECK_RUNS FAKE_GH_PR_LIST FAKE_GH_FAIL
+  # Two-tier: rulesets.sh's --check renders one ruleset per branch, so the live
+  # listing needs both — the fake's default has only "forge-ci: main".
+  export FAKE_GH_RULESETS_TSV
+  FAKE_GH_RULESETS_TSV="$(printf '1\tforge-ci: staging\n2\tforge-ci: main\n')"
+}
+
+# _mk <dir> <integration> <production> — a two-tier fixture wired for the
+# fake gh: github.owner/repo and pipeline.forgeCi so rulesets.sh and the
+# gate/PR checks all have what they need.
+_mk() {
+  local d="$1"
+  mkdir -p "$d/.forge" "$d/docs/plans" "$d/src"
+  jq -n --arg i "$2" --arg p "$3" '{
+    project: "acme", branches: {integration: $i, production: $p},
+    github: {owner: "o", repo: "r"},
+    pipeline: {mode: "", forgeCi: "v1", reviewRequired: true, packageManager: "npm",
+      migrationsDir: "supabase/migrations", vercel: {teamId: "", projects: []}, extraGates: []}
+  }' > "$d/.forge/config.json"
+  printf '.forge/last-verify\n.forge/local.json\n' > "$d/.gitignore"
+  git -C "$d" init -q -b "$2"
+  git -C "$d" add -A
+  git -C "$d" -c user.email=t@t -c user.name=t commit -q -m init
+}
+
+# --- single-tier: promote refuses outright -------------------------------------
+_env
+D1="$(mktemp -d)"; _mk "$D1" main main
+OUT1="$(bash "$P" "$D1" 2>&1)"; RC1=$?
+assert_eq "2" "$RC1" "single-tier exits 2"
+assert_contains "$OUT1" "promote is not a step in single-tier mode: the PR into main is the approval" \
+  "single-tier prints the refusal message naming production"
+rm -rf "$D1"
+
+# --- two-tier: everything green and the standing PR is present -----------------
+_env
+D2="$(mktemp -d)"; _mk "$D2" staging main
+OUT2="$(bash "$P" "$D2" 2>&1)"; RC2=$?
+assert_eq "0" "$RC2" "passes when every two-tier precondition holds"
+assert_contains "$OUT2" "preflight passed" "prints the pass banner"
+assert_contains "$OUT2" "promote PR: https://github.com/o/r/pull/42" "prints the standing PR's URL"
+assert_eq "0" "$(printf '%s' "$OUT2" | grep -c 'FAIL:' || true)" "reports no failures when green"
+rm -rf "$D2"
+
+# --- a failing gate ---------------------------------------------------------
+_env
+D3="$(mktemp -d)"; _mk "$D3" staging main
+export FAKE_GH_CHECK_RUNS
+FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\tfailure\ngates / unit tests\tsuccess\ngates / migration drift\tsuccess\ngates / gitleaks\tsuccess\ngates / actionlint\tsuccess\nreview / cross-model review\tsuccess\n')"
+OUT3="$(bash "$P" "$D3" 2>&1)"; RC3=$?
+assert_eq "1" "$RC3" "fails when a gate concluded failure"
+assert_contains "$OUT3" "FAIL: gate 'gates / typecheck' concluded failure" "names the failing gate and its conclusion"
+rm -rf "$D3"
+
+# --- a gate that has not reported -------------------------------------------
+_env
+D4="$(mktemp -d)"; _mk "$D4" staging main
+export FAKE_GH_CHECK_RUNS
+FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\tsuccess\ngates / unit tests\tsuccess\ngates / migration drift\tsuccess\ngates / gitleaks\tsuccess\ngates / actionlint\tsuccess\n')"
+OUT4="$(bash "$P" "$D4" 2>&1)"; RC4=$?
+assert_eq "1" "$RC4" "fails when a required context has not reported"
+assert_contains "$OUT4" "FAIL: gate 'review / cross-model review' has not reported" \
+  "names the missing context"
+rm -rf "$D4"
+
+# --- no open promote PR -----------------------------------------------------
+_env
+D5="$(mktemp -d)"; _mk "$D5" staging main
+export FAKE_GH_PR_LIST='[]'
+OUT5="$(bash "$P" "$D5" 2>&1)"; RC5=$?
+assert_eq "1" "$RC5" "fails when there is no open promote PR"
+assert_contains "$OUT5" "FAIL: no open promote PR" "says the promote PR is missing"
+rm -rf "$D5"
+
+# --- auto-merge enabled on the promote PR -----------------------------------
+_env
+D6="$(mktemp -d)"; _mk "$D6" staging main
+export FAKE_GH_PR_LIST='[{"number":9,"url":"https://github.com/o/r/pull/9","autoMergeRequest":{"enabledBy":{"login":"someone"}}}]'
+OUT6="$(bash "$P" "$D6" 2>&1)"; RC6=$?
+assert_eq "1" "$RC6" "fails when auto-merge is enabled on the promote PR"
+assert_contains "$OUT6" "FAIL: auto-merge is enabled on the promote PR" "says auto-merge is on"
+rm -rf "$D6"
+
+export PATH="$ORIG_PATH"
+
+# --- local-only checks (branch, dirty tree, plan), CI checks bypassed ----------
 FIX="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$FIX/.forge" "$FIX/docs/plans" "$FIX/src"
 jq -n '{project:"acme",branches:{integration:"staging",production:"main"}}' > "$FIX/.forge/config.json"
 # Real forge projects gitignore the verify stamp (it is in .gitignore.append). Without
@@ -21,9 +115,8 @@ assert_contains "$OUT2" "FAIL: plan" "fails on an unfinished plan"
 
 printf -- '- [x] finished\n' > "$FIX/docs/plans/2026-01-01-x.md"
 git -C "$FIX" add -A; git -C "$FIX" -c user.email=t@t -c user.name=t commit -q -m "done"
-touch "$FIX/.forge/last-verify"
 OUT3="$(FORGE_SKIP_CI=1 bash "$P" "$FIX" 2>&1)"; RC3=$?
-assert_eq "0" "$RC3" "passes when every precondition holds"
+assert_eq "0" "$RC3" "passes when local preconditions hold and CI checks are bypassed"
 assert_eq "0" "$(printf '%s' "$OUT3" | grep -c 'FAIL:' || true)" "reports no failures when green"
 
 echo "x" > "$FIX/src/dirty.ts"
@@ -39,7 +132,6 @@ assert_eq "1" "$(printf '%s' "$OUT5" | grep -c 'FAIL: working tree' || true)" "r
 assert_eq "1" "$(printf '%s' "$OUT5" | grep -c 'FAIL: plan' || true)" "reports the plan failure in the same run"
 
 # Read-only
-assert_eq "1" "$([ -f "$FIX/.forge/last-verify" ] && echo 1 || echo 0)" "preflight does not remove the verify stamp"
 assert_eq "1" "$(bash "$P" /nonexistent >/dev/null 2>&1; echo $?)" "refuses a non-forge directory"
 
 rm -rf "$FIX"
