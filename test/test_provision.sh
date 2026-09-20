@@ -310,3 +310,7 @@ assert_eq "1" "$rc" "declining the transfer confirmation exits 1"
 assert_contains "$OUT11" "declined — nothing was transferred" "declining says nothing was transferred"
 assert_eq "0" "$(wc -l < "$FAKE_GH_LOG" | tr -d ' ')" "declining the transfer calls gh nothing at all"
 assert_eq "someone" "$(jq -r '.github.owner' "$D11/.forge/config.json")" "declining the transfer leaves github.owner unchanged"
+
+# Environment booleans go typed (-F): -f sends strings and the API returns 422.
+assert_eq "0" "$(grep -c -- '-f deployment_branch_policy' forge/scripts/pipeline-github.sh)" "environment policy booleans are not sent with -f"
+assert_eq "2" "$(grep -c -- '-F deployment_branch_policy' forge/scripts/pipeline-github.sh)" "environment policy booleans are sent with -F"

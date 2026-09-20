@@ -116,12 +116,16 @@ act _gh repo edit "$SLUG" --enable-auto-merge --delete-branch-on-merge
 # 2. deployment environments, each scoped to the one branch that may deploy to it.
 # A single PUT both creates the environment and sets its branch policy (the API
 # upserts) — no separate bare-create PUT needed.
+# -F (not -f) so the booleans are sent typed; -f would send the strings "false"/"true"
+# and the API rejects the PUT with a 422 (seen live on 2026-09-20).
 add_environment() { # add_environment <name> <branch>
   local name="$1" branch="$2"
   act_tolerate _gh api -X PUT "repos/$SLUG/environments/$name" \
-    -f 'deployment_branch_policy[protected_branches]=false' \
-    -f 'deployment_branch_policy[custom_branch_policies]=true'
-  act_tolerate _gh api -X POST "repos/$SLUG/environments/$name/deployment-branch-policies" -f "name=$branch"
+    -F 'deployment_branch_policy[protected_branches]=false' \
+    -F 'deployment_branch_policy[custom_branch_policies]=true' \
+    || { echo "pipeline: could not create environment $name — fix and re-run (nothing marked done)" >&2; exit 1; }
+  act_tolerate _gh api -X POST "repos/$SLUG/environments/$name/deployment-branch-policies" -f "name=$branch" \
+    || { echo "pipeline: could not set the branch policy for $name" >&2; exit 1; }
 }
 add_environment production-db "$PRODUCTION"
 if [ "$MODE" = "two-tier" ]; then
