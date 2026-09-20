@@ -111,3 +111,14 @@ assert_contains "$out" "error: could not read rulesets for o/r" "--check reports
 assert_eq "0" "$(grep -c '^missing:' <<<"$out")" "an API failure is never reported as missing:"
 assert_eq "0" "$(grep -c '^DRIFT:' <<<"$out")" "an API failure is never reported as DRIFT:"
 unset FAKE_GH_FAIL
+
+# --- private repos get --no-merge-queue; public ones do not ------------------
+_env
+P="$(mktemp -d)"; _mk "$P" main main
+out="$(FAKE_GH_VISIBILITY=PRIVATE bash "$RS" "$P" --dry-run 2>&1)"
+assert_contains "$out" "ARG: --no-merge-queue" "private repo passes --no-merge-queue"
+assert_contains "$out" "merge queue omitted" "private repo explains the omission"
+_env
+Q="$(mktemp -d)"; _mk "$Q" main main
+out="$(FAKE_GH_VISIBILITY=PUBLIC bash "$RS" "$Q" --dry-run 2>&1)"
+assert_eq "0" "$(grep -c '^ARG: --no-merge-queue$' <<<"$out")" "public repo keeps the merge queue"

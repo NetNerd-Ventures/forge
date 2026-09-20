@@ -57,6 +57,13 @@ ARGS=(--repo "$OWNER/$REPO" --mode "$MODE" --integration "$INTEGRATION" --produc
 for gate in "${EXTRA_GATES[@]}"; do
   [ -n "$gate" ] && ARGS+=(--extra-gate "$gate")
 done
+# Merge queues need a public repo or Enterprise Cloud; on a private repo the API
+# rejects the rule, so ask forge-ci to leave it out (seen live 2026-09-20).
+VISIBILITY="$(_gh repo view "$OWNER/$REPO" --json visibility -q .visibility 2>/dev/null || echo "")"
+if [ "$VISIBILITY" = "PRIVATE" ]; then
+  ARGS+=(--no-merge-queue)
+  echo "note: $OWNER/$REPO is private — merge queue omitted (single-tier: checks + human merge, no review count)"
+fi
 
 if [ "$ACTION" != "--check" ]; then
   if [ "$ACTION" = "--dry-run" ]; then
