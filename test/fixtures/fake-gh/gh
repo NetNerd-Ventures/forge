@@ -209,7 +209,12 @@ case "$CMD" in
     [ $# -gt 0 ] && shift
     case "$SUB" in
       edit) ;;
-      view) echo "$VISIBILITY" ;;
+      view)
+        if [ "$FAIL" = "repo-view" ]; then
+          echo "fake gh: GraphQL: Could not resolve to a Repository" >&2
+          exit 1
+        fi
+        echo "$VISIBILITY" ;;
       create) ;;
       *) echo "fake gh: unsupported repo subcommand: $SUB" >&2; exit 1 ;;
     esac

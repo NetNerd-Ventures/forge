@@ -37,6 +37,24 @@ OUTF="$(bash "$A" "$FULL")"
 assert_eq "0" "$(printf '%s' "$OUTF" | grep -c '^missing:' || true)" "a fully adopted project reports nothing missing"
 assert_contains "$OUTF" "present: pipeline: .forge/config.json pipeline block" "a fully adopted single-tier project has the pipeline block"
 assert_contains "$OUTF" "present: pipeline: caller .github/workflows/gates.yml" "a fully adopted project has the gates caller"
+# gates.yml in this fixture is empty — it carries no forge-ci marker, so it is the
+# consumer's own workflow, not the caller. The audit says so rather than counting it.
+assert_contains "$OUTF" "present: pipeline: caller .github/workflows/gates.yml (not a forge-ci caller)" "a same-named workflow without the forge-ci marker is flagged as not a forge-ci caller"
+assert_contains "$OUTF" "legacy: .github/workflows/ci.yml" "the pre-pipeline ci.yml is reported as a legacy row"
+printf 'jobs:\n  gates:\n    uses: NetNerd-Ventures/forge-ci/.github/workflows/gates.yml@v1\n' > "$FULL/.github/workflows/gates.yml"
+OUTF2="$(bash "$A" "$FULL")"
+assert_eq "0" "$(printf '%s' "$OUTF2" | grep -c 'gates.yml (not a forge-ci caller)' || true)" "a real forge-ci caller is not flagged"
+assert_contains "$OUTF2" "present: pipeline: caller .github/workflows/gates.yml" "a real forge-ci caller is still present"
+
+# Legacy deploy workflows from forge 1.1.0 are named, never touched.
+LEG="$(cd "$(mktemp -d)" && pwd)"
+mkdir -p "$LEG/.github/workflows"
+printf 'name: deploy\n' > "$LEG/.github/workflows/deploy-production.yml"
+OUTL="$(bash "$A" "$LEG")"
+assert_contains "$OUTL" "legacy: .github/workflows/deploy-production.yml" "a 1.1.0 deploy-production workflow is reported as a legacy row"
+assert_eq "1" "$([ -f "$LEG/.github/workflows/deploy-production.yml" ] && echo 1 || echo 0)" "the audit never deletes a legacy workflow"
+assert_eq "0" "$(printf '%s' "$OUTL" | grep -c '^legacy: .github/workflows/deploy-staging.yml' || true)" "an absent legacy workflow gets no row"
+rm -rf "$LEG"
 
 # A two-tier config with no caller workflows yet lists them missing, and the derived
 # mode line names the branches it came from.

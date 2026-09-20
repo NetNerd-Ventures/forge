@@ -41,3 +41,6 @@ jq '.pipeline.hasMigrations=false' "$R/.forge/config.json" > "$R/x" && mv "$R/x"
 assert_eq "false" "$(forge_pipeline_get "$R" hasMigrations)" "hasMigrations readable"
 forge_config_set_json "$R" '.deviations' '[{"secrets":"per-repo"}]'
 assert_eq "per-repo" "$(jq -r '.deviations[0].secrets' "$R/.forge/config.json")" "forge_config_set_json writes JSON values"
+forge_config_set_json "$R" '.pipeline.reviewRequired' false
+assert_eq "false" "$(jq -r '.pipeline.reviewRequired' "$R/.forge/config.json")" "forge_config_set_json accepts a bare false (jq -e would have rejected it)"
+assert_eq "1" "$(forge_config_set_json "$R" '.x' '{not json' >/dev/null 2>&1; echo $?)" "forge_config_set_json still rejects invalid JSON"

@@ -144,11 +144,39 @@ assert_contains "$(printf '%s' "$R" | jq -r '.hookSpecificOutput.permissionDecis
 rm -rf "$TFIX"
 
 # ─── Task 5: gh pr / supabase db push / migrate.sh production / MCP writes ────
-assert_eq "1" "$(forge_guard_check Bash 'gh pr create --base staging' prd feat main,staging staging >/dev/null; echo $?)" "gh pr create blocked"
-assert_eq "1" "$(forge_guard_check Bash 'gh pr merge 12 --merge' prd feat main,staging staging >/dev/null; echo $?)" "gh pr merge blocked"
-assert_eq "0" "$(forge_guard_check Bash 'gh pr list --state open' prd feat main,staging staging >/dev/null; echo $?)" "gh pr list allowed"
-assert_eq "0" "$(forge_guard_check Bash 'git commit -m "gh pr create is banned"' prd feat main,staging staging >/dev/null; echo $?)" "commit message mentioning gh pr create allowed"
-assert_eq "0" "$(forge_guard_check Bash "git commit -m 'never gh pr create here'" prd feat main,staging staging >/dev/null; echo $?)" "single-quoted commit message allowed (the verb is inside quotes)"
+# The 7th argument is the pipeline flag: rules 5-6 (gh pr create/merge) apply only
+# on a repo that is on the forge-ci pipeline. An un-adopted 1.1.0 project still
+# opens and merges PRs by hand, and a guard that blocks that gets switched off.
+assert_eq "1" "$(forge_guard_check Bash 'gh pr create --base staging' prd feat main,staging staging 1 >/dev/null; echo $?)" "gh pr create blocked"
+assert_eq "1" "$(forge_guard_check Bash 'gh pr merge 12 --merge' prd feat main,staging staging 1 >/dev/null; echo $?)" "gh pr merge blocked"
+assert_eq "0" "$(forge_guard_check Bash 'gh pr create --base staging' prd feat main,staging staging 0 >/dev/null; echo $?)" "gh pr create allowed when the repo is not on the pipeline (flag 0)"
+assert_eq "0" "$(forge_guard_check Bash 'gh pr merge 12 --merge' prd feat main,staging staging 0 >/dev/null; echo $?)" "gh pr merge allowed when the repo is not on the pipeline (flag 0)"
+assert_eq "0" "$(forge_guard_check Bash 'gh pr create --base staging' prd feat main,staging staging >/dev/null; echo $?)" "gh pr create allowed when the pipeline flag is absent (defaults to 0)"
+assert_eq "1" "$(forge_guard_check Bash 'supabase db push --linked' prd feat main,staging staging 0 >/dev/null; echo $?)" "supabase db push blocked regardless of the pipeline flag (rule 7 is unconditional)"
+assert_eq "1" "$(forge_guard_check Bash 'bash scripts/migrate.sh production --yes' prd feat main,staging staging 0 >/dev/null; echo $?)" "migrate.sh production blocked regardless of the pipeline flag (rule 8 is unconditional)"
+assert_eq "1" "$(forge_guard_check Bash 'gh api -X DELETE repos/o/r/rulesets/42' prd feat main,staging staging 0 >/dev/null; echo $?)" "ruleset deletion blocked regardless of the pipeline flag (rule 9 is unconditional)"
+assert_eq "0" "$(forge_guard_check Bash 'gh pr list --state open' prd feat main,staging staging 1 >/dev/null; echo $?)" "gh pr list allowed"
+assert_eq "0" "$(forge_guard_check Bash 'git commit -m "gh pr create is banned"' prd feat main,staging staging 1 >/dev/null; echo $?)" "commit message mentioning gh pr create allowed"
+assert_eq "0" "$(forge_guard_check Bash "git commit -m 'never gh pr create here'" prd feat main,staging staging 1 >/dev/null; echo $?)" "single-quoted commit message allowed (the verb is inside quotes)"
+
+# ─── the wrapper derives the pipeline flag from config / open-pr.yml ──────────
+PFIX="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$PFIX/.forge"
+jq -n '{project:"old",supabase:{prod:"zzz"},branches:{integration:"main",production:"main"}}' > "$PFIX/.forge/config.json"
+git -C "$PFIX" init -q -b main
+git -C "$PFIX" add -A; git -C "$PFIX" -c user.email=t@t -c user.name=t commit -q -m init
+git -C "$PFIX" checkout -q -b feat/x
+pfire() {
+  jq -n --arg c "$PFIX" --argjson i "$1" \
+    '{cwd:$c,session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:$i}' \
+    | bash forge/hooks/scripts/guard.sh
+}
+assert_eq "" "$(pfire '{"command":"gh pr create --fill"}')" "wrapper allows gh pr create on an un-adopted 1.1.0 project (no pipeline.mode, no open-pr.yml)"
+jq '.pipeline={mode:"single-tier"}' "$PFIX/.forge/config.json" > "$PFIX/t" && mv "$PFIX/t" "$PFIX/.forge/config.json"
+assert_eq "deny" "$(pfire '{"command":"gh pr create --fill"}' | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies gh pr create once pipeline.mode is set"
+jq 'del(.pipeline)' "$PFIX/.forge/config.json" > "$PFIX/t" && mv "$PFIX/t" "$PFIX/.forge/config.json"
+mkdir -p "$PFIX/.github/workflows"; touch "$PFIX/.github/workflows/open-pr.yml"
+assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies gh pr merge when open-pr.yml exists even without pipeline.mode"
+rm -rf "$PFIX"
 assert_eq "1" "$(forge_guard_check Bash 'supabase db push --linked' prd feat main,staging staging >/dev/null; echo $?)" "supabase db push blocked"
 assert_eq "0" "$(forge_guard_check Bash 'supabase db reset' prd feat main,staging staging >/dev/null; echo $?)" "supabase db reset allowed"
 assert_eq "1" "$(forge_guard_check Bash 'bash scripts/migrate.sh production --yes' prd feat main,staging staging >/dev/null; echo $?)" "migrate.sh production blocked"

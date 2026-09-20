@@ -29,9 +29,14 @@ if [ -z "$ROOT" ] || [ ! -f "$ROOT/.forge/config.json" ]; then
 fi
 ROOT="$(cd "$ROOT" && pwd)"
 
+# The branch behind each environment is the repo's, not the template's:
+# branches.production defaults to main, branches.integration to production
+# (single-tier). An adopted repo may use develop.
+PRODUCTION_BRANCH="$(forge_config_get "$ROOT" '.branches.production')"; [ -n "$PRODUCTION_BRANCH" ] || PRODUCTION_BRANCH=main
+INTEGRATION_BRANCH="$(forge_config_get "$ROOT" '.branches.integration')"; [ -n "$INTEGRATION_BRANCH" ] || INTEGRATION_BRANCH="$PRODUCTION_BRANCH"
 case "$ENVNAME" in
-  staging) key=staging; branch=staging ;;
-  production) key=prod; branch=main ;;
+  staging) key=staging; branch="$INTEGRATION_BRANCH" ;;
+  production) key=prod; branch="$PRODUCTION_BRANCH" ;;
   *)
     echo "unknown environment: '${ENVNAME}' (expected staging or production)" >&2
     exit 1

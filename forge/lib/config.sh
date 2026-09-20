@@ -59,7 +59,9 @@ forge_config_set_json() {
     echo "refusing to modify unparseable $f" >&2
     return 1
   fi
-  if ! jq -e . >/dev/null 2>&1 <<<"$value"; then
+  # `jq empty`, not `jq -e .`: -e exits 1 on a valid `false` or `null`, which
+  # would reject exactly the booleans this is used for (pipeline.reviewRequired).
+  if ! jq empty >/dev/null 2>&1 <<<"$value"; then
     echo "not valid JSON: $value" >&2
     return 1
   fi

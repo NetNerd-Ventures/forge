@@ -1,0 +1,1 @@
+-- baseline: created by forge-init so the migration-drift gate has a directory to check

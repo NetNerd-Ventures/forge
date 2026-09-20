@@ -2,8 +2,10 @@
 # Pure guard-rail matching. No I/O, no git, no filesystem — so every rule and every
 # near-miss is unit-testable in milliseconds.
 #
-# forge_guard_check <tool_name> <payload> <prod_ref> <branch>
+# forge_guard_check <tool_name> <payload> <prod_ref> <branch> [protected] [integration] [pipeline]
 #   payload is the Bash command string, or the file path for Read/Write/Edit.
+#   pipeline is 1 when the repo is on the forge-ci pipeline (rules 5-6 apply) and
+#   0 (the default) otherwise — an un-adopted project still uses gh pr by hand.
 #   Prints a reason and returns 1 when the action must be blocked.
 #   Prints nothing and returns 0 otherwise.
 #
@@ -79,7 +81,7 @@ forge_guard_check() {
   # Branch model comes from .forge/config.json, not from a hardcoded pair. An adopted
   # repo may be trunk-based (main only) or use develop; telling someone to open a PR
   # into a branch that does not exist is worse than saying nothing.
-  local protected="${5:-main,staging}" integration="${6:-staging}"
+  local protected="${5:-main,staging}" integration="${6:-staging}" pipeline="${7:-0}"
   local stripped=""
 
   # CI is where production migrations legitimately run, behind the GitHub
@@ -117,13 +119,14 @@ forge_guard_check() {
       fi
 
       # 5. Opening a PR by hand. The pipeline opens PRs on push (open-pr.yml).
-      if _forge_is_gh_pr_verb "$payload" create; then
+      #    Only on a pipeline repo — before adoption there is nothing else to open it.
+      if [ "$pipeline" = "1" ] && _forge_is_gh_pr_verb "$payload" create; then
         echo "The pipeline opens the PR when you push the branch (open-pr.yml). Do not gh pr create."
         return 1
       fi
 
       # 6. Merging by hand. Humans merge in the GitHub UI after checks and approval.
-      if _forge_is_gh_pr_verb "$payload" merge; then
+      if [ "$pipeline" = "1" ] && _forge_is_gh_pr_verb "$payload" merge; then
         echo "Merging happens in the GitHub UI after the required checks and approval. Do not gh pr merge."
         return 1
       fi

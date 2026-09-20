@@ -6,8 +6,9 @@ assert_contains "$(cat "$S")" "supabase init" "scaffold runs supabase init"
 assert_contains "$(cat "$S")" "FORGE_SKIP_CLI" "scaffold supports a CLI-skip mode for testing"
 
 # Overlay-only mode must work without touching the network
+# FORGE_GITHUB_OWNER keeps the suite off the network (no gh api orgs/user probe).
 FIX="$(cd "$(mktemp -d)" && pwd)"
-FORGE_SKIP_CLI=1 bash "$S" "$FIX" acme >/dev/null 2>&1
+FORGE_SKIP_CLI=1 FORGE_GITHUB_OWNER=acme-org bash "$S" "$FIX" acme >/dev/null 2>&1
 assert_eq "1" "$([ -f "$FIX/CLAUDE.md" ] && echo 1 || echo 0)" "overlay writes CLAUDE.md"
 assert_eq "1" "$([ -f "$FIX/.forge/config.json" ] && echo 1 || echo 0)" "overlay writes .forge/config.json"
 assert_eq "acme" "$(jq -r '.project' "$FIX/.forge/config.json")" "project name is substituted into config"
@@ -23,13 +24,13 @@ assert_contains "$(cat "$FIX/docs/plans/_template.md")" "Post-merge verification
 assert_eq "1" "$([ -d "$FIX/brain/Decisions" ] && echo 1 || echo 0)" "brain/Decisions/ exists"
 
 # Refuses to scaffold over an existing forge project
-OUT="$(FORGE_SKIP_CLI=1 bash "$S" "$FIX" acme 2>&1; echo "exit=$?")"
+OUT="$(FORGE_SKIP_CLI=1 FORGE_GITHUB_OWNER=acme-org bash "$S" "$FIX" acme 2>&1; echo "exit=$?")"
 assert_contains "$OUT" "exit=1" "refuses to scaffold over an existing forge project"
 
 # An existing .gitignore is appended to, never clobbered
 FIX2="$(cd "$(mktemp -d)" && pwd)"
 printf 'my-existing-rule\n' > "$FIX2/.gitignore"
-FORGE_SKIP_CLI=1 bash "$S" "$FIX2" beta >/dev/null 2>&1
+FORGE_SKIP_CLI=1 FORGE_GITHUB_OWNER=acme-org bash "$S" "$FIX2" beta >/dev/null 2>&1
 assert_contains "$(cat "$FIX2/.gitignore")" "my-existing-rule" "pre-existing gitignore rules survive"
 assert_contains "$(cat "$FIX2/.gitignore")" ".forge/last-verify" "forge rules were appended"
 
@@ -48,7 +49,16 @@ assert_contains "$(cat "$S")" "prettier --write" "scaffold formats the baseline 
 
 # scaffold.sh renders the forge-ci caller workflows and the mode runbook
 FIX="$(cd "$(mktemp -d)" && pwd)"
-FORGE_SKIP_CLI=1 bash "$S" "$FIX" acme >/dev/null 2>&1
+OUT_TT="$(FORGE_SKIP_CLI=1 FORGE_GITHUB_OWNER=acme-org bash "$S" "$FIX" acme 2>&1)"
+assert_eq "acme-org" "$(jq -r '.github.owner' "$FIX/.forge/config.json")" "FORGE_GITHUB_OWNER lands in github.owner"
+assert_contains "$OUT_TT" "acme-org/acme (two-tier)" "the summary names the owner and the mode"
+# shellcheck disable=SC2016  # literal source snippet
+assert_contains "$(cat "$S")" 'gh api "orgs/$FORGE_ORG"' "scaffold probes the org before falling back to the personal login"
+assert_eq "1" "$([ -f "$FIX/supabase/migrations/00000000000000_baseline.sql" ] && echo 1 || echo 0)" "scaffold ships the baseline migration so the drift gate has a directory"
+assert_eq "1" "$([ -f "$FIX/docs/runbooks/promote-to-production.md" ] && echo 1 || echo 0)" "two-tier keeps the promote runbook"
+assert_eq "" "$(jq -r '.pipeline.reviewRequired // ""' "$FIX/.forge/config.json")" "two-tier leaves reviewRequired absent (derived from mode)"
+assert_contains "$(cat "$FIX/.github/workflows/cross-model-review.yml")" "required: true" "two-tier review gates by default"
+assert_contains "$(cat "$FIX/CLAUDE.md")" "Nobody pushes to \`staging\` or \`main\`" "two-tier CLAUDE.md keeps both branches"
 assert_eq "1" "$([ -f "$FIX/.github/workflows/gates.yml" ] && echo 1 || echo 0)" "scaffold renders the gates caller"
 assert_eq "1" "$([ -f "$FIX/.github/workflows/promote.yml" ] && echo 1 || echo 0)" "scaffold default is two-tier (promote caller present)"
 assert_eq "0" "$([ -f "$FIX/.github/workflows/ci.yml" ] && echo 1 || echo 0)" "old ci.yml template is gone"
@@ -56,3 +66,29 @@ assert_eq "1" "$([ -f "$FIX/.github/pull_request_template.md" ] && echo 1 || ech
 assert_contains "$(cat "$FIX/docs/runbooks/developer-workflow.md")" "origin/staging" "runbook rendered for two-tier"
 assert_contains "$(jq -c '.permissions.deny' "$FIX/.claude/settings.json")" "gh pr create" "settings deny gh pr create"
 rm -rf "$FIX"
+
+# --single-tier decides everything before the first render: no promote caller, no
+# promote runbook, advisory review, single-tier runbook, main for both branches.
+ST="$(cd "$(mktemp -d)" && pwd)"
+OUT_ST="$(FORGE_SKIP_CLI=1 FORGE_GITHUB_OWNER=acme-org bash "$S" "$ST" acme --single-tier 2>&1)"
+assert_eq "single-tier" "$(jq -r '.pipeline.mode' "$ST/.forge/config.json")" "--single-tier sets pipeline.mode"
+assert_eq "main" "$(jq -r '.branches.integration' "$ST/.forge/config.json")" "--single-tier sets branches.integration=main"
+assert_eq "main" "$(jq -r '.branches.production' "$ST/.forge/config.json")" "--single-tier sets branches.production=main"
+assert_eq "false" "$(jq -r '.pipeline.reviewRequired' "$ST/.forge/config.json")" "--single-tier sets reviewRequired=false"
+assert_eq "0" "$([ -f "$ST/.github/workflows/promote.yml" ] && echo 1 || echo 0)" "single-tier scaffold has no promote caller"
+assert_eq "0" "$([ -f "$ST/docs/runbooks/promote-to-production.md" ] && echo 1 || echo 0)" "single-tier scaffold has no promote runbook"
+assert_contains "$(cat "$ST/.github/workflows/cross-model-review.yml")" "required: false" "single-tier review is advisory"
+assert_contains "$(cat "$ST/.github/workflows/open-pr.yml")" "auto-merge: false" "single-tier auto-merge off"
+assert_eq "0" "$(grep -c 'origin/staging' "$ST/docs/runbooks/developer-workflow.md")" "single-tier runbook never mentions a staging branch"
+assert_contains "$(cat "$ST/docs/runbooks/developer-workflow.md")" "the PR into
+\`main\` is the approval" "single-tier runbook is the single-tier text (PR into main is the approval)"
+assert_eq "0" "$(grep -c 'promote PR' "$ST/docs/runbooks/developer-workflow.md")" "single-tier runbook never mentions the promote PR"
+assert_contains "$(cat "$ST/CLAUDE.md")" "branch from \`origin/main\`" "single-tier CLAUDE.md branches from main"
+# shellcheck disable=SC2016  # backticks are literal markdown, not a command substitution
+assert_eq "0" "$(grep -cF 'to `main` or `main`' "$ST/CLAUDE.md")" "single-tier CLAUDE.md does not say 'main or main'"
+assert_eq "0" "$(grep -c 'two-tier only' "$ST/CLAUDE.md")" "single-tier CLAUDE.md has no integration tier row"
+assert_eq "0" "$(grep -c 'promote PR' "$ST/CLAUDE.md")" "single-tier CLAUDE.md never mentions the promote PR"
+assert_eq "0" "$(grep -c 'removed:' <<< "$OUT_ST")" "single-tier scaffold never has to remove a caller (nothing two-tier was rendered first)"
+assert_eq "0" "$(grep -rl '{{[A-Z_]*}}' "$ST" 2>/dev/null | wc -l | tr -d ' ')" "single-tier scaffold leaves no placeholders"
+assert_eq "1" "$(FORGE_SKIP_CLI=1 bash "$S" "$(mktemp -d)/x" acme --bogus >/dev/null 2>&1; echo $?)" "an unknown third argument is rejected"
+rm -rf "$ST"

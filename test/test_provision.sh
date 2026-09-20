@@ -152,7 +152,36 @@ rc=0
 OUT6="$(bash forge/scripts/pipeline-github.sh "$D6" 2>&1)" || rc=$?
 assert_eq "1" "$rc" "a private repo under another owner exits 1"
 assert_contains "$OUT6" "transfer-repo.sh" "the private-owner case names transfer-repo.sh as the next step"
+# The ownership check runs FIRST: a refused repo must have nothing written to it.
+assert_eq "0" "$(grep -c 'environments/' "$FAKE_GH_LOG")" "the refused private repo gets no environments PUT"
+assert_eq "0" "$(grep -cE '^repo edit|^variable set' "$FAKE_GH_LOG")" "the refused private repo gets no auto-merge edit or PIPELINE_ENABLED write"
+assert_eq "0" "$(grep -c 'environments/' <<< "$OUT6")" "the refusal output announces no environment step"
 unset FAKE_GH_VISIBILITY
+
+# a private repo under another owner with a two-tier config from the repo template
+# (github.owner=someone) is refused the same way
+_pipeline_env
+export FAKE_GH_VISIBILITY=PRIVATE
+D6B="$(mktemp -d)"; mkdir -p "$D6B/.forge"
+cp forge/templates/repo/.forge/config.json "$D6B/.forge/config.json"
+jq '.project="acme" | .github.owner="someone" | .github.repo="acme" | .supabase.staging="stg"' "$D6B/.forge/config.json" > "$D6B/t" && mv "$D6B/t" "$D6B/.forge/config.json"
+rc=0
+OUT6B="$(bash forge/scripts/pipeline-github.sh "$D6B" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "template config with github.owner=someone (private) exits 1"
+assert_contains "$OUT6B" "transfer-repo.sh" "template config with github.owner=someone: names transfer-repo.sh"
+assert_eq "0" "$(grep -c 'environments/' "$FAKE_GH_LOG")" "template config with github.owner=someone: fake-gh log has no environments/ PUT"
+unset FAKE_GH_VISIBILITY
+
+# a repo that does not exist yet (visibility unreadable) is an error, not public
+_pipeline_env
+export FAKE_GH_FAIL=repo-view
+D6C="$(mktemp -d)"; _pipeline_mk "$D6C" single-tier someone-else
+rc=0
+OUT6C="$(bash forge/scripts/pipeline-github.sh "$D6C" --dry-run 2>&1)" || rc=$?
+assert_eq "1" "$rc" "an unreadable visibility exits 1"
+assert_contains "$OUT6C" "error: cannot read visibility of someone-else/acme (does it exist yet?)" "an unreadable visibility is named, not treated as public"
+assert_eq "0" "$(grep -c 'per-repo' <<< "$OUT6C")" "an unreadable visibility never falls back to per-repo secrets"
+unset FAKE_GH_FAIL
 
 # a public repo under another owner prints the per-repo fallback and records the deviation
 _pipeline_env
@@ -161,6 +190,21 @@ D7="$(mktemp -d)"; _pipeline_mk "$D7" single-tier someone-else
 OUT7="$(bash forge/scripts/pipeline-github.sh "$D7" 2>&1)"
 assert_eq "5" "$(grep -c '^gh secret set .* -R someone-else/acme$' <<< "$OUT7")" "public repo under another owner prints five per-repo secret fallback lines"
 assert_eq "per-repo" "$(jq -r '.deviations[0].secrets' "$D7/.forge/config.json")" "the per-repo secrets fallback is recorded as a deviation"
+# ... recorded ONCE: a re-run must not append a second identical entry
+jq 'del(.provisioned.pipeline)' "$D7/.forge/config.json" > "$D7/t" && mv "$D7/t" "$D7/.forge/config.json"
+bash forge/scripts/pipeline-github.sh "$D7" >/dev/null 2>&1
+assert_eq "1" "$(jq -r '.deviations | length' "$D7/.forge/config.json")" "re-running does not duplicate the per-repo deviation"
+unset FAKE_GH_VISIBILITY
+
+# --dry-run never mutates config: three dry-runs on a public foreign-owned repo leave
+# zero deviations
+_pipeline_env
+export FAKE_GH_VISIBILITY=PUBLIC
+D7B="$(mktemp -d)"; _pipeline_mk "$D7B" single-tier someone-else
+BEFORE7B="$(md5 -q "$D7B/.forge/config.json")"
+for _ in 1 2 3; do bash forge/scripts/pipeline-github.sh "$D7B" --dry-run >/dev/null 2>&1; done
+assert_eq "0" "$(jq -r '.deviations // [] | length' "$D7B/.forge/config.json")" "three dry-runs record zero deviations"
+assert_eq "$BEFORE7B" "$(md5 -q "$D7B/.forge/config.json")" "three dry-runs leave .forge/config.json byte-identical"
 unset FAKE_GH_VISIBILITY
 
 # --- resumability: a pipeline-step failure must not be masked by .provisioned.github ---
@@ -215,7 +259,31 @@ OUT9="$(FORGE_DRY_RUN=1 bash forge/scripts/provision-supabase.sh "$D9" 2>&1)"
 assert_contains "$OUT9" "gh secret set DATABASE_URL --env production-db" "supabase dry-run announces DATABASE_URL for production-db"
 assert_eq "0" "$(grep -c 'postgresql://' <<< "$OUT9")" "the DATABASE_URL dry-run line never carries a constructed URL"
 assert_eq "0" "$(grep -cE 'SUPABASE_(STAGING|PROD)_REF|SUPABASE_ACCESS_TOKEN' <<< "$OUT9")" "supabase dry-run no longer mentions the removed SUPABASE_*_REF/ACCESS_TOKEN secrets"
+assert_contains "$OUT9" "supabase projects create acme-staging" "two-tier supabase dry-run creates the staging project"
+assert_contains "$OUT9" "verify: DATABASE_URL in environment production-db matches the Supabase dashboard's transaction-pooler string (host may be aws-0 or aws-1)" "supabase dry-run asks the human to verify the constructed pooler host"
+assert_contains "$OUT9" "verify: DATABASE_URL in environment staging-db" "two-tier supabase dry-run asks to verify staging-db too"
 rm -rf "$D9"
+
+# single-tier: provision-supabase.sh creates ONE project — no staging create, no staging-db
+D9S="$(mktemp -d)"; mkdir -p "$D9S/.forge"
+cp forge/templates/repo/.forge/config.json "$D9S/.forge/config.json"
+jq '.project="acme" | .pipeline.mode="single-tier" | .branches.integration="main"' "$D9S/.forge/config.json" > "$D9S/t" && mv "$D9S/t" "$D9S/.forge/config.json"
+OUT9S="$(FORGE_DRY_RUN=1 bash forge/scripts/provision-supabase.sh "$D9S" 2>&1)"
+assert_eq "0" "$(grep -c 'supabase projects create acme-staging' <<< "$OUT9S")" "single-tier supabase dry-run prints no staging create"
+assert_contains "$OUT9S" "supabase projects create acme-prod" "single-tier supabase dry-run still creates the production project"
+assert_eq "0" "$(grep -c 'staging-db' <<< "$OUT9S")" "single-tier supabase dry-run never names staging-db"
+assert_contains "$OUT9S" "ONE project" "single-tier supabase plan says one project"
+# (source) the staging create sits inside the STAGING_ENV guard, not beside it
+# shellcheck disable=SC2016  # the sed range is a literal source pattern
+assert_contains "$(sed -n '/^if \[ -n "\$STAGING_ENV" \]; then$/,/^fi$/p' forge/scripts/provision-supabase.sh)" "create_one staging" "the staging create_one is inside the STAGING_ENV guard"
+rm -rf "$D9S"
+
+# pipeline-github.sh's human list carries the same verify line
+_pipeline_env
+D12="$(mktemp -d)"; _pipeline_mk "$D12" two-tier NetNerd-Ventures
+OUT12="$(bash forge/scripts/pipeline-github.sh "$D12" --dry-run 2>&1)"
+assert_contains "$OUT12" "verify: DATABASE_URL in environment production-db matches the Supabase dashboard's transaction-pooler string (host may be aws-0 or aws-1)" "pipeline-github's human list asks to verify production-db's pooler host"
+assert_contains "$OUT12" "verify: DATABASE_URL in environment staging-db" "pipeline-github's human list asks to verify staging-db in two-tier"
 
 # DATABASE_URL must never be passed as a `gh secret set --body` argument (that would put
 # it in argv, visible to `ps`/`/proc`) — the real write pipes it on stdin instead, same

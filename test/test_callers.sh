@@ -62,3 +62,35 @@ assert_eq "1" "$(bash "$RC" "$B" >/dev/null 2>&1; echo $?)" "invalid config exit
 A="$(mktemp -d)"; _cfg "$A" staging main prd team_1
 jq '.pipeline.vercel.projects[0].paths="src/&evil"' "$A/.forge/config.json" > "$A/x" && mv "$A/x" "$A/.forge/config.json"
 assert_eq "1" "$(bash "$RC" "$A" >/dev/null 2>&1; echo $?)" "vercel paths containing & is rejected by validate"
+
+# reviewRequired absent -> derived from the mode (two-tier gates, single-tier advisory)
+RA="$(mktemp -d)"; _cfg "$RA" staging main prd ""; jq 'del(.pipeline.reviewRequired)' "$RA/.forge/config.json" > "$RA/x" && mv "$RA/x" "$RA/.forge/config.json"
+bash "$RC" "$RA" >/dev/null
+assert_contains "$(cat "$RA/.github/workflows/cross-model-review.yml")" "required: true" "two-tier with reviewRequired absent -> required: true"
+RB="$(mktemp -d)"; _cfg "$RB" main main prd ""; jq 'del(.pipeline.reviewRequired)' "$RB/.forge/config.json" > "$RB/x" && mv "$RB/x" "$RB/.forge/config.json"
+bash "$RC" "$RB" >/dev/null
+assert_contains "$(cat "$RB/.github/workflows/cross-model-review.yml")" "required: false" "single-tier with reviewRequired absent -> required: false"
+RCX="$(mktemp -d)"; _cfg "$RCX" staging main prd ""; jq '.pipeline.reviewRequired=false' "$RCX/.forge/config.json" > "$RCX/x" && mv "$RCX/x" "$RCX/.forge/config.json"
+bash "$RC" "$RCX" >/dev/null
+assert_contains "$(cat "$RCX/.github/workflows/cross-model-review.yml")" "required: false" "an explicit reviewRequired=false overrides the two-tier default"
+rm -rf "$RA" "$RB" "$RCX"
+
+# a caller the new configuration no longer wants: stale without --force, removed with
+# --force — but only when it is a forge-ci caller (a hand-written workflow of the same
+# name is never deleted).
+F="$(mktemp -d)"; _cfg "$F" staging main prd ""
+bash "$RC" "$F" >/dev/null
+assert_eq "1" "$([ -f "$F/.github/workflows/promote.yml" ] && echo 1 || echo 0)" "two-tier render wrote promote.yml"
+jq '.branches.integration="main" | .pipeline.mode="single-tier"' "$F/.forge/config.json" > "$F/x" && mv "$F/x" "$F/.forge/config.json"
+out="$(bash "$RC" "$F")"
+assert_contains "$out" "stale: .github/workflows/promote.yml" "flipping to single-tier reports the forge-ci promote caller stale without --force"
+assert_eq "1" "$([ -f "$F/.github/workflows/promote.yml" ] && echo 1 || echo 0)" "without --force the stale caller is kept"
+out="$(bash "$RC" "$F" --force)"
+assert_contains "$out" "removed: .github/workflows/promote.yml" "--force removes the stale forge-ci promote caller and says so"
+assert_eq "0" "$([ -f "$F/.github/workflows/promote.yml" ] && echo 1 || echo 0)" "--force deleted promote.yml"
+printf 'name: my own promote\non: push\njobs: {}\n' > "$F/.github/workflows/promote.yml"
+out="$(bash "$RC" "$F" --force)"
+assert_contains "$out" "stale: .github/workflows/promote.yml" "a hand-written promote.yml without the forge-ci marker is reported stale"
+assert_eq "0" "$(grep -c 'removed: .github/workflows/promote.yml' <<< "$out")" "a hand-written promote.yml is never reported removed"
+assert_eq "name: my own promote" "$(head -1 "$F/.github/workflows/promote.yml")" "a hand-written promote.yml survives --force"
+rm -rf "$F"

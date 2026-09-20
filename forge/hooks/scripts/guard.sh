@@ -44,7 +44,15 @@ else
   protected="${production},${integration}"
 fi
 
-if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" 2>&1)"; then
+# The gh pr create/merge rules only make sense once the repo is on the forge-ci
+# pipeline (open-pr.yml opens PRs, the merge queue merges them). A 1.1.0 project
+# that has not been re-adopted still opens and merges PRs by hand.
+pipeline=0
+if [ -n "$(forge_config_get "$root" '.pipeline.mode')" ] || [ -f "$root/.github/workflows/open-pr.yml" ]; then
+  pipeline=1
+fi
+
+if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" "$pipeline" 2>&1)"; then
   exit 0
 fi
 

@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
 # Renders the forge-ci caller workflows for a project from .forge/config.json.
 # Never overwrites a differing file unless --force: it writes <file>.forge-proposed.
+# A caller the current configuration no longer wants (promote.yml after a switch to
+# single-tier, migrate.yml after hasMigrations=false, ...) is reported `stale:`, and
+# removed under --force — but only when the file is a forge-ci caller (it contains
+# the NetNerd-Ventures/forge-ci/ marker). A consumer's own workflow that happens to
+# share the name is never deleted.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FORGE_ROOT="$(cd "$HERE/.." && pwd)"
@@ -23,7 +28,13 @@ PKG="$(forge_pipeline_get "$ROOT" packageManager)"
 MIGRATIONS_DIR="$(forge_pipeline_get "$ROOT" migrationsDir)"; [ -n "$MIGRATIONS_DIR" ] || MIGRATIONS_DIR=supabase/migrations
 HAS_MIGRATIONS="$(forge_pipeline_get "$ROOT" hasMigrations)"; [ "$HAS_MIGRATIONS" = "false" ] || HAS_MIGRATIONS=true
 forge_pipeline_warnings "$ROOT"
-REVIEW_REQUIRED="$(forge_pipeline_get "$ROOT" reviewRequired)"; [ "$REVIEW_REQUIRED" = "true" ] || REVIEW_REQUIRED=false
+# reviewRequired defaults from the mode: two-tier gates on the cross-model review,
+# single-tier treats it as advisory. An explicit true/false in config wins.
+REVIEW_REQUIRED="$(forge_pipeline_get "$ROOT" reviewRequired)"
+case "$REVIEW_REQUIRED" in
+  true|false) ;;
+  *) if [ "$MODE" = "two-tier" ]; then REVIEW_REQUIRED=true; else REVIEW_REQUIRED=false; fi ;;
+esac
 AUTO_MERGE=true; [ "$MODE" = "two-tier" ] || AUTO_MERGE=false
 DEPLOY_BRANCHES="$(forge_pipeline_deploy_branches "$ROOT")"
 VERCEL_TEAM="$(forge_pipeline_get "$ROOT" 'vercel.teamId')"
@@ -49,6 +60,16 @@ for name in $wanted; do
   elif cmp -s "$tmp" "$dest"; then rm -f "$tmp"; echo "unchanged: $rel"
   else mv "$tmp" "$dest.forge-proposed"; echo "proposed: $rel"; fi
 done
+FORGE_CI_MARKER="NetNerd-Ventures/forge-ci/"
 for name in promote deploy-status migrate; do
-  case " $wanted " in *" $name "*) ;; *) echo "skipped: .github/workflows/$name.yml (not needed in this configuration)" ;; esac
+  case " $wanted " in *" $name "*) continue ;; esac
+  rel=".github/workflows/$name.yml"; dest="$ROOT/$rel"
+  if [ -f "$dest" ] && grep -qF "$FORGE_CI_MARKER" "$dest"; then
+    if [ "$FORCE" = "--force" ]; then rm -f "$dest"; echo "removed: $rel (not needed in this configuration)"
+    else echo "stale: $rel (not needed in this configuration; --force removes it)"; fi
+  elif [ -f "$dest" ]; then
+    echo "stale: $rel (not needed in this configuration, but it is not a forge-ci caller — left alone)"
+  else
+    echo "skipped: $rel (not needed in this configuration)"
+  fi
 done

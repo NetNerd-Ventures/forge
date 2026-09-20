@@ -45,12 +45,37 @@ This repo is not a forge-init project and may legitimately differ:
 None of those are errors. Record each as a deviation in `.forge/config.json` and write
 a dated note in `brain/Decisions/` explaining the repo's actual model. **Do not
 migrate a working project onto forge's branch model** because the template assumes it.
+The pipeline step (§6) comes after the backfill — it needs the config the backfill
+writes.
 
-## 3a. Pipeline
+## 4. Propose, then get approval
+
+Present a numbered list: each missing layer, the exact file it would create, and one
+line on why it earns its place. Get approval **for the set** before writing anything.
+
+The user may want three of eleven. That is a complete answer, not a partial one.
+
+## 5. Backfill only what was approved
+
+- Write missing files from `${CLAUDE_PLUGIN_ROOT}/templates/repo/`, substituting
+  `{{PROJECT}}`, `{{OWNER}}`, `{{DATE}}`.
+- Where a template conflicts with an existing file, write the template content to
+  `<file>.forge-proposed` and list it for the human to merge. Never merge it yourself.
+- `.forge/config.json` gets the repo's **real** branch names and refs, not the
+  defaults.
+- Fill `brain/CONTEXT.md` from what the code actually says: read `package.json`, the
+  directory layout, the CI workflows, the test command. Everything you write must be a
+  fact you verified. An invented convention is worse than a missing one.
+- Backfill `brain/Decisions/` from git history only where the reason is genuinely
+  recoverable from commits or PRs. If you cannot tell why something was done, leave it
+  out rather than guess.
+
+## 6. Pipeline
 
 Bring the repo onto the forge-ci pipeline — the merge queue, gates, and (two-tier) the
-standing promote PR. This is not automatic: confirm each step with the human before it
-touches GitHub.
+standing promote PR. This runs **after** the backfill so `.forge/config.json` exists
+with the repo's real branch names before anything here reads it. This is not
+automatic: confirm each step with the human before it touches GitHub.
 
 **Derive the mode from what is real, not from a template.** Look at the repo's actual
 branches (`git branch -r`) and Supabase projects, not forge-init's defaults:
@@ -61,6 +86,10 @@ branches (`git branch -r`) and Supabase projects, not forge-init's defaults:
 
 Write the result into `.forge/config.json`'s `pipeline` block (`mode`, `packageManager`,
 `forgeCi` pinned to the current `NetNerd-Ventures/forge-ci` tag, `hasMigrations`).
+Leave `reviewRequired` out unless the user overrides it: `render-callers.sh` derives it
+from the mode (`true` in two-tier, where the cross-model review gates the merge;
+`false` in single-tier, where it is advisory). An explicit `true`/`false` in config
+wins over the derived value.
 
 **Migrations ledger — the session never bootstraps it.** If the repo has no migrations
 directory, set `pipeline.hasMigrations=false` and there is nothing further to do here.
@@ -95,8 +124,19 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/render-callers.sh" <root>
 ```
 
 List every `.forge-proposed` file it wrote — a caller that would overwrite something
-already in `.github/workflows/` lands there instead of clobbering it. Copy the runbook
-for the derived mode (`developer-workflow.two-tier.md` or `developer-workflow.single-tier.md`
+already in `.github/workflows/` lands there instead of clobbering it. The audit marks
+a same-named file that does not reference forge-ci as `present … (not a forge-ci
+caller)`: that is the consumer's own workflow, and the human decides whether the
+proposed caller replaces it.
+
+**Legacy workflows.** The audit's `legacy:` rows name the pre-pipeline forge 1.1.0
+workflows (`ci.yml` and the two `deploy-*.yml` files). They duplicate the callers, and
+the deploy ones would apply migrations in a race with `migrate.yml`. Propose deleting
+each one — a numbered list with the file and the caller that replaces it — and put them
+under "needs a human" in the report. **Never delete them yourself**, and never before
+the callers are on the default branch with `PIPELINE_ENABLED=true`.
+
+Copy the runbook for the derived mode (`developer-workflow.two-tier.md` or `developer-workflow.single-tier.md`
 from `${CLAUDE_PLUGIN_ROOT}/templates/runbooks/`) to `docs/runbooks/developer-workflow.md`,
 same never-overwrite rule.
 
@@ -110,45 +150,26 @@ tell the human to run `gh auth refresh -h github.com -s admin:org` and re-run.
 **Hand off what is still manual:**
 
 - install the `FORGE_CI_APP` on the repo (GitHub UI)
-- `DATABASE_URL` on each environment, if Supabase provisioning did not already set it
+- `DATABASE_URL` on each environment, if Supabase provisioning did not already set it,
+  and the `verify:` line the script prints — the pooler host is constructed, so the
+  dashboard's transaction-pooler string is the source of truth
 - `VERCEL_TOKEN`
 - once the rulesets are live: `gh variable set PIPELINE_ENABLED --body true -R <owner>/<repo>`
 - the first smoke branch — push one small change and watch the `gates / …` checks and
   the advisory review comment appear on its PR
 
-## 4. Propose, then get approval
-
-Present a numbered list: each missing layer, the exact file it would create, and one
-line on why it earns its place. Get approval **for the set** before writing anything.
-
-The user may want three of eleven. That is a complete answer, not a partial one.
-
-## 5. Backfill only what was approved
-
-- Write missing files from `${CLAUDE_PLUGIN_ROOT}/templates/repo/`, substituting
-  `{{PROJECT}}`, `{{OWNER}}`, `{{DATE}}`.
-- Where a template conflicts with an existing file, write the template content to
-  `<file>.forge-proposed` and list it for the human to merge. Never merge it yourself.
-- `.forge/config.json` gets the repo's **real** branch names and refs, not the
-  defaults.
-- Fill `brain/CONTEXT.md` from what the code actually says: read `package.json`, the
-  directory layout, the CI workflows, the test command. Everything you write must be a
-  fact you verified. An invented convention is worse than a missing one.
-- Backfill `brain/Decisions/` from git history only where the reason is genuinely
-  recoverable from commits or PRs. If you cannot tell why something was done, leave it
-  out rather than guess.
-
-## 6. Bootstrap the vault
+## 7. Bootstrap the vault
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/vault-bootstrap.sh" <root> "<vault>"
 ```
 
-## 7. Report
+## 8. Report
 
 State what you created, what you left as `.forge-proposed`, what drift you found, and
-what still needs a human. Then run the audit again and show the new `summary=` line so
-the user can see the delta they actually got.
+what still needs a human — including every legacy workflow proposed for deletion and
+the `DATABASE_URL` verify line `pipeline-github.sh` printed. Then run the audit again
+and show the new `summary=` line so the user can see the delta they actually got.
 
 ## Refresh mode
 

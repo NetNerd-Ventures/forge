@@ -10,8 +10,8 @@
   "pipeline": {
     "mode": "two-tier",
     "forgeCi": "v1",
-    "reviewRequired": true,
     "packageManager": "pnpm",
+    "hasMigrations": true,
     "migrationsDir": "supabase/migrations",
     "vercel": { "teamId": "", "projects": [] },
     "extraGates": []

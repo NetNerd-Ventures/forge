@@ -1,6 +1,6 @@
 ---
 name: forge-init
-description: Scaffold a new AI development project end to end — Next.js on Vercel, two Supabase environments, a GitHub repo with staging and production branches, the project brain, and an Obsidian vault folder. Use when the user says "start a new project", "forge init", "/forge-init", or names a new app to build.
+description: Scaffold a new AI development project end to end — Next.js on Vercel, one or two Supabase environments, a GitHub repo on the forge-ci pipeline (two-tier staging/production or single-tier main), the project brain, and an Obsidian vault folder. Use when the user says "start a new project", "forge init", "/forge-init", or names a new app to build.
 argument-hint: "[project-name]"
 disable-model-invocation: true
 ---
@@ -25,15 +25,37 @@ Ask for, and then confirm back as one block before touching anything:
 
 | | |
 |---|---|
-| project name | lowercase, hyphenated — becomes the repo, the Vercel project, and both Supabase project names |
+| project name | lowercase, hyphenated — becomes the repo, the Vercel project, and the Supabase project name(s) |
 | one-line purpose | goes into `CLAUDE.md` and the vault MOC |
 | target directory | default `~/Development/AI/<name>` |
+| GitHub owner | default `NetNerd-Ventures` — see below |
+| branch model | `two-tier` (default) or `single-tier` — see below |
 | Supabase organisation | needed to create projects |
 | Supabase region | default `us-east-1` |
 | Obsidian vault | default `~/Documents/Obsidian Vault` |
 
 Name the directory after the project. `create-next-app` takes `package.json`'s `name`
 from the directory, not from any argument, so a mismatch is permanent and confusing.
+
+**GitHub owner.** The merge queue forge-ci relies on and the org-scoped secrets
+(`FORGE_CI_APP_*`, the review API keys) are org-only. A **private** repo owned by a
+personal account cannot use the merge queue at all, and `pipeline-github.sh` refuses
+it; a public one falls back to per-repo secrets. Default to `NetNerd-Ventures`, and if
+the user names another owner, say what they give up before accepting it.
+
+**Branch model — ask this before scaffolding, not when the Supabase script runs.**
+Say it in your own words, with the cost:
+
+> This project can run **two-tier** (a `staging` and a `production` Supabase project,
+> integration branch separate from production, a standing promote PR gates production)
+> or **single-tier** (one Supabase project, `main` is both integration and production,
+> review is advisory instead of gating). Two-tier is the default. A second Supabase
+> project in the same organisation needs a paid plan on the free tier (~$25/month);
+> single-tier creates none. Which do you want?
+
+Declining the second Supabase project is a real answer, not a failure. Both decisions
+go into `scaffold.sh`'s arguments below, so the callers, runbook and config on disk
+match the choice from the first render — nothing two-tier is left behind to clean up.
 
 ## 2. Refuse early
 
@@ -43,12 +65,20 @@ Stop if the target directory exists and is non-empty, or already contains
 ## 3. Scaffold locally
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" <dir> <name>
+FORGE_GITHUB_OWNER=<owner> bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" <dir> <name>                # two-tier
+FORGE_GITHUB_OWNER=<owner> bash "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.sh" <dir> <name> --single-tier  # single-tier
 ```
+
+`FORGE_GITHUB_OWNER` is the owner from the interview (`NetNerd-Ventures` unless the
+user chose otherwise); `--single-tier` sets `branches.integration = branches.production
+= main`, `pipeline.mode = single-tier` and `pipeline.reviewRequired = false` before
+anything is rendered.
 
 This runs `create-next-app`, `shadcn init` and `supabase init`, overlays the forge
 templates, installs the gate tooling, and formats the baseline. Show the summary it
-prints. Nothing has reached the network beyond package installs at this point.
+prints — its `.github/workflows/` line lists the callers actually rendered (no
+`promote.yml` in single-tier). Nothing has reached the network beyond package installs
+at this point.
 
 ## 4. Verify before provisioning
 
@@ -60,34 +90,22 @@ Paste the tail of the output. If any of these fail, **stop and report it** — d
 provision cloud resources for a project that does not build. `pnpm test:db` and
 `pnpm test:e2e` need Docker and browsers respectively; skip them here and say so.
 
-## 5. Decide the pipeline mode, before provisioning
+## 5. Confirm the mode is on disk, before provisioning
 
-The pipeline mode has to be settled **before `provision-github.sh` runs**, because that
-script's first act is calling `pipeline-github.sh` with the mode already in
-`.forge/config.json`.
+The mode was decided in the interview and written by `scaffold.sh`. Check it once
+before anything reaches GitHub, because `provision-github.sh`'s first act is calling
+`pipeline-github.sh` with whatever `.forge/config.json` says:
 
-Ask about the second Supabase project up front, as part of this decision — not as a
-surprise when the Supabase script runs later:
+```bash
+jq '{owner: .github.owner, mode: .pipeline.mode, branches}' <dir>/.forge/config.json
+ls <dir>/.github/workflows/
+```
 
-> This project can run **two-tier** (a `staging` and a `production` Supabase project,
-> integration branch separate from production, a standing promote PR gates production)
-> or **single-tier** (one Supabase project, `main` is both integration and production,
-> review is advisory instead of gating). Two-tier is the default. State the cost plainly
-> in your own words: a second Supabase project in the same organisation needs a paid plan
-> on the free tier (~$25/month). Which do you want?
-
-- **Accepts two-tier (default):** `pipeline.mode = two-tier`, `branches.integration =
-  staging`, `branches.production = main`.
-- **Declines (wants single-tier):** set `branches.integration = branches.production =
-  main` and `pipeline.mode = single-tier` in `.forge/config.json`, then re-run
-  ```bash
-  bash "${CLAUDE_PLUGIN_ROOT}/scripts/render-callers.sh" <dir> --force
-  ```
-  so the callers already on disk from `scaffold.sh`'s default match the chosen mode
-  before anything is provisioned.
-
-Declining the second Supabase project is a real answer, not a failure — let the user
-choose it and move on.
+If the user changes their mind here, edit the three keys (`branches.integration`,
+`branches.production`, `pipeline.mode`) and re-run
+`render-callers.sh <dir> --force` — under `--force` it also removes the callers the
+new mode no longer wants (it prints `removed:` for each), then re-copy the runbook for
+the mode from `${CLAUDE_PLUGIN_ROOT}/templates/runbooks/`.
 
 ## 6. Provision, one service at a time
 
@@ -102,15 +120,29 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/provision-vercel.sh"   <dir>
 
 `provision-github.sh` creates the repo and, with the mode already decided, calls
 `pipeline-github.sh` for the auto-merge, environments and rulesets. `provision-supabase.sh`
-and `provision-vercel.sh` each write their config keys and then re-render the callers
+creates the production project and, in two-tier only, the staging one; it and
+`provision-vercel.sh` each write their config keys and then re-render the callers
 (`render-callers.sh <dir> --force`), so `migrate.yml` and `deploy-status.yml` exist by
 the end of this step — a project with no Supabase project or no Vercel team simply never
 gets those callers.
 
-Before running the Supabase one, restate the cost from step 5 if the user asked for
-two-tier: it creates **two** projects, and Supabase caps active projects per organisation
-on the free tier, so a second forge project in the same organisation needs a paid plan
-(~$25/month). Let the user decline — that is a real answer, not a failure.
+**If `pipeline-github.sh` refuses for ownership** (`repo is private and owned by
+<owner>, not NetNerd-Ventures`) it has written nothing — the check runs before any
+GitHub state is touched. Recover with, in this order:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/transfer-repo.sh" <dir> NetNerd-Ventures
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/provision-github.sh" <dir>
+```
+
+The second command resumes the pipeline step (the repo itself is already marked
+provisioned). Get an explicit yes before the transfer; a public repo may instead keep
+its owner and accept per-repo secrets, which the script records as a deviation.
+
+Before running the Supabase one, restate the cost from the interview if the user asked
+for two-tier: it creates **two** projects, and Supabase caps active projects per
+organisation on the free tier, so a second forge project in the same organisation needs
+a paid plan (~$25/month). Single-tier creates one project and no staging environment.
 
 Run each with `FORGE_DRY_RUN=1` first and show the plan if the user wants to see
 exactly what will be created.
@@ -134,24 +166,32 @@ real URLs — not a guess. Read the config and the deploy output first.
 
 Print:
 
-- the repo URL
-- the staging and production Supabase project **names** (refs are in `.forge/config.json`)
-- the Vercel project and its staging URL
+- the repo URL and the owner it landed under
+- the Supabase project **names** — `<name>-prod`, plus `<name>-staging` in two-tier
+  (refs are in `.forge/config.json`)
+- the Vercel project and its preview/production URL
 - the vault folder path
 - what is still manual:
   - install the `FORGE_CI_APP` on the repo (GitHub UI)
-  - storing both database passwords in a password manager
+  - storing the database password(s) in a password manager
+  - `verify: DATABASE_URL in environment <env> matches the Supabase dashboard's
+    transaction-pooler string (host may be aws-0 or aws-1)` — for `production-db`, and
+    `staging-db` in two-tier. The script constructs the host; the dashboard is the
+    source of truth
   - once the rulesets are live: `gh variable set PIPELINE_ENABLED --body true -R <owner>/<repo>`
-  - approving the standing promote PR on the first promotion — after that approval,
-    `migrate.yml` applies the production migration
+  - two-tier only: approving the standing promote PR on the first promotion — after
+    that approval, `migrate.yml` applies the production migration
 
-A fresh `forge-init` repo has no migrations yet, so there is nothing to bootstrap here —
-the one-off `gh workflow run migrate.yml -f bootstrap=true --ref <branch>` dispatch is
-only for a repo `/forge-adopt` brings onto the pipeline with an existing migrations
-history.
+The scaffold ships one placeholder migration,
+`supabase/migrations/00000000000000_baseline.sql` (a comment, no SQL), so the
+`gates / migration drift` check has a directory to inspect from the first push. Nothing
+needs bootstrapping: the one-off `gh workflow run migrate.yml -f bootstrap=true --ref
+<branch>` dispatch is only for a repo `/forge-adopt` brings onto the pipeline with an
+existing migrations history.
 
-Then say what to do next: cut a branch from `staging` and start the first feature with
-the `spec-interviewer` agent.
+Then say what to do next: cut a feature branch from `origin/<branches.integration>`
+(`staging` in two-tier, `main` in single-tier) and start the first feature with the
+`spec-interviewer` agent.
 
 ## Failure modes worth naming
 
@@ -159,6 +199,8 @@ the `spec-interviewer` agent.
   are recorded in config and the projects exist; only the secrets are missing. Tell
   the user to add them in repo settings rather than re-running provisioning, which
   would try to create the projects again.
-- **Branch protection cannot be set.** Protecting `main` on a private repo needs a
-  paid GitHub plan. The script notes this and continues; say so rather than letting
-  the user believe `main` is protected when it is not.
+- **The rulesets step fails.** `pipeline-github.sh` exits 1 and leaves
+  `.provisioned.pipeline` unset, so the next `provision-github.sh` run retries it.
+  Say which step failed (`needs admin:org` means `gh auth refresh -h github.com -s
+  admin:org`); do not tell the user the branches are protected until the re-run
+  succeeds.

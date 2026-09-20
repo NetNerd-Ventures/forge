@@ -99,10 +99,17 @@ WANTED_CALLERS="gates.yml open-pr.yml cross-model-review.yml"
 [ -n "$VERCEL_TEAM" ] && WANTED_CALLERS="$WANTED_CALLERS deploy-status.yml"
 [ "$MODE" = "two-tier" ] && WANTED_CALLERS="$WANTED_CALLERS promote.yml"
 
+# A file with a caller's name that does not reference forge-ci is the consumer's
+# own workflow, not the caller — render-callers.sh will land the real one beside it
+# as .forge-proposed, and a human has to reconcile the two.
+FORGE_CI_MARKER="NetNerd-Ventures/forge-ci/"
 for f in $WANTED_CALLERS; do
   path="$ROOT/.github/workflows/$f"
-  if [ -f "$path" ]; then
+  if [ -f "$path" ] && grep -qF "$FORGE_CI_MARKER" "$path"; then
     echo "present: pipeline: caller .github/workflows/$f"
+    present=$((present + 1))
+  elif [ -f "$path" ]; then
+    echo "present: pipeline: caller .github/workflows/$f (not a forge-ci caller)"
     present=$((present + 1))
   elif [ -f "$path.forge-proposed" ]; then
     echo "proposed: pipeline: caller .github/workflows/$f"
@@ -110,6 +117,15 @@ for f in $WANTED_CALLERS; do
   else
     echo "missing: pipeline: caller .github/workflows/$f"
     missing=$((missing + 1))
+  fi
+done
+
+# Pre-pipeline forge 1.1.0 workflows. They duplicate what the callers do (and
+# deploy-*.yml would race migrate.yml on the same database). /forge-adopt proposes
+# deleting them; the audit only names them.
+for f in ci.yml deploy-staging.yml deploy-production.yml; do
+  if [ -f "$ROOT/.github/workflows/$f" ]; then
+    echo "legacy: .github/workflows/$f (pre-pipeline workflow — propose deleting once the callers are live)"
   fi
 done
 

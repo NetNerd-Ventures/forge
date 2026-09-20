@@ -2,7 +2,8 @@
 # pipeline-github.sh <project-root> [--dry-run] [--force]
 #
 # Provisions the pipeline-specific GitHub state that provision-github.sh's repo
-# creation does not cover: auto-merge, the deployment-branch-scoped environments,
+# creation does not cover. The ownership/visibility check runs FIRST so a repo
+# that will be refused is never partially written. Then: auto-merge, the deployment-branch-scoped environments,
 # PIPELINE_ENABLED (starts false — a human flips it on once the rulesets are
 # live), org-scoped secrets (or a per-repo fallback for repos outside
 # NetNerd-Ventures), and the forge-ci rulesets. Idempotent: every action is
@@ -61,6 +62,28 @@ INTEGRATION="$(forge_config_get "$ROOT" '.branches.integration')"; [ -n "$INTEGR
 
 forge_pipeline_warnings "$ROOT"
 
+# 0. ownership/visibility — decided FIRST, before anything is written. The merge
+# queue and the org-scoped secrets are org-only, so a private repo outside
+# NetNerd-Ventures is refused here with nothing touched: no auto-merge flip, no
+# environments, no PIPELINE_ENABLED on a repo that then has to be transferred.
+VISIBILITY=""
+if [ "$OWNER" != "$FORGE_ORG" ]; then
+  VISIBILITY="$(_gh repo view "$SLUG" --json visibility -q .visibility 2>/dev/null || echo "")"
+  case "$VISIBILITY" in
+    PRIVATE)
+      echo "repo is private and owned by $OWNER, not $FORGE_ORG — org secrets and the merge queue need it transferred"
+      echo "next: bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/transfer-repo.sh\" $ROOT $FORGE_ORG"
+      exit 1 ;;
+    PUBLIC|INTERNAL) ;;
+    "")
+      echo "error: cannot read visibility of $SLUG (does it exist yet?)" >&2
+      exit 1 ;;
+    *)
+      echo "error: unexpected visibility '$VISIBILITY' for $SLUG" >&2
+      exit 1 ;;
+  esac
+fi
+
 # act <gh ...> — prints the command, then runs it unless --dry-run.
 act() {
   echo "$*"
@@ -114,20 +137,18 @@ else
 fi
 
 # 4. secrets need an org-scoped repo — the merge queue itself is org-only
+#    (the private-owner case already exited in step 0)
 if [ "$OWNER" != "$FORGE_ORG" ]; then
-  VISIBILITY="$(_gh repo view "$SLUG" --json visibility -q .visibility 2>/dev/null || echo "")"
-  if [ "$VISIBILITY" = "PRIVATE" ]; then
-    echo "repo is private and owned by $OWNER, not $FORGE_ORG — org secrets and the merge queue need it transferred"
-    echo "next: bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/transfer-repo.sh\" $ROOT $FORGE_ORG"
-    exit 1
-  fi
-
   echo "repo is public and owned by $OWNER, not $FORGE_ORG — falling back to per-repo secrets"
   for s in "${ORG_SECRETS[@]}"; do
     echo "gh secret set $s -R $SLUG"
   done
-  NEW_DEVIATIONS="$(jq -c '(.deviations // []) + [{"secrets":"per-repo"}]' "$ROOT/.forge/config.json")"
-  forge_config_set_json "$ROOT" '.deviations' "$NEW_DEVIATIONS"
+  # Record the deviation once, and never from a dry run (a dry run must not
+  # mutate config).
+  if [ -z "$DRY" ] && ! jq -e '(.deviations // []) | any(.secrets == "per-repo")' "$ROOT/.forge/config.json" >/dev/null 2>&1; then
+    NEW_DEVIATIONS="$(jq -c '(.deviations // []) + [{"secrets":"per-repo"}]' "$ROOT/.forge/config.json")"
+    forge_config_set_json "$ROOT" '.deviations' "$NEW_DEVIATIONS"
+  fi
 else
   PROBE_OUT="$(_gh api -H 'Accept: application/vnd.github+json' "orgs/$FORGE_ORG/actions/secrets" 2>&1)"
   PROBE_RC=$?
@@ -155,10 +176,15 @@ DATABASE_URL_LINE=""
 if [ "$(forge_config_get "$ROOT" '.provisioned.supabase')" != "true" ]; then
   DATABASE_URL_LINE=$'\n  - add DATABASE_URL to each environment (provision-supabase.sh does this for you)'
 fi
+VERIFY_LINES="  - verify: DATABASE_URL in environment production-db matches the Supabase dashboard's transaction-pooler string (host may be aws-0 or aws-1)"
+if [ "$MODE" = "two-tier" ]; then
+  VERIFY_LINES="$VERIFY_LINES"$'\n'"  - verify: DATABASE_URL in environment staging-db matches the Supabase dashboard's transaction-pooler string (host may be aws-0 or aws-1)"
+fi
 cat <<EOF
 
 ==> still needs a human for $SLUG
   - install the FORGE_CI_APP on $SLUG (GitHub UI)${DATABASE_URL_LINE}
+${VERIFY_LINES}
   - add VERCEL_TOKEN
   - once the rulesets are live: gh variable set PIPELINE_ENABLED --body true -R $SLUG
 EOF

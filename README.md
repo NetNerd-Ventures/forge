@@ -3,7 +3,7 @@
 A Claude Code plugin that makes every AI-assisted project start the same way, carry the
 same knowledge structure, and follow the same path from idea to production.
 
-It scaffolds a Next.js app on Vercel backed by two Supabase environments and a GitHub
+It scaffolds a Next.js app on Vercel backed by one or two Supabase environments and a GitHub
 repo with `staging` and `main`; keeps durable context in the repo where it travels with
 clones and PRs; keeps the thinking in an Obsidian vault; enforces its rules with hooks
 rather than requests; and shows you where you are in the process with a status line.
@@ -38,10 +38,10 @@ Upgrading has a **two-level cache** and it will catch you out — see
 
 | Command | What it does |
 |---|---|
-| `/forge-init [name]` | Scaffolds a new project and provisions GitHub, Supabase ×2, Vercel and the forge-ci pipeline, confirming before each external action. Greenfield only. |
+| `/forge-init [name]` | Scaffolds a new project and provisions GitHub, Supabase (×2 in two-tier), Vercel and the forge-ci pipeline, confirming before each external action. Greenfield only. |
 | `/forge-adopt [path]` | Brings an existing repo onto the conventions and the forge-ci pipeline. Audits first, backfills only what is missing, never overwrites. |
 | `/wrap` | Ends a session: writes the session note, promotes real decisions to dated ADRs, prunes `STATE.md`, refreshes the MOC. |
-| `/promote` | Six-check preflight, deploy and migration verdicts, then comments on the standing promote PR. Does not apply the production migration and never merges the PR itself. |
+| `/promote` | Seven-check preflight, deploy and migration verdicts, then comments on the standing promote PR. Does not apply the production migration and never merges the PR itself. |
 | `/catchup` | What you were last doing, what you planned next, and one concrete next action. Works in any git repo, not just forge projects. |
 
 ## Skills
@@ -123,8 +123,11 @@ The vault symlinks `brain/` and `docs/` — never the repo root, which would dra
 
 ⚠️ **Cost:** two-tier creates **two** Supabase projects. Supabase caps active projects
 per organisation on the **free tier**, so the second forge project in the same
-organisation needs a paid plan (~$25/month). `/forge-init` states this before creating
-anything and lets you decline, in which case it scaffolds single-tier instead.
+organisation needs a paid plan (~$25/month). `/forge-init` asks this in the interview,
+before scaffolding, and a decline scaffolds single-tier from the first render
+(`scaffold.sh <dir> <name> --single-tier`): one Supabase project, no `promote.yml`, no
+promote runbook. The GitHub owner is asked at the same time (default `NetNerd-Ventures`,
+via `FORGE_GITHUB_OWNER`); a private repo outside the org cannot use the merge queue.
 
 ## Pipeline
 
@@ -135,8 +138,12 @@ it — `gates.yml`, `open-pr.yml`, `cross-model-review.yml`, and, when the proje
 production Supabase project and migrations, `migrate.yml`; when it has a Vercel team,
 `deploy-status.yml`; in two-tier mode, `promote.yml`.
 
-Two modes, chosen once (`/forge-init` decides it before provisioning; `/forge-adopt`
-derives it from the repo's real branches and Supabase projects):
+Two modes, chosen once (`/forge-init` decides it before scaffolding; `/forge-adopt`
+derives it from the repo's real branches and Supabase projects). `pipeline.reviewRequired`
+follows the mode unless set explicitly; switching modes and re-running
+`render-callers.sh --force` also removes the callers the new mode no longer wants (only
+ones that reference `NetNerd-Ventures/forge-ci/` — a consumer's own workflow of the same
+name is reported `stale:` and left alone):
 
 - **two-tier** — `staging` is the integration branch, `main` is production. A push opens
   a PR to `staging`; the merge queue merges it once gates and cross-model review are

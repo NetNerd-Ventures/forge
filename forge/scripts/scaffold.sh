@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# scaffold.sh <target-dir> <project-name>
+# scaffold.sh <target-dir> <project-name> [--single-tier]
 #
 # Produces a complete, buildable local project. Makes NO network calls to GitHub,
 # Supabase or Vercel — provisioning is separate and confirmed. The upstream CLIs
@@ -9,6 +9,12 @@
 # Vendoring a Next.js skeleton would go stale within weeks; the CLIs do not.
 #
 # FORGE_SKIP_CLI=1 runs the overlay only. Used by the test suite.
+# FORGE_GITHUB_OWNER sets .github.owner (default NetNerd-Ventures — the org the
+# merge queue and org secrets live in). The personal `gh api user` login is only
+# the fallback when the env var is empty AND the org is not reachable.
+# --single-tier writes branches.integration = branches.production = main and
+# pipeline.mode = single-tier BEFORE the callers and runbook are rendered, so a
+# project that declined the second Supabase project never gets two-tier artefacts.
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -21,9 +27,15 @@ FORGE_ROOT="$(cd "$HERE/.." && pwd)"
 TARGET="${1:-}"
 NAME="${2:-}"
 SKIP_CLI="${FORGE_SKIP_CLI:-}"
+SINGLE_TIER=""
+case "${3:-}" in
+  "") ;;
+  --single-tier) SINGLE_TIER=1 ;;
+  *) echo "usage: scaffold.sh <target-dir> <project-name> [--single-tier]" >&2; exit 1 ;;
+esac
 
 if [ -z "$TARGET" ] || [ -z "$NAME" ]; then
-  echo "usage: scaffold.sh <target-dir> <project-name>" >&2
+  echo "usage: scaffold.sh <target-dir> <project-name> [--single-tier]" >&2
   exit 1
 fi
 
@@ -37,7 +49,17 @@ fi
 mkdir -p "$TARGET" || exit 1
 TARGET="$(cd "$TARGET" && pwd)"
 
-OWNER="$(gh api user -q .login 2>/dev/null || echo "${USER:-unknown}")"
+# The owner decides whether the merge queue and org secrets are available at all,
+# so it is settled here, not discovered later by pipeline-github.sh refusing.
+FORGE_ORG="NetNerd-Ventures"
+OWNER="${FORGE_GITHUB_OWNER:-}"
+if [ -z "$OWNER" ]; then
+  if gh api "orgs/$FORGE_ORG" >/dev/null 2>&1; then
+    OWNER="$FORGE_ORG"
+  else
+    OWNER="$(gh api user -q .login 2>/dev/null || echo "${USER:-unknown}")"
+  fi
+fi
 TODAY="$(date +%Y-%m-%d)"
 
 # ── 1. upstream CLIs ─────────────────────────────────────────────────────────
@@ -86,6 +108,12 @@ forge_config_set "$TARGET" '.created' "$TODAY"
 forge_config_set "$TARGET" '.github.owner' "$OWNER"
 forge_config_set "$TARGET" '.github.repo' "$NAME"
 forge_config_set "$TARGET" '.pipeline.packageManager' pnpm
+if [ -n "$SINGLE_TIER" ]; then
+  forge_config_set "$TARGET" '.branches.integration' main
+  forge_config_set "$TARGET" '.branches.production' main
+  forge_config_set "$TARGET" '.pipeline.mode' single-tier
+  forge_config_set_json "$TARGET" '.pipeline.reviewRequired' false
+fi
 
 # ── 6a. render the forge-ci caller workflows and the mode runbook ───────────
 # Runs after the config writes above so nothing here can see stale values.
@@ -99,6 +127,9 @@ MODE="$(forge_pipeline_mode "$TARGET")"
 RUNBOOK_SRC="$FORGE_ROOT/templates/runbooks/developer-workflow.$MODE.md"
 mkdir -p "$TARGET/docs/runbooks"
 [ -f "$RUNBOOK_SRC" ] && cp "$RUNBOOK_SRC" "$TARGET/docs/runbooks/developer-workflow.md"
+# The promote runbook describes the standing promote PR, which only exists in
+# two-tier. The repo template copies it unconditionally; drop it in single-tier.
+[ "$MODE" = "two-tier" ] || rm -f "$TARGET/docs/runbooks/promote-to-production.md"
 
 # ── 6b. substitute placeholders ──────────────────────────────────────────────
 echo "==> substituting placeholders"
@@ -119,6 +150,21 @@ done < <(find "$TARGET" \
   \( -path "$TARGET/node_modules" -o -path "$TARGET/.git" -o -path "$TARGET/.next" \) -prune -o \
   -type f \( -name '*.md' -o -name '*.yml' -o -name '*.yaml' -o -name '*.sql' \
              -o -name '*.sh' -o -name '*.ts' -o -name '*.tsx' \) -print)
+
+# ── 6c. single-tier: collapse the two-branch phrasing in CLAUDE.md ──────────
+# With integration == production the generic template renders "`main` or `main`",
+# an integration tier row for a staging project that does not exist, and "after
+# the promote PR is approved" for a PR that is itself the approval. Tidy those in
+# place rather than keeping a second template that would drift.
+if [ "$MODE" = "single-tier" ] && [ -f "$TARGET/CLAUDE.md" ]; then
+  LC_ALL=C sed -i '' \
+    -e "s|\`${PRODUCTION}\` or \`${PRODUCTION}\`|\`${PRODUCTION}\`|g" \
+    -e "s|\`${PRODUCTION}\` → \`${PRODUCTION}\` (in single-tier|\`${PRODUCTION}\` (single-tier:|" \
+    -e "s|these are the same branch)|integration and production are the same branch)|" \
+    -e "/^| integration | \`${PRODUCTION}\` | Supabase .*(two-tier only)/d" \
+    -e "s|after the promote PR is approved|after the PR into \`${PRODUCTION}\` is approved|g" \
+    "$TARGET/CLAUDE.md"
+fi
 
 # ── 7. gate tooling ──────────────────────────────────────────────────────────
 # create-next-app ships tsc and eslint but NOT prettier, vitest or playwright.
@@ -157,13 +203,14 @@ cat <<SUMMARY
 
 ==> scaffolded $NAME at $TARGET
 
-  CLAUDE.md                      project entry point, ${OWNER}/${NAME}
+  CLAUDE.md                      project entry point, ${OWNER}/${NAME} ($MODE)
   .claude/rules/                  path-globbed rules for supabase and testing
   .claude/settings.json           permission denies for .env and force-push
   .forge/config.json              project identity (unprovisioned)
   brain/                          CONTEXT, STATE, Decisions/, Technical/
   docs/plans/_template.md         plan shape for /plan-execute
-  docs/runbooks/                  developer-workflow, promote-to-production
+  docs/runbooks/                  $(find "$TARGET/docs/runbooks" -maxdepth 1 -type f -name '*.md' -exec basename {} .md \; 2>/dev/null | sort | paste -sd, - | sed 's/,/, /g')
+  supabase/migrations/            baseline placeholder so the migration-drift gate has a directory
   supabase/tests/                 pgTAP RLS example
   .github/workflows/              $(RENDERED_CALLERS="$(find "$TARGET/.github/workflows" -maxdepth 1 -type f -name '*.yml' -exec basename {} .yml \; 2>/dev/null | sort | paste -sd, -)"; echo "${RENDERED_CALLERS//,/, }")
 

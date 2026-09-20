@@ -1,5 +1,5 @@
 ---
-description: Scaffold and provision a new AI development project — Next.js on Vercel, two Supabase environments, a GitHub repo with staging and production, the project brain, and an Obsidian vault folder.
+description: Scaffold and provision a new AI development project — Next.js on Vercel, one or two Supabase environments (two-tier or single-tier, chosen in the interview), a GitHub repo on the forge-ci pipeline, the project brain, and an Obsidian vault folder.
 argument-hint: "[project-name]"
 ---
 

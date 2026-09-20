@@ -31,22 +31,31 @@ check is there because promoting without it has a specific failure mode. If the 
 insists after seeing the failures, that is their call to make explicitly — not
 something you infer.
 
+Read the branch names once, and use them everywhere below — they are the repo's,
+not the template's (`develop` instead of `staging` is a legitimate adopted model):
+
+```bash
+INTEGRATION=$(jq -r '.branches.integration' <root>/.forge/config.json)
+PRODUCTION=$(jq -r '.branches.production' <root>/.forge/config.json)
+```
+
 ## 2. Verify the deployment
 
-Delegate to `deploy-verifier` for `staging`. Stop on `VERDICT: not verified`, including
-when the reason is that checks could not run.
+Delegate to `deploy-verifier` for `staging` (the environment behind
+`branches.integration`). Stop on `VERDICT: not verified`, including when the reason is
+that checks could not run.
 
 ## 3. Audit the migrations
 
-Delegate to `supabase-guardian` with base `origin/main` — the diff that matters is
-what production has not seen, not what staging has not seen. Stop on any blocking
-finding.
+Delegate to `supabase-guardian` with base `origin/<production>` — the diff that matters
+is what production has not seen, not what the integration branch has not seen. Stop on
+any blocking finding.
 
 ## 4. Show what is about to ship
 
 ```bash
-git -C <root> log --oneline origin/main..staging
-git -C <root> diff origin/main...staging --stat -- supabase/migrations/
+git -C <root> log --oneline origin/<production>..<integration>
+git -C <root> diff origin/<production>...<integration> --stat -- supabase/migrations/
 ```
 
 Print both. Then ask for explicit confirmation. This is the last point at which
