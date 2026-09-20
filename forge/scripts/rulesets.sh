@@ -94,10 +94,14 @@ while IFS= read -r line; do
   esac
 done <<< "$RENDER_OUTPUT"
 
+# The live API decorates pull_request parameters with fields the template never
+# sets (dismissal_restriction, required_reviewers, ...); compare only the keys
+# forge-ci's template declares so a freshly applied ruleset reads as "ok".
+PR_KEYS='["required_approving_review_count","dismiss_stale_reviews_on_push","require_code_owner_review","require_last_push_approval","required_review_thread_resolution","allowed_merge_methods"]'
 norm() {
-  jq -S '{
+  jq -S --argjson keys "$PR_KEYS" '{
     contexts: ([.rules[]? | select(.type == "required_status_checks") | .parameters.required_status_checks[]?.context] | sort),
-    pull_request: ([.rules[]? | select(.type == "pull_request") | .parameters])
+    pull_request: ([.rules[]? | select(.type == "pull_request") | .parameters | with_entries(select(.key as $k | $keys | index($k)))])
   }'
 }
 
