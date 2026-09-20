@@ -46,6 +46,76 @@ None of those are errors. Record each as a deviation in `.forge/config.json` and
 a dated note in `brain/Decisions/` explaining the repo's actual model. **Do not
 migrate a working project onto forge's branch model** because the template assumes it.
 
+## 3a. Pipeline
+
+Bring the repo onto the forge-ci pipeline — the merge queue, gates, and (two-tier) the
+standing promote PR. This is not automatic: confirm each step with the human before it
+touches GitHub.
+
+**Derive the mode from what is real, not from a template.** Look at the repo's actual
+branches (`git branch -r`) and Supabase projects, not forge-init's defaults:
+
+- One Supabase project (or none) and one long-lived branch → `single-tier`.
+  `branches.integration = branches.production`.
+- Two Supabase projects (staging + prod) and two long-lived branches → `two-tier`.
+
+Write the result into `.forge/config.json`'s `pipeline` block (`mode`, `packageManager`,
+`forgeCi` pinned to the current `NetNerd-Ventures/forge-ci` tag, `hasMigrations`).
+
+**Migrations ledger — the session never bootstraps it.** If the repo has no migrations
+directory, set `pipeline.hasMigrations=false` and there is nothing further to do here.
+Otherwise: after the callers have landed on the default branch (below), tell the human
+to run, **once**, from their own machine:
+
+```bash
+gh workflow run migrate.yml -f bootstrap=true --ref <production>
+gh workflow run migrate.yml -f bootstrap=true --ref <integration>   # two-tier only
+```
+
+The session **never** runs `migrate.sh --bootstrap` itself — that command establishes the
+ledger against a live database and is a one-off human action, not something an agent
+initiates.
+
+**Org transfer is a precondition for a private repo outside `NetNerd-Ventures`.** The
+merge queue and the org-scoped secrets `pipeline-github.sh` sets up are org-only. If the
+repo is private and owned by anyone else:
+
+- State the consequence plainly: without the transfer, there is no merge queue and no
+  org secrets — `pipeline-github.sh` will refuse.
+- Get an explicit yes before running `transfer-repo.sh <root> NetNerd-Ventures`.
+
+A **public** repo owned outside the org may decline the transfer. That is a real answer:
+`pipeline-github.sh` falls back to per-repo secrets and records the choice as a
+deviation in `.forge/config.json` (`"secrets":"per-repo"`).
+
+Then:
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/render-callers.sh" <root>
+```
+
+List every `.forge-proposed` file it wrote — a caller that would overwrite something
+already in `.github/workflows/` lands there instead of clobbering it. Copy the runbook
+for the derived mode (`developer-workflow.two-tier.md` or `developer-workflow.single-tier.md`
+from `${CLAUDE_PLUGIN_ROOT}/templates/runbooks/`) to `docs/runbooks/developer-workflow.md`,
+same never-overwrite rule.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/pipeline-github.sh" <root> --dry-run
+```
+
+Show the plan. On approval, run it without `--dry-run`. If it stops on `needs admin:org`,
+tell the human to run `gh auth refresh -h github.com -s admin:org` and re-run.
+
+**Hand off what is still manual:**
+
+- install the `FORGE_CI_APP` on the repo (GitHub UI)
+- `DATABASE_URL` on each environment, if Supabase provisioning did not already set it
+- `VERCEL_TOKEN`
+- once the rulesets are live: `gh variable set PIPELINE_ENABLED --body true -R <owner>/<repo>`
+- the first smoke branch — push one small change and watch the `gates / …` checks and
+  the advisory review comment appear on its PR
+
 ## 4. Propose, then get approval
 
 Present a numbered list: each missing layer, the exact file it would create, and one

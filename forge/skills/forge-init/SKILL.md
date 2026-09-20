@@ -60,7 +60,36 @@ Paste the tail of the output. If any of these fail, **stop and report it** — d
 provision cloud resources for a project that does not build. `pnpm test:db` and
 `pnpm test:e2e` need Docker and browsers respectively; skip them here and say so.
 
-## 5. Provision, one service at a time
+## 5. Decide the pipeline mode, before provisioning
+
+The pipeline mode has to be settled **before `provision-github.sh` runs**, because that
+script's first act is calling `pipeline-github.sh` with the mode already in
+`.forge/config.json`.
+
+Ask about the second Supabase project up front, as part of this decision — not as a
+surprise when the Supabase script runs later:
+
+> This project can run **two-tier** (a `staging` and a `production` Supabase project,
+> integration branch separate from production, a standing promote PR gates production)
+> or **single-tier** (one Supabase project, `main` is both integration and production,
+> review is advisory instead of gating). Two-tier is the default. State the cost plainly
+> in your own words: a second Supabase project in the same organisation needs a paid plan
+> on the free tier (~$25/month). Which do you want?
+
+- **Accepts two-tier (default):** `pipeline.mode = two-tier`, `branches.integration =
+  staging`, `branches.production = main`.
+- **Declines (wants single-tier):** set `branches.integration = branches.production =
+  main` and `pipeline.mode = single-tier` in `.forge/config.json`, then re-run
+  ```bash
+  bash "${CLAUDE_PLUGIN_ROOT}/scripts/render-callers.sh" <dir> --force
+  ```
+  so the callers already on disk from `scaffold.sh`'s default match the chosen mode
+  before anything is provisioned.
+
+Declining the second Supabase project is a real answer, not a failure — let the user
+choose it and move on.
+
+## 6. Provision, one service at a time
 
 Each script is resumable and skips a service already marked provisioned. Run them in
 this order — Supabase needs the repo to exist so it can write GitHub secrets:
@@ -71,10 +100,17 @@ bash "${CLAUDE_PLUGIN_ROOT}/scripts/provision-supabase.sh" <dir>
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/provision-vercel.sh"   <dir>
 ```
 
-Before running the Supabase one, state the cost plainly in your own words: it creates
-**two** projects, and Supabase caps active projects per organisation on the free tier,
-so a second forge project in the same organisation needs a paid plan (~$25/month).
-Let the user decline — that is a real answer, not a failure.
+`provision-github.sh` creates the repo and, with the mode already decided, calls
+`pipeline-github.sh` for the auto-merge, environments and rulesets. `provision-supabase.sh`
+and `provision-vercel.sh` each write their config keys and then re-render the callers
+(`render-callers.sh <dir> --force`), so `migrate.yml` and `deploy-status.yml` exist by
+the end of this step — a project with no Supabase project or no Vercel team simply never
+gets those callers.
+
+Before running the Supabase one, restate the cost from step 5 if the user asked for
+two-tier: it creates **two** projects, and Supabase caps active projects per organisation
+on the free tier, so a second forge project in the same organisation needs a paid plan
+(~$25/month). Let the user decline — that is a real answer, not a failure.
 
 Run each with `FORGE_DRY_RUN=1` first and show the plan if the user wants to see
 exactly what will be created.
@@ -82,19 +118,19 @@ exactly what will be created.
 **If any script fails, stop.** Do not continue to the next service. Report which
 succeeded — the config records it, so a later re-run picks up where this left off.
 
-## 6. Bootstrap the vault
+## 7. Bootstrap the vault
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/vault-bootstrap.sh" <dir> "<vault>"
 ```
 
-## 7. Fill the brain
+## 8. Fill the brain
 
 Invoke the `project-brain` skill in **INIT** mode against the new repo. `CONTEXT.md`
 and `STATE.md` must describe what was actually created — the real project refs, the
 real URLs — not a guess. Read the config and the deploy output first.
 
-## 8. Hand off
+## 9. Hand off
 
 Print:
 
@@ -102,9 +138,17 @@ Print:
 - the staging and production Supabase project **names** (refs are in `.forge/config.json`)
 - the Vercel project and its staging URL
 - the vault folder path
-- what is still manual: storing both database passwords in a password manager, and
-  approving the standing promote PR on the first promotion — after that approval,
-  `migrate.yml` applies the production migration
+- what is still manual:
+  - install the `FORGE_CI_APP` on the repo (GitHub UI)
+  - storing both database passwords in a password manager
+  - once the rulesets are live: `gh variable set PIPELINE_ENABLED --body true -R <owner>/<repo>`
+  - approving the standing promote PR on the first promotion — after that approval,
+    `migrate.yml` applies the production migration
+
+A fresh `forge-init` repo has no migrations yet, so there is nothing to bootstrap here —
+the one-off `gh workflow run migrate.yml -f bootstrap=true --ref <branch>` dispatch is
+only for a repo `/forge-adopt` brings onto the pipeline with an existing migrations
+history.
 
 Then say what to do next: cut a branch from `staging` and start the first feature with
 the `spec-interviewer` agent.

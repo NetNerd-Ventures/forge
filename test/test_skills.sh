@@ -15,11 +15,16 @@ assert_eq "6" "$(find forge/skills/project-brain/templates -name '*.md' 2>/dev/n
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "provision-github.sh" "forge-init references the provisioning scripts"
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "vault-bootstrap.sh" "forge-init references vault bootstrap"
 assert_contains "$(sed -n '1,20p' forge/commands/forge-init.md)" "description:" "the command has frontmatter"
-# The skill must not promise anything Phase 2 does not build
-assert_eq "0" "$(grep -c 'forge-adopt' forge/skills/forge-init/SKILL.md || true)" "forge-init does not reference the unbuilt adopt skill"
+# forge-adopt now exists (built in this phase) — forge-init may cross-reference it
+# for the bootstrap-dispatch distinction, but stays greenfield-only otherwise.
+assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "Greenfield only" "forge-init still states it is greenfield-only"
 # The cost warning has to reach the operator through the skill, not only the script
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "free tier" "forge-init surfaces the supabase cost warning"
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "never print" "forge-init restates the no-secrets rule"
+assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "single-tier" "forge-init names the single-tier mode a declined second Supabase project sets"
+assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "render-callers.sh" "forge-init re-renders callers when the mode is decided"
+assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "PIPELINE_ENABLED" "forge-init hands off PIPELINE_ENABLED"
+assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "bootstrap=true" "forge-init names the adopted-repo bootstrap dispatch"
 
 A=forge/agents/vault-librarian.md
 assert_eq "1" "$([ -f "$A" ] && echo 1 || echo 0)" "vault-librarian agent exists"
@@ -69,6 +74,13 @@ assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "AUDIT" "adopt uses p
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" ".forge-proposed" "conflicts land as proposed files"
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "never overwrite" "adopt states the no-overwrite rule"
 assert_eq "1" "$([ -f forge/commands/forge-adopt.md ] && echo 1 || echo 0)" "/forge-adopt command exists"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "render-callers.sh" "adopt renders the pipeline callers"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "pipeline-github.sh" "adopt provisions the pipeline"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "transfer-repo.sh" "adopt names the org-transfer script"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "--bootstrap" "adopt names the migrations bootstrap flag"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "bootstrap=true" "adopt names the one-off bootstrap dispatch"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "hasMigrations=false" "adopt states the no-migrations ledger case"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "NetNerd-Ventures" "adopt names the org the merge queue requires"
 
 assert_eq "1" "$([ -f forge/skills/catchup/SKILL.md ] && echo 1 || echo 0)" "catchup skill exists"
 assert_contains "$(cat forge/skills/catchup/SKILL.md)" "forge_recall" "catchup uses the recall lib"
@@ -77,3 +89,7 @@ assert_contains "$(cat forge/skills/catchup/SKILL.md)" "One concrete next action
 assert_eq "1" "$([ -f forge/commands/catchup.md ] && echo 1 || echo 0)" "/catchup command exists"
 assert_contains "$(cat forge/agents/vault-librarian.md)" "Right now" "the librarian maintains the Right now block"
 assert_contains "$(cat forge/agents/vault-librarian.md)" "rendered view, not a source" "the Right now block is not a second source of truth"
+
+assert_eq "1.2.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "plugin version is 1.2.0"
+assert_eq "1.2.0" "$(jq -r '.plugins[0].version // empty' .claude-plugin/marketplace.json)" "marketplace entry pins forge 1.2.0"
+assert_contains "$(cat README.md)" "NetNerd-Ventures/forge-ci" "README names the forge-ci repo"

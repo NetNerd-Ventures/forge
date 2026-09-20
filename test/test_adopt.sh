@@ -23,15 +23,44 @@ assert_contains "$OUT" "summary=" "reports a summary line"
 FULL="$(cd "$(mktemp -d)" && pwd)"
 mkdir -p "$FULL/.forge" "$FULL/.claude/rules" "$FULL/brain/Decisions" "$FULL/brain/Technical" \
          "$FULL/docs/specs" "$FULL/docs/plans" "$FULL/docs/runbooks" "$FULL/supabase" "$FULL/.github/workflows"
-jq -n '{project:"x"}' > "$FULL/.forge/config.json"
+jq -n '{project:"x", pipeline:{mode:"single-tier", packageManager:"pnpm", forgeCi:"v1"}}' > "$FULL/.forge/config.json"
 jq -n '{vault:"/tmp/v"}' > "$FULL/.forge/local.json"
 jq -n '{}' > "$FULL/.claude/settings.json"
 touch "$FULL/CLAUDE.md" "$FULL/brain/CONTEXT.md" "$FULL/brain/STATE.md" \
       "$FULL/.claude/rules/supabase.md" "$FULL/docs/plans/_template.md" \
-      "$FULL/.github/workflows/ci.yml"
+      "$FULL/.github/workflows/ci.yml" \
+      "$FULL/.github/workflows/gates.yml" "$FULL/.github/workflows/open-pr.yml" \
+      "$FULL/.github/workflows/cross-model-review.yml" \
+      "$FULL/.github/pull_request_template.md" "$FULL/docs/runbooks/developer-workflow.md"
 printf '{"scripts":{"verify":"x","typecheck":"x","lint":"x","test":"x","test:db":"x","test:e2e":"x"}}' > "$FULL/package.json"
 OUTF="$(bash "$A" "$FULL")"
 assert_eq "0" "$(printf '%s' "$OUTF" | grep -c '^missing:' || true)" "a fully adopted project reports nothing missing"
+assert_contains "$OUTF" "present: pipeline: .forge/config.json pipeline block" "a fully adopted single-tier project has the pipeline block"
+assert_contains "$OUTF" "present: pipeline: caller .github/workflows/gates.yml" "a fully adopted project has the gates caller"
+
+# A two-tier config with no caller workflows yet lists them missing, and the derived
+# mode line names the branches it came from.
+TWO="$(cd "$(mktemp -d)" && pwd)"
+mkdir -p "$TWO/.forge"
+jq -n '{branches:{integration:"staging", production:"main"}, pipeline:{mode:"two-tier", packageManager:"pnpm", forgeCi:"v1"}}' > "$TWO/.forge/config.json"
+OUT2="$(bash "$A" "$TWO")"
+assert_contains "$OUT2" "missing: pipeline: caller .github/workflows/gates.yml" "two-tier repo with no workflows reports the gates caller missing"
+assert_contains "$OUT2" "missing: pipeline: caller .github/workflows/open-pr.yml" "two-tier repo with no workflows reports the open-pr caller missing"
+assert_contains "$OUT2" "missing: pipeline: caller .github/workflows/cross-model-review.yml" "two-tier repo with no workflows reports the cross-model-review caller missing"
+assert_contains "$OUT2" "missing: pipeline: caller .github/workflows/promote.yml" "two-tier repo with no workflows reports the promote caller missing"
+assert_contains "$OUT2" "pipeline: mode = two-tier (branches.integration=staging, branches.production=main)" "the mode line names the branches it came from"
+rm -rf "$TWO"
+
+# A proposed caller (an earlier /forge-adopt run left a .forge-proposed file) is
+# reported distinctly from missing.
+PROP="$(cd "$(mktemp -d)" && pwd)"
+mkdir -p "$PROP/.forge" "$PROP/.github/workflows"
+jq -n '{pipeline:{mode:"single-tier", packageManager:"pnpm", forgeCi:"v1"}}' > "$PROP/.forge/config.json"
+touch "$PROP/.github/workflows/gates.yml.forge-proposed"
+OUTP="$(bash "$A" "$PROP")"
+assert_contains "$OUTP" "proposed: pipeline: caller .github/workflows/gates.yml" "a .forge-proposed caller is reported as proposed, not missing"
+assert_eq "0" "$(printf '%s' "$OUTP" | grep -c '^missing: pipeline: caller .github/workflows/gates.yml$' || true)" "a proposed caller is not also counted as missing"
+rm -rf "$PROP"
 
 assert_eq "1" "$(bash "$A" /nonexistent >/dev/null 2>&1; echo $?)" "refuses a directory that does not exist"
 

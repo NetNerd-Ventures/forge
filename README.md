@@ -38,10 +38,10 @@ Upgrading has a **two-level cache** and it will catch you out — see
 
 | Command | What it does |
 |---|---|
-| `/forge-init [name]` | Scaffolds a new project and provisions GitHub, Supabase ×2 and Vercel, confirming before each external action. Greenfield only. |
-| `/forge-adopt [path]` | Brings an existing repo onto the conventions. Audits first, backfills only what is missing, never overwrites. |
+| `/forge-init [name]` | Scaffolds a new project and provisions GitHub, Supabase ×2, Vercel and the forge-ci pipeline, confirming before each external action. Greenfield only. |
+| `/forge-adopt [path]` | Brings an existing repo onto the conventions and the forge-ci pipeline. Audits first, backfills only what is missing, never overwrites. |
 | `/wrap` | Ends a session: writes the session note, promotes real decisions to dated ADRs, prunes `STATE.md`, refreshes the MOC. |
-| `/promote` | Six-check preflight, deploy and migration verdicts, then opens the staging→main PR. Does not apply the production migration. |
+| `/promote` | Six-check preflight, deploy and migration verdicts, then comments on the standing promote PR. Does not apply the production migration and never merges the PR itself. |
 | `/catchup` | What you were last doing, what you planned next, and one concrete next action. Works in any git repo, not just forge projects. |
 
 ## Skills
@@ -75,7 +75,7 @@ instead of refusing.
 
 | Event | What it does |
 |---|---|
-| `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, and `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`. |
+| `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`, and, for the pipeline: `gh pr create` (the pipeline opens PRs on push), `gh pr merge` (humans merge in the GitHub UI), `supabase db push` (migrations only ever reach a remote database through `migrate.yml`), `migrate.sh production` without `--dry-run`, and deleting a forge-ci ruleset via `gh api … -X DELETE …/rulesets/…`. |
 | `UserPromptSubmit` | Appends every prompt to `Prompts/YYYY-MM.md` in the vault, one line each, with secret-shaped strings redacted. |
 | `SessionStart` | Injects project, branch, stage, plan progress, open items from `STATE.md`, and the last session's title. **This is the one hook not gated on `.forge/config.json`** — recall is useful everywhere, so it degrades: a plain git repo gets branch and last commit, a directory with nothing to say gets nothing. |
 | `PostToolUse` | Formats the changed file with Prettier. |
@@ -96,6 +96,7 @@ denies are what still works if the plugin is uninstalled.
 | Why we chose X on date Y | `brain/Decisions/YYYY-MM-DD-*.md` (never edited) | yes |
 | A validated design | `docs/specs/` | yes |
 | A plan to execute | `docs/plans/` | yes |
+| The daily pipeline loop, the promote PR, what to do when a check is red | `docs/runbooks/developer-workflow.md` | yes |
 | Raw prompt archive | `Projects/<name>/Prompts/` | no |
 | Brainstorms and spec interviews | `Projects/<name>/Thinking/` | no |
 | Curated session notes | `Projects/<name>/Sessions/` | no |
@@ -105,16 +106,58 @@ The vault symlinks `brain/` and `docs/` — never the repo root, which would dra
 
 ## Environments
 
+**Two-tier** (default — a project with a staging and a production Supabase project):
+
 | Tier | Branch | App | Database |
 |---|---|---|---|
 | local | `feature/*` | `pnpm dev` | `supabase start` |
-| staging | `staging` | Vercel Preview | Supabase `<name>-staging` |
-| production | `main` | Vercel Production | Supabase `<name>-prod` |
+| integration | `staging` | Vercel integration deployment | Supabase `<name>-staging` |
+| production | `main` | Vercel production deployment | Supabase `<name>-prod` |
 
-⚠️ **Cost:** `/forge-init` creates **two** Supabase projects. Supabase caps active
-projects per organisation on the **free tier**, so the second forge project in the same
+**Single-tier** (one Supabase project, no separate integration environment):
+
+| Tier | Branch | App | Database |
+|---|---|---|---|
+| local | `feature/*` | `pnpm dev` | `supabase start` |
+| production | `main` | Vercel production deployment | Supabase `<name>-prod` |
+
+⚠️ **Cost:** two-tier creates **two** Supabase projects. Supabase caps active projects
+per organisation on the **free tier**, so the second forge project in the same
 organisation needs a paid plan (~$25/month). `/forge-init` states this before creating
-anything and lets you decline.
+anything and lets you decline, in which case it scaffolds single-tier instead.
+
+## Pipeline
+
+Every forge project ships on [`NetNerd-Ventures/forge-ci`](https://github.com/NetNerd-Ventures/forge-ci)'s
+reusable workflows: `.forge/config.json`'s `pipeline.forgeCi` pins a tag, and
+`render-callers.sh` writes thin caller workflows under `.github/workflows/` that invoke
+it — `gates.yml`, `open-pr.yml`, `cross-model-review.yml`, and, when the project has a
+production Supabase project and migrations, `migrate.yml`; when it has a Vercel team,
+`deploy-status.yml`; in two-tier mode, `promote.yml`.
+
+Two modes, chosen once (`/forge-init` decides it before provisioning; `/forge-adopt`
+derives it from the repo's real branches and Supabase projects):
+
+- **two-tier** — `staging` is the integration branch, `main` is production. A push opens
+  a PR to `staging`; the merge queue merges it once gates and cross-model review are
+  green; `promote.yml` keeps a standing PR from `staging` to `main` refreshed, and one
+  human approval on that PR is what promotes.
+- **single-tier** — `staging` and `main` are the same branch. A push opens a PR straight
+  to `main`; review is advisory, not gating; there is no promote PR.
+
+**What is human-only, always:**
+
+- merging any PR — the pipeline opens PRs, a human merges them in the GitHub UI
+- approving the standing promote PR (two-tier)
+- the one-off `gh workflow run migrate.yml -f bootstrap=true --ref <branch>` dispatch
+  that establishes the migrations ledger on a repo `/forge-adopt` brings onto the
+  pipeline with existing migrations
+- flipping `PIPELINE_ENABLED` to `true` once the rulesets are confirmed live
+- installing the `FORGE_CI_APP` on the repo
+
+**Consumer prerequisites** (the App, the org secrets, `gh auth refresh -h github.com -s
+admin:org` for the org-secret probe) are documented in `forge-ci`'s own README — read it
+before the first `/forge-init` or `/forge-adopt` in a new organisation.
 
 ## Gates
 

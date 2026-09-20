@@ -9,7 +9,7 @@ Execute in order with `/plan-execute`. Each phase ends with something runnable.
 | 3 | `2026-09-05-forge-phase-3-hooks-and-vault.md` | Guard rails, prompt capture, session context, `/wrap`, `spec-interviewer` |
 | 4 | `2026-09-05-forge-phase-4-guardians-and-promotion.md` | `supabase-guardian`, `deploy-verifier`, `/promote`, `/forge-adopt`, 1.0.0 |
 | CI-1 | `completed/2026-09-18-forge-ci-phase-1-extraction.md` | `NetNerd-Ventures/forge-ci` v1.0.0: reusable pipeline workflows extracted from LolliForce (done 2026-09-19) |
-| CI-2 | (not written) | forge plugin: `pipeline` config, caller generation, guard rules, adopt/init/promote changes |
+| CI-2 | `2026-09-19-forge-ci-phase-2-plugin.md` | forge plugin: `pipeline` config, caller generation, guard rules, adopt/init/promote changes (done 2026-09-20) |
 | CI-3 | (not written) | retrofits: lolliforce, loom, council, tedx, AIPlatform, netnerd-revival |
 
 Spec: `docs/specs/2026-09-05-forge-design.md`

@@ -5,6 +5,12 @@
 # creates a directory, never writes a file, never touches git. /forge-adopt shows this
 # to a human before proposing anything.
 set -uo pipefail
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+FORGE_ROOT="$(cd "$HERE/.." && pwd)"
+# shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
+. "$FORGE_ROOT/lib/config.sh"
+# shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
+. "$FORGE_ROOT/lib/pipeline.sh"
 
 ROOT="${1:-}"
 if [ -z "$ROOT" ] || [ ! -d "$ROOT" ]; then
@@ -15,6 +21,7 @@ ROOT="$(cd "$ROOT" && pwd)"
 
 present=0
 missing=0
+proposed=0
 
 check() {  # check <label> <test-expression-result>
   if [ "$2" = "1" ]; then
@@ -64,6 +71,51 @@ check ".forge/local.json"      "$(has_file .forge/local.json)"
 check "supabase/"              "$(has_dir supabase)"
 check ".github/workflows"      "$(has_dir .github/workflows)"
 
+# ── the pipeline layer ───────────────────────────────────────────────────────
+# forge-ci: whether the repo already carries the pipeline config block, the caller
+# workflows render-callers.sh would write, the PR template and the mode's runbook.
+# .forge/config.json may not exist at all here — every accessor below degrades to
+# an empty string / the single-tier default rather than erroring.
+if [ -f "$ROOT/.forge/config.json" ] && jq -e '.pipeline and (.pipeline != null)' "$ROOT/.forge/config.json" >/dev/null 2>&1; then
+  echo "present: pipeline: .forge/config.json pipeline block"
+  present=$((present + 1))
+else
+  echo "missing: pipeline: .forge/config.json pipeline block"
+  missing=$((missing + 1))
+fi
+
+MODE="$(forge_pipeline_mode "$ROOT")"
+INTEGRATION="$(forge_config_get "$ROOT" '.branches.integration')"
+PRODUCTION="$(forge_config_get "$ROOT" '.branches.production')"; [ -n "$PRODUCTION" ] || PRODUCTION=main
+[ -n "$INTEGRATION" ] || INTEGRATION="$PRODUCTION"
+echo "pipeline: mode = $MODE (branches.integration=$INTEGRATION, branches.production=$PRODUCTION)"
+
+SUPABASE_PROD="$(forge_config_get "$ROOT" '.supabase.prod')"
+VERCEL_TEAM="$(forge_config_get "$ROOT" '.pipeline.vercel.teamId')"
+HAS_MIGRATIONS="$(forge_pipeline_get "$ROOT" hasMigrations)"; [ "$HAS_MIGRATIONS" = "false" ] || HAS_MIGRATIONS=true
+
+WANTED_CALLERS="gates.yml open-pr.yml cross-model-review.yml"
+[ -n "$SUPABASE_PROD" ] && [ "$HAS_MIGRATIONS" = "true" ] && WANTED_CALLERS="$WANTED_CALLERS migrate.yml"
+[ -n "$VERCEL_TEAM" ] && WANTED_CALLERS="$WANTED_CALLERS deploy-status.yml"
+[ "$MODE" = "two-tier" ] && WANTED_CALLERS="$WANTED_CALLERS promote.yml"
+
+for f in $WANTED_CALLERS; do
+  path="$ROOT/.github/workflows/$f"
+  if [ -f "$path" ]; then
+    echo "present: pipeline: caller .github/workflows/$f"
+    present=$((present + 1))
+  elif [ -f "$path.forge-proposed" ]; then
+    echo "proposed: pipeline: caller .github/workflows/$f"
+    proposed=$((proposed + 1))
+  else
+    echo "missing: pipeline: caller .github/workflows/$f"
+    missing=$((missing + 1))
+  fi
+done
+
+check "pipeline: pull_request_template.md" "$(has_file .github/pull_request_template.md)"
+check "pipeline: docs/runbooks/developer-workflow.md" "$(has_file docs/runbooks/developer-workflow.md)"
+
 if [ -f "$ROOT/package.json" ]; then
   for s in typecheck lint test test:db test:e2e verify; do
     if jq -e --arg s "$s" '.scripts | has($s)' "$ROOT/package.json" >/dev/null 2>&1; then
@@ -79,5 +131,5 @@ else
 fi
 
 echo
-echo "summary=${present} present, ${missing} missing"
+echo "summary=${present} present, ${missing} missing, ${proposed} proposed"
 exit 0
