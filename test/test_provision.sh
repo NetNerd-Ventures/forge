@@ -313,4 +313,4 @@ assert_eq "someone" "$(jq -r '.github.owner' "$D11/.forge/config.json")" "declin
 
 # Environment booleans go typed (-F): -f sends strings and the API returns 422.
 assert_eq "0" "$(grep -c -- '-f deployment_branch_policy' forge/scripts/pipeline-github.sh)" "environment policy booleans are not sent with -f"
-assert_eq "2" "$(grep -c -- '-F deployment_branch_policy' forge/scripts/pipeline-github.sh)" "environment policy booleans are sent with -F"
+assert_eq "2" "$(grep -c -- "-F 'deployment_branch_policy" forge/scripts/pipeline-github.sh)" "environment policy booleans are sent with -F"
