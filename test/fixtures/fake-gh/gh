@@ -193,6 +193,14 @@ case "$CMD" in
       orgs/NetNerd-Ventures/actions/secrets/*/repositories/*)
         echo '{}'
         ;;
+      # existence probe for one org secret; FAKE_GH_MISSING_SECRETS lists names that 404
+      orgs/NetNerd-Ventures/actions/secrets/*)
+        name="${path##*/}"
+        case ",${FAKE_GH_MISSING_SECRETS:-}," in
+          *",$name,"*) echo "fake gh: Not Found (HTTP 404)" >&2; exit 1 ;;
+        esac
+        echo "{\"name\":\"$name\"}"
+        ;;
       repos/*)
         # bare `gh api repos/<o>/<r> -q .id`
         echo "$REPO_ID"

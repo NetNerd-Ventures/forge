@@ -314,3 +314,12 @@ assert_eq "someone" "$(jq -r '.github.owner' "$D11/.forge/config.json")" "declin
 # Environment booleans go typed (-F): -f sends strings and the API returns 422.
 assert_eq "0" "$(grep -c -- '-f deployment_branch_policy' forge/scripts/pipeline-github.sh)" "environment policy booleans are not sent with -f"
 assert_eq "2" "$(grep -c -- "-F 'deployment_branch_policy" forge/scripts/pipeline-github.sh)" "environment policy booleans are sent with -F"
+
+# Missing org secrets stop the pipeline step with their names (a PUT would 404 silently).
+_pipeline_env
+M="$(mktemp -d)"; _pipeline_mk "$M" two-tier NetNerd-Ventures
+out="$(FAKE_GH_VISIBILITY=PRIVATE FAKE_GH_MISSING_SECRETS=FORGE_CI_APP_ID,FORGE_REVIEW_XAI_API_KEY bash forge/scripts/pipeline-github.sh "$M" 2>&1)"; rc=$?
+assert_eq "1" "$rc" "missing org secrets -> exit 1"
+assert_contains "$out" "missing org secrets on NetNerd-Ventures: FORGE_CI_APP_ID FORGE_REVIEW_XAI_API_KEY" "missing secrets are named"
+assert_eq "0" "$(grep -c 'repositories/' "$FAKE_GH_LOG")" "no scoping PUT when a secret is missing"
+assert_eq "unset" "$(jq -r '.provisioned.pipeline // "unset"' "$M/.forge/config.json")" "pipeline not marked done"

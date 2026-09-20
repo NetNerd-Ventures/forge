@@ -163,8 +163,22 @@ else
   fi
 
   REPO_ID="$(_gh api "repos/$SLUG" -q .id)"
+  # A PUT against an org secret that does not exist yet is a silent 404, so
+  # check existence first and stop with the list of missing names: creating
+  # them (App id/key, review vendor keys) is a human step.
+  MISSING_SECRETS=()
   for s in "${ORG_SECRETS[@]}"; do
-    act _gh api -X PUT "orgs/$FORGE_ORG/actions/secrets/$s/repositories/$REPO_ID"
+    _gh api "orgs/$FORGE_ORG/actions/secrets/$s" >/dev/null 2>&1 || MISSING_SECRETS+=("$s")
+  done
+  if [ "${#MISSING_SECRETS[@]}" -gt 0 ]; then
+    echo "missing org secrets on $FORGE_ORG: ${MISSING_SECRETS[*]}" >&2
+    echo "create them (visibility: selected repositories) with: gh secret set <NAME> --org $FORGE_ORG --visibility selected --repos $REPO" >&2
+    echo "then re-run this script (nothing marked done)" >&2
+    exit 1
+  fi
+  for s in "${ORG_SECRETS[@]}"; do
+    act _gh api -X PUT "orgs/$FORGE_ORG/actions/secrets/$s/repositories/$REPO_ID" \
+      || { echo "pipeline: could not scope $s to $SLUG" >&2; exit 1; }
   done
 fi
 
