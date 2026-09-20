@@ -129,6 +129,8 @@ before scaffolding, and a decline scaffolds single-tier from the first render
 promote runbook. The GitHub owner is asked at the same time (default `NetNerd-Ventures`,
 via `FORGE_GITHUB_OWNER`); a private repo outside the org cannot use the merge queue.
 
+**Repos that share one database** set `pipeline.ledgerTable` to a schema-qualified name (e.g. `aiplatform._migration_log`) so their `migrate.yml` ledgers never collide in `public`.
+
 **Private repos have no merge queue** (GitHub offers it on public repos or Enterprise Cloud only). `rulesets.sh` detects a private repo and asks forge-ci for `--no-merge-queue`; in single-tier that also drops the review-count requirement, because without a queue bot as "last pusher" a solo developer could never approve their own PR. The gate is then: required checks + a human merge click. Two-tier keeps its one approval on the App-opened promote PR.
 
 

@@ -94,3 +94,11 @@ assert_contains "$out" "stale: .github/workflows/promote.yml" "a hand-written pr
 assert_eq "0" "$(grep -c 'removed: .github/workflows/promote.yml' <<< "$out")" "a hand-written promote.yml is never reported removed"
 assert_eq "name: my own promote" "$(head -1 "$F/.github/workflows/promote.yml")" "a hand-written promote.yml survives --force"
 rm -rf "$F"
+
+# ledgerTable: schema-qualified ledger for repos that share a database.
+L="$(mktemp -d)"; _cfg "$L" main main prd ""
+bash "$RC" "$L" >/dev/null
+assert_contains "$(cat "$L/.github/workflows/migrate.yml")" "ledger-table: _migration_log" "default ledger table"
+jq '.pipeline.ledgerTable="aiplatform._migration_log"' "$L/.forge/config.json" > "$L/x" && mv "$L/x" "$L/.forge/config.json"
+bash "$RC" "$L" --force >/dev/null
+assert_contains "$(cat "$L/.github/workflows/migrate.yml")" "ledger-table: aiplatform._migration_log" "custom ledger table rendered"

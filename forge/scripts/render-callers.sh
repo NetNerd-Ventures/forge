@@ -26,6 +26,9 @@ PRODUCTION="$(forge_config_get "$ROOT" '.branches.production')"; [ -n "$PRODUCTI
 FORGE_CI="$(forge_pipeline_get "$ROOT" forgeCi)"
 PKG="$(forge_pipeline_get "$ROOT" packageManager)"
 MIGRATIONS_DIR="$(forge_pipeline_get "$ROOT" migrationsDir)"; [ -n "$MIGRATIONS_DIR" ] || MIGRATIONS_DIR=supabase/migrations
+# Ledger table: default forge-ci's _migration_log; schema-qualify it (e.g. app._migration_log)
+# when several repos share one database, so their ledgers never collide.
+LEDGER_TABLE="$(forge_pipeline_get "$ROOT" ledgerTable)"; [ -n "$LEDGER_TABLE" ] || LEDGER_TABLE=_migration_log
 HAS_MIGRATIONS="$(forge_pipeline_get "$ROOT" hasMigrations)"; [ "$HAS_MIGRATIONS" = "false" ] || HAS_MIGRATIONS=true
 forge_pipeline_warnings "$ROOT"
 # reviewRequired defaults from the mode: two-tier gates on the cross-model review,
@@ -49,7 +52,7 @@ wanted="gates open-pr cross-model-review"
 mkdir -p "$ROOT/.github/workflows"
 render() {
   sed -e "s|{{FORGE_CI}}|$FORGE_CI|g" -e "s|{{INTEGRATION}}|$INTEGRATION|g" -e "s|{{PRODUCTION}}|$PRODUCTION|g" \
-      -e "s|{{PKG}}|$PKG|g" -e "s|{{HAS_MIGRATIONS}}|$HAS_MIGRATIONS|g" -e "s|{{MIGRATIONS_DIR}}|$MIGRATIONS_DIR|g" -e "s|{{REVIEW_REQUIRED}}|$REVIEW_REQUIRED|g" \
+      -e "s|{{PKG}}|$PKG|g" -e "s|{{HAS_MIGRATIONS}}|$HAS_MIGRATIONS|g" -e "s|{{MIGRATIONS_DIR}}|$MIGRATIONS_DIR|g" -e "s|{{LEDGER_TABLE}}|$LEDGER_TABLE|g" -e "s|{{REVIEW_REQUIRED}}|$REVIEW_REQUIRED|g" \
       -e "s|{{AUTO_MERGE}}|$AUTO_MERGE|g" -e "s|{{DEPLOY_BRANCHES}}|$DEPLOY_BRANCHES|g" -e "s|{{VERCEL_TEAM}}|$VERCEL_TEAM|g" \
       -e "s|{{VERCEL_PROJECTS}}|$VERCEL_PROJECTS|g" "$FORGE_ROOT/templates/callers/$1.yml"
 }

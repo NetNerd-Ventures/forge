@@ -19,5 +19,6 @@ jobs:
       integration-branch: {{INTEGRATION}}
       production-branch: {{PRODUCTION}}
       migrations-dir: {{MIGRATIONS_DIR}}
+      ledger-table: {{LEDGER_TABLE}}
       bootstrap: ${{ github.event_name == 'workflow_dispatch' && inputs.bootstrap || false }}
     secrets: inherit
