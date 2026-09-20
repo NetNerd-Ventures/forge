@@ -56,7 +56,7 @@ rm -rf "$D2"
 _env
 D3="$(mktemp -d)"; _mk "$D3" staging main
 export FAKE_GH_CHECK_RUNS
-FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\tfailure\ngates / unit tests\tsuccess\ngates / migration drift\tsuccess\ngates / gitleaks\tsuccess\ngates / actionlint\tsuccess\nreview / cross-model review\tsuccess\n')"
+FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\tfailure\t1\ngates / unit tests\tsuccess\t2\ngates / migration drift\tsuccess\t3\ngates / gitleaks\tsuccess\t4\ngates / actionlint\tsuccess\t5\nreview / cross-model review\tsuccess\t6\n')"
 OUT3="$(bash "$P" "$D3" 2>&1)"; RC3=$?
 assert_eq "1" "$RC3" "fails when a gate concluded failure"
 assert_contains "$OUT3" "FAIL: gate 'gates / typecheck' concluded failure" "names the failing gate and its conclusion"
@@ -66,12 +66,58 @@ rm -rf "$D3"
 _env
 D4="$(mktemp -d)"; _mk "$D4" staging main
 export FAKE_GH_CHECK_RUNS
-FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\tsuccess\ngates / unit tests\tsuccess\ngates / migration drift\tsuccess\ngates / gitleaks\tsuccess\ngates / actionlint\tsuccess\n')"
+FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\tsuccess\t1\ngates / unit tests\tsuccess\t2\ngates / migration drift\tsuccess\t3\ngates / gitleaks\tsuccess\t4\ngates / actionlint\tsuccess\t5\n')"
 OUT4="$(bash "$P" "$D4" 2>&1)"; RC4=$?
 assert_eq "1" "$RC4" "fails when a required context has not reported"
 assert_contains "$OUT4" "FAIL: gate 'review / cross-model review' has not reported" \
   "names the missing context"
 rm -rf "$D4"
+
+# --- a re-run: stale failure at a lower id, fresh success at a higher id -------
+# GitHub lists both check-runs under the same name after a re-run, in no
+# documented order. The newest (highest id) conclusion must win.
+_env
+D7="$(mktemp -d)"; _mk "$D7" staging main
+export FAKE_GH_CHECK_RUNS
+FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\tfailure\t1\ngates / typecheck\tsuccess\t7\ngates / unit tests\tsuccess\t2\ngates / migration drift\tsuccess\t3\ngates / gitleaks\tsuccess\t4\ngates / actionlint\tsuccess\t5\nreview / cross-model review\tsuccess\t6\n')"
+OUT7="$(bash "$P" "$D7" 2>&1)"; RC7=$?
+assert_eq "0" "$RC7" "a fresh success at a higher id overrides a stale failure at a lower id"
+assert_eq "0" "$(printf '%s' "$OUT7" | grep -c "FAIL: gate 'gates / typecheck'" || true)" \
+  "the stale failure is not reported once the newer run succeeded"
+rm -rf "$D7"
+
+# --- the reverse: stale success at a lower id, fresh failure at a higher id ----
+_env
+D8="$(mktemp -d)"; _mk "$D8" staging main
+export FAKE_GH_CHECK_RUNS
+FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\tsuccess\t1\ngates / typecheck\tfailure\t7\ngates / unit tests\tsuccess\t2\ngates / migration drift\tsuccess\t3\ngates / gitleaks\tsuccess\t4\ngates / actionlint\tsuccess\t5\nreview / cross-model review\tsuccess\t6\n')"
+OUT8="$(bash "$P" "$D8" 2>&1)"; RC8=$?
+assert_eq "1" "$RC8" "a fresh failure at a higher id overrides a stale success at a lower id"
+assert_contains "$OUT8" "FAIL: gate 'gates / typecheck' concluded failure" \
+  "reports the newer (failing) conclusion, not the stale success"
+rm -rf "$D8"
+
+# --- a context present but still in progress (empty conclusion) ---------------
+_env
+D9="$(mktemp -d)"; _mk "$D9" staging main
+export FAKE_GH_CHECK_RUNS
+FAKE_GH_CHECK_RUNS="$(printf 'gates / typecheck\t\t1\ngates / unit tests\tsuccess\t2\ngates / migration drift\tsuccess\t3\ngates / gitleaks\tsuccess\t4\ngates / actionlint\tsuccess\t5\nreview / cross-model review\tsuccess\t6\n')"
+OUT9="$(bash "$P" "$D9" 2>&1)"; RC9=$?
+assert_eq "1" "$RC9" "fails when a context is present but still in progress"
+assert_contains "$OUT9" "FAIL: gate 'gates / typecheck' has not reported" \
+  "an in-progress (empty-conclusion) run reads the same as not reported"
+rm -rf "$D9"
+
+# --- rulesets have drifted from forge-ci ---------------------------------------
+_env
+D10="$(mktemp -d)"; _mk "$D10" staging main
+export FAKE_GH_LIVE_CONTEXTS="gates / typecheck,gates / unit tests,gates / migration drift,gates / gitleaks,gates / actionlint"
+OUT10="$(bash "$P" "$D10" 2>&1)"; RC10=$?
+assert_eq "1" "$RC10" "fails when rulesets.sh --check reports drift"
+assert_contains "$OUT10" \
+  "FAIL: rulesets have drifted from forge-ci — run: bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/rulesets.sh\" $D10" \
+  "names the drift and how to see it, the way the promote skill invokes scripts"
+rm -rf "$D10"
 
 # --- no open promote PR -----------------------------------------------------
 _env

@@ -19,7 +19,10 @@ VISIBILITY="${FAKE_GH_VISIBILITY:-PRIVATE}"
 ORG_SECRETS="${FAKE_GH_ORG_SECRETS:-200}"
 REPO_ID="${FAKE_GH_REPO_ID:-1234}"
 VARIABLE_SET="${FAKE_GH_VARIABLE_PIPELINE_ENABLED:-}"
-DEFAULT_CHECK_RUNS="$(printf 'gates / typecheck\tsuccess\ngates / unit tests\tsuccess\ngates / migration drift\tsuccess\ngates / gitleaks\tsuccess\ngates / actionlint\tsuccess\nreview / cross-model review\tsuccess\n')"
+# name<TAB>conclusion<TAB>id — the id column lets test_promote.sh exercise
+# promote-preflight.sh's newest-run-per-name logic (a re-run leaves a stale
+# and a fresh check-run under the same name).
+DEFAULT_CHECK_RUNS="$(printf 'gates / typecheck\tsuccess\t1\ngates / unit tests\tsuccess\t2\ngates / migration drift\tsuccess\t3\ngates / gitleaks\tsuccess\t4\ngates / actionlint\tsuccess\t5\nreview / cross-model review\tsuccess\t6\n')"
 CHECK_RUNS="${FAKE_GH_CHECK_RUNS:-$DEFAULT_CHECK_RUNS}"
 DEFAULT_PR_LIST='[{"number":42,"url":"https://github.com/o/r/pull/42","autoMergeRequest":null}]'
 PR_LIST="${FAKE_GH_PR_LIST:-$DEFAULT_PR_LIST}"

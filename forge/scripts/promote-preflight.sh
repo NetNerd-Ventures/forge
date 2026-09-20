@@ -88,11 +88,17 @@ else
   elif [ -z "$sha" ]; then
     fail "could not resolve origin/$INTEGRATION — cannot confirm the gates"
   else
-    runs="$(gh api --paginate "repos/$OWNER/$REPO/commits/$sha/check-runs" -q '.check_runs[] | [.name, .conclusion] | @tsv' 2>/dev/null)"
+    # A re-run leaves both the stale and the fresh check-run under the same
+    # name, in no documented order — so sort by id (ascending) and, per name,
+    # keep the LAST (highest-id) conclusion. An in-progress run's conclusion
+    # is null; `// ""` turns that into an empty field, which reads the same
+    # as "has not reported".
+    runs="$(gh api --paginate "repos/$OWNER/$REPO/commits/$sha/check-runs" \
+      -q '.check_runs[] | [.name, (.conclusion // ""), .id] | @tsv' 2>/dev/null | sort -t$'\t' -k3,3n)"
     gate_bad=0
     while IFS= read -r ctx; do
       [ -n "$ctx" ] || continue
-      concl="$(printf '%s\n' "$runs" | awk -F'\t' -v n="$ctx" '$1 == n {print $2; exit}')"
+      concl="$(printf '%s\n' "$runs" | awk -F'\t' -v n="$ctx" '$1 == n {c=$2} END{print c}')"
       if [ -z "$concl" ]; then
         fail "gate '$ctx' has not reported"
         gate_bad=1
@@ -114,7 +120,7 @@ else
     0) ok "rulesets match forge-ci" ;;
     2) fail "could not verify rulesets" ;;
     *)
-      fail "rulesets have drifted from forge-ci — run rulesets.sh $ROOT --check for the diff"
+      fail "rulesets have drifted from forge-ci — run: bash \"\${CLAUDE_PLUGIN_ROOT}/scripts/rulesets.sh\" $ROOT"
       printf '%s\n' "$rs_out" | sed 's/^/      /'
       ;;
   esac
