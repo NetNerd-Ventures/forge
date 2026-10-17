@@ -127,7 +127,8 @@ for c in "git commit --no-verify -m x" "git commit -n -m x" "git commit -qnm x" 
   "git commit \"--no-verify\" -m x" "git commit '-n' -m x" "git commit --no-ver\\ify -m x" \
   "git commit --no-veri -m x" "git -c include.path=/tmp/h.cfg commit -m x" \
   "git --git-dir=/tmp/fake/.git commit -m x" "GIT_COMMON_DIR=/tmp/x git commit -m x" \
-  "echo x >> .git/config"; do
+  "echo x >> .git/config" "HOME=/tmp/fakehome git commit -m x" "XDG_CONFIG_HOME=/tmp/x git commit -m x" \
+  "printf x >> ~/.gitconfig"; do
   assert_eq "deny" "$(allowed "$c")" "rule 3b denies: $c"
 done
 # Documented cost: 3b reads quoted text too, so a message naming a bypass is refused.
@@ -136,7 +137,7 @@ for c in "git commit -m 'verify the build first'" "git commit --amend --no-edit"
   "git log -n 3" "cd $GWT && git commit -m x 2>&1 | tail -n 2"; do
   assert_eq "allow" "$(allowed "$c")" "rule 3b allows: $c"
 done
-for f in "$GFIX/.git/hooks/pre-commit" "$GFIX/.git//hooks/pre-commit" "$GFIX/.git/config" "$GFIX/.git/worktrees/wt/config.worktree" "$GWT/.git"; do
+for f in "$GFIX/.git/hooks/pre-commit" "$GFIX/.git//hooks/pre-commit" "$GFIX/.git/config" "$GFIX/.git/worktrees/wt/config.worktree" "$GWT/.git" "$HOME/.gitconfig" "$HOME/.config/git/config"; do
   assert_eq "deny" "$(fire Write "$(jq -n --arg p "$f" '{file_path:$p}')" | jq -r '.hookSpecificOutput.permissionDecision')" "writing under .git is denied: ${f#"$GFIX"}"
 done
 assert_eq "" "$(fire Write "$(jq -n --arg p "$GFIX/.gitignore" '{file_path:$p}')")" "writing .gitignore is allowed"

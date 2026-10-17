@@ -128,8 +128,15 @@ forge_guard_check() {
       #     their contents KEPT. The shell passes `"--no-verify"` and `--no-ver\ify` to
       #     git as --no-verify; stripping quoted strings (as rules 7-9 do) would hide
       #     them. The cost is that a message mentioning one of these is refused too.
+      #
+      #     Threat model: this catches the shortcuts an agent reaches for, not an
+      #     adversary. A flag assembled from variables (`${a}-verify`), a $'\x2d'
+      #     escape, or a config file written by other means still gets past it, as
+      #     `bash -c` gets past every rule here (see _forge_strip_quotes). The boundary
+      #     for protected branches is the remote's ruleset: a local commit on main
+      #     cannot reach origin without a PR. Do not grow this list chasing that.
       dequoted="$(printf '%s' "$payload" | tr -d "\\\\'\"")"
-      if printf '%s' "$dequoted" | grep -qiE -- '--no-veri|hookspath|include\.path|includeif|GIT_CONFIG|GIT_DIR|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|--git-dir|--work-tree|CLAUDECODE|\.git/hooks|\.git/config|config\.worktree|hooks/pre-commit' \
+      if printf '%s' "$dequoted" | grep -qiE -- '--no-veri|hookspath|include\.path|includeif|GIT_CONFIG|GIT_DIR|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|--git-dir|--work-tree|CLAUDECODE|\.git/hooks|\.git/config|config\.worktree|hooks/pre-commit|\.gitconfig|\.config/git|(^|[[:space:]])(HOME|XDG_CONFIG_HOME)=' \
         || _forge_is_git_subcommand "$dequoted" commit-tree \
         || _forge_is_git_subcommand "$dequoted" update-ref; then
         echo "That would get around forge's pre-commit hook, which keeps commits off protected branches. Commit on a feature branch without skipping or changing hooks."
@@ -211,10 +218,11 @@ forge_guard_check() {
       fi
       # Anything under a .git directory, or a worktree's .git pointer file: hooks,
       # config (core.hooksPath, include.path), config.worktree, gitdir redirection.
+      # Also the global and XDG git config, which can set core.hooksPath for every repo.
       if [ "$tool" != "Read" ]; then
         case "/$payload/" in
-          */.git/*)
-            echo "Files under .git hold forge's protected-branch hook and git's config. They are not edited from a session."
+          */.git/* | */.gitconfig/* | */.config/git/*)
+            echo "Files under .git and git's config hold forge's protected-branch hook. They are not edited from a session."
             return 1
             ;;
         esac
