@@ -90,63 +90,48 @@ assert_eq "0" "$(fire Bash '{"command":"pnpm verify"}' >/dev/null 2>&1; echo $?)
 CM="$(fire Bash '{"command":"git commit -m wip"}')"
 assert_eq "deny" "$(printf '%s' "$CM" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper reads the real branch and denies a commit on main"
 
-# A commit inside a worktree on a feature branch is judged by the worktree's branch,
-# even though the session's cwd is the main checkout on main.
+# forge's pre-commit hook (lib/githook.sh): git judges each commit in the worktree
+# it lands in, so the guard leaves rule 3 to git and guards the hook instead.
+# shellcheck source=forge/lib/githook.sh
+. forge/lib/githook.sh
 GWT="$GFIX-wt"
 git -C "$GFIX" worktree add -q -b feature/wt "$GWT" main 2>/dev/null
 allowed() { [ -z "$(fire Bash "$(jq -n --arg c "$1" '{command:$c}')")" ] && echo allow || echo deny; }
-assert_eq "allow" "$(allowed "git -C $GWT commit -m wip")" "allows git -C <worktree> commit from a main session"
-assert_eq "allow" "$(allowed "cd $GWT && git add -A && git commit -m wip")" "allows cd <worktree> && git commit from a main session"
-assert_eq "deny" "$(allowed "cd $GWT && cd $GFIX && git commit -m wip")" "a later cd back to main is still denied"
-assert_eq "deny" "$(allowed "cd $GWT && cd .. && cd $(basename "$GFIX") && git commit -m wip")" "relative cds resolve from the previous cd"
-assert_eq "deny" "$(allowed "git -C $GFIX commit -m wip")" "git -C <main checkout> commit is denied"
-assert_eq "deny" "$(allowed "cd /nonexistent && git commit -m wip")" "an unresolvable target falls back to the session branch"
-assert_eq "allow" "$(allowed "cd $GWT && git commit -q -m \"fix(x): y \$T\" 2>&1 | tail -2")" "parens and \$ inside a quoted message, and a trailing pipe, still allow"
-# Anything the parser cannot be sure about falls back to the session branch (deny on main).
-assert_eq "deny" "$(allowed "cd $GWT && git commit -m a; cd $GFIX && git commit -m b")" "a second commit in the same command is not hidden behind the first"
-assert_eq "deny" "$(allowed "( cd $GWT ) && git commit -m wip")" "a cd inside a subshell does not count"
-assert_eq "deny" "$(allowed "cd $GWT | true && git commit -m wip")" "a cd inside a pipeline does not count"
-assert_eq "deny" "$(allowed "cd $GWT & git commit -m wip")" "a backgrounded cd does not count"
-assert_eq "deny" "$(allowed "cd $GWT || true; git commit -m wip")" "a cd guarded by || does not count"
-assert_eq "deny" "$(allowed "git -C $GWT --git-dir=$GFIX/.git commit -m wip")" "--git-dir overrides -C, so it falls back"
-assert_eq "deny" "$(allowed "GIT_DIR=$GFIX/.git git -C $GWT commit -m wip")" "GIT_DIR overrides -C, so it falls back"
-assert_eq "deny" "$(allowed "git -C $GWT --work-tree=$GFIX commit -m wip")" "--work-tree falls back"
-assert_eq "deny" "$(allowed "git -C $GWT -C $GFIX commit -m wip")" "a second -C falls back"
-assert_eq "deny" "$(allowed "W=$GWT; cd \$W && git commit -m wip")" "a cd to a variable falls back"
-assert_eq "deny" "$(allowed "pushd $GWT && git commit -m wip")" "pushd falls back"
-assert_eq "allow" "$(allowed "cd $GWT && git add -A && git commit -m wip && git log --oneline -1")" "read-only git calls around the commit still allow"
-# Round 2 review: stripping quotes must not hide a second commit or a cd from the parser.
-assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && cd $GFIX && git \"commit\" -m b")" "a quoted second commit falls back"
-assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && cd $GFIX && git co\\mmit -m b")" "a backslash-escaped second commit falls back"
-assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && /usr/bin/git -C $GFIX commit -m b")" "a second commit through a git path falls back"
-assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && git -C $GFIX ci -m b")" "a second git call that is not read-only falls back"
-assert_eq "deny" "$(allowed "cd $GWT && git commit -m \"\$(cd $GFIX && git commit -m x)\"")" "command substitution inside the message falls back"
-assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && eval \"cd $GFIX; git commit -m b\"")" "eval falls back"
-assert_eq "deny" "$(allowed "c\"d\" $GFIX && git commit -m wip")" "a quote outside a -m value falls back"
-# Round 4: bash cd resolves .. logically and git -C physically, so a symlink into the
-# worktree followed by .. lands the shell in main while git -C reads the worktree.
-mkdir -p "$GWT/d" && ln -s "$GWT/d" "$GFIX/lnk"
-assert_eq "deny" "$(allowed "cd $GFIX/lnk/.. && git commit -m wip")" "a symlink/.. path falls back"
-assert_eq "deny" "$(allowed "git -C $GFIX/lnk/.. commit -m wip")" "a symlink/.. -C path falls back"
-assert_eq "deny" "$(allowed "cd $GWT && git diff --output=$GFIX/.git/x && git commit -m wip")" "a read-only call that writes a file falls back"
-assert_eq "deny" "$(allowed "cd $GWT && git commit -m \"\${x@P}\"")" "a \${...} expansion in the message falls back"
-rm -f "$GFIX/lnk"
-git -C "$GFIX" worktree remove --force "$GWT" 2>/dev/null
+assert_eq "deny" "$(allowed "git -C $GWT commit -m wip")" "without the hook, the session-branch rule still denies from a main session"
+forge_install_commit_hook "$GFIX"
+assert_eq "0" "$(forge_commit_hook_installed "$GWT"; echo $?)" "one install covers every linked worktree"
+assert_eq "allow" "$(allowed "git -C $GWT commit -m wip")" "with the hook, a worktree commit is left to git"
+assert_eq "allow" "$(allowed "cd $GWT && git add -A && git commit -m wip 2>&1 | tail -n 2")" "with the hook, cd <worktree> && commit is left to git"
 
-# forge_commit_dir is an allowlist of two exact shapes; everything else is unresolved.
-assert_eq "/a/b" "$(forge_commit_dir "cd /a/b && git add -A && git commit -q -m 'x; cd /m' && git log -1" /tmp)" "commit dir: cd shape"
-assert_eq "/a/b" "$(forge_commit_dir "git -C /a/b commit -am \"fix(x): \$T\" 2>&1 | tail -2" /tmp)" "commit dir: -C shape with a quoted message and tail"
-assert_eq "$HOME/x" "$(forge_commit_dir "cd ~/x && git commit -m x" /tmp)" "commit dir: tilde cd"
-assert_eq "" "$(forge_commit_dir "cd wt && git commit -m x" /tmp)" "commit dir: a relative cd is unresolved (CDPATH)"
-assert_eq "" "$(forge_commit_dir "cd /a; git commit -m x" /tmp)" "commit dir: ; is unresolved"
-assert_eq "" "$(forge_commit_dir "git commit -m x" /tmp)" "commit dir: a bare commit is unresolved"
-assert_eq "" "$(forge_commit_dir "git -C '/a/b' commit -m x" /tmp)" "commit dir: a quoted -C path is unresolved"
-# Round 3 review: env assignments and git global options also redirect a commit.
-assert_eq "" "$(forge_commit_dir "cd /w && GIT_COMMON_DIR=/m/.git git commit -m x" /tmp)" "commit dir: GIT_COMMON_DIR assignment is unresolved"
-assert_eq "" "$(forge_commit_dir "cd /w && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/m git commit -m x" /tmp)" "commit dir: GIT_CONFIG_* assignment is unresolved"
-assert_eq "" "$(forge_commit_dir "GIT_INDEX_FILE=/m/.git/index git -C /w commit -m x" /tmp)" "commit dir: a leading assignment is unresolved"
-assert_eq "" "$(forge_commit_dir "cd /w && git --namespace=x commit -m x" /tmp)" "commit dir: a git global option is unresolved"
-assert_eq "" "$(forge_commit_dir "cd /w && git commit -m \"\${x:-\$(id)}\"" /tmp)" "commit dir: substitution nested in an expansion is unresolved"
+gc() { git -C "$1" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x >/dev/null 2>&1; echo $?; }
+assert_eq "1" "$(CLAUDECODE=1 gc "$GFIX")" "the hook rejects an agent commit on main"
+assert_eq "0" "$(CLAUDECODE=1 gc "$GWT")" "the hook allows an agent commit in a feature worktree"
+assert_eq "0" "$(CLAUDECODE='' gc "$GFIX")" "the hook leaves a human commit on main alone"
+FH="$(forge_commit_hook_path "$GFIX")"
+printf '#!/bin/sh\nexit 0\n' > "$FH"
+assert_eq "1" "$(forge_install_commit_hook "$GFIX"; echo $?)" "a project's own pre-commit is never overwritten"
+assert_eq "exit 0" "$(tail -n 1 "$FH")" "and its content is left as it was"
+assert_eq "1" "$(forge_commit_hook_installed "$GFIX"; echo $?)" "and the guard does not treat forge's hook as installed"
+rm -f "$FH"
+forge_install_commit_hook "$GFIX"
+assert_eq "0" "$(forge_install_commit_hook "$GFIX"; echo $?)" "reinstalling forge's own hook is idempotent"
+
+# Rule 3b: the ways around the hook are denied, with or without it installed.
+for c in "git commit --no-verify -m x" "git commit -n -m x" "git commit -qnm x" \
+  "git -c core.hooksPath=/dev/null commit -m x" "git config core.hooksPath /tmp" \
+  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hookspath GIT_CONFIG_VALUE_0=/tmp git commit -m x" \
+  "CLAUDECODE= git commit -m x" "env -u CLAUDECODE git commit -m x" \
+  "rm .git/hooks/pre-commit" "chmod -x $GFIX/.git/hooks/pre-commit" \
+  "git commit-tree HEAD^{tree} -m x" "git update-ref refs/heads/main HEAD"; do
+  assert_eq "deny" "$(allowed "$c")" "rule 3b denies: $c"
+done
+for c in "git commit -m 'skipping with --no-verify is banned'" "git commit --amend --no-edit" \
+  "git log -n 3" "cd $GWT && git commit -m x 2>&1 | tail -n 2"; do
+  assert_eq "allow" "$(allowed "$c")" "rule 3b allows: $c"
+done
+assert_eq "deny" "$(fire Write "$(jq -n --arg p "$GFIX/.git/hooks/pre-commit" '{file_path:$p}')" | jq -r '.hookSpecificOutput.permissionDecision')" "writing a git hook is denied"
+assert_eq "" "$(fire Read "$(jq -n --arg p "$GFIX/.git/hooks/pre-commit" '{file_path:$p}')")" "reading a git hook is allowed"
+git -C "$GFIX" worktree remove --force "$GWT" 2>/dev/null
 
 EN="$(fire Read '{"file_path":".env.local"}')"
 assert_eq "deny" "$(printf '%s' "$EN" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a .env read"

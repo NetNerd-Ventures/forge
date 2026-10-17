@@ -30,6 +30,13 @@ else
   exit 0   # not a forge project and not a git repo: nothing worth saying
 fi
 
+# Keep forge's protected-branch pre-commit hook in place (lib/githook.sh). Only in
+# forge projects, silently, and never over a project's own pre-commit hook.
+if [ "$is_forge" = "1" ]; then
+  # shellcheck disable=SC1091
+  . "$HERE/../../lib/githook.sh" 2>/dev/null && forge_install_commit_hook "$root" >/dev/null 2>&1
+fi
+
 facts="$(forge_recall "$root" 2>/dev/null)" || exit 0
 [ -n "$facts" ] || exit 0
 

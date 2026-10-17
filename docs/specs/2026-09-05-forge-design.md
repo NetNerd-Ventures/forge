@@ -218,9 +218,9 @@ no-op without it — so a fresh clone on another machine degrades quietly until
 
 | Event | Script | Behaviour |
 |---|---|---|
-| `SessionStart` | `session-start.sh` | Injects `brain/STATE.md` open items, current branch, and last session note title as additional context |
+| `SessionStart` | `session-start.sh` | Injects `brain/STATE.md` open items, current branch, and last session note title as additional context. In a forge project, also installs the protected-branch `pre-commit` hook (`lib/githook.sh`) unless the project has its own |
 | `UserPromptSubmit` | `capture-prompt.sh` | Appends `- HH:MM — <prompt>` to `Projects/<name>/Prompts/YYYY-MM.md` |
-| `PreToolUse(Bash\|Write\|Edit)` | `guard.sh` | Denies: production project ref outside CI; `git push --force`; direct commit to `main` or `staging`; read/write of `.env*` |
+| `PreToolUse(Bash\|Write\|Edit)` | `guard.sh` | Denies: production project ref outside CI; `git push --force`; read/write of `.env*`; ways around the `pre-commit` hook (`--no-verify`, `commit -n`, `hooksPath`, `GIT_CONFIG_*`, `CLAUDECODE`, `.git/hooks` writes, `commit-tree`, `update-ref`). Direct commits to `main` or `staging` are rejected by the git hook in whichever worktree they land; without the hook, the guard falls back to denying them by the session's branch |
 | `PostToolUse(Edit\|Write)` | `post-edit.sh` | `prettier --write` on the changed file only |
 | `Stop` | `post-edit.sh --typecheck` | `tsc --noEmit` once per turn |
 

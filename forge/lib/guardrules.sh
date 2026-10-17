@@ -2,10 +2,13 @@
 # Pure guard-rail matching. No I/O, no git, no filesystem — so every rule and every
 # near-miss is unit-testable in milliseconds.
 #
-# forge_guard_check <tool_name> <payload> <prod_ref> <branch> [protected] [integration] [pipeline]
+# forge_guard_check <tool_name> <payload> <prod_ref> <branch> [protected] [integration] [pipeline] [commit_hook]
 #   payload is the Bash command string, or the file path for Read/Write/Edit.
 #   pipeline is 1 when the repo is on the forge-ci pipeline (rules 5-6 apply) and
 #   0 (the default) otherwise — an un-adopted project still uses gh pr by hand.
+#   commit_hook is 1 when forge's pre-commit hook is installed (lib/githook.sh).
+#   Git then enforces the protected-branch rule itself, in whichever worktree the
+#   commit lands, so rule 3 stands down and rule 3b guards the hook instead.
 #   Prints a reason and returns 1 when the action must be blocked.
 #   Prints nothing and returns 0 otherwise.
 #
@@ -25,61 +28,6 @@ _forge_is_git_subcommand() {
 
 _forge_has_force_flag() {
   printf '%s' "$1" | grep -qE "(^|[[:space:]])(--force|--force-with-lease|--mirror|-f)([[:space:]]|=|$)"
-}
-
-# forge_commit_dir <payload> <cwd> — the directory a `git commit` in this command
-# acts on, so the protected-branch rule can read the branch there rather than in the
-# session's cwd: a session in the main checkout (on main) that commits inside a
-# worktree (on a feature branch) is not committing to main.
-#
-# This only ever RELAXES the rule, so it is an allowlist, not a parser: it answers
-# only when the WHOLE command is one of two exact shapes, and prints nothing
-# otherwise, which leaves the session branch in force.
-#
-#   cd <abs> && [git <read-only> ... &&]* git commit <args> [&& git <read-only> ...]*
-#   git -C <abs> commit <args>
-#
-# either optionally followed by `2>&1` and `| tail|head [-n] N`. Paths are absolute
-# (or ~/), so CDPATH cannot move a cd. Arguments are plain words or a quoted -m /
-# --message value with no command substitution or backslash. There is no room for
-# an env assignment, a git global option, a second commit, a subshell, `;`, `||`,
-# eval or anything else that could land a commit somewhere the shape does not say.
-# Three review rounds of a blacklist parser kept finding new shell forms; an exact
-# shape cannot be steered that way.
-#
-# Inside the shapes: no `.` or `..` path component (bash cd resolves `..` logically,
-# git -C physically, so through a symlink they land in different repositories); no
-# --output/--ext-diff/--textconv on the read-only calls (they write files or run
-# programs); a double-quoted message may expand only a plain $NAME; and separators
-# are literal spaces or tabs, never a locale's wider [[:space:]].
-forge_commit_dir() {
-  local raw="$1" s path word msg ro commit sep tail dir
-  case "$raw" in *$'\n'* | *$'\r'* | *--output* | *--ext-diff* | *--textconv*) return 0 ;; esac
-  s=$'[ \t]'
-  path='((/|~/)[A-Za-z0-9_./+@%:,=~-]*)'
-  word='[A-Za-z0-9_./+@%:,=-]+'
-  msg="(-[A-Za-z]*m${s}+|--message=)(\"([^\"\\\\\`\$]|\\\$[A-Za-z_][A-Za-z0-9_]*)*\"|'[^']*')"
-  ro="git${s}+(add|status|log|diff|show|rev-parse)(${s}+${word})*"
-  commit="(${s}+(${msg}|${word}))*"
-  sep="${s}+&&${s}+"
-  tail="(${s}+2>&1)?(${s}+\\|${s}+(tail|head)(${s}+-n)?${s}+-?[0-9]+)?"
-  if [[ "$raw" =~ ^cd${s}+${path}(${sep}${ro})*${sep}git${s}+commit${commit}(${sep}${ro})*${tail}$ ]] \
-    || [[ "$raw" =~ ^git${s}+-C${s}+${path}${s}+commit${commit}${tail}$ ]]; then
-    dir="${BASH_REMATCH[1]}"
-    case "/$dir/" in */./* | */../*) return 0 ;; esac
-    _forge_resolve_dir / "$dir"
-  fi
-}
-
-_forge_resolve_dir() {
-  local from="$1" to="$2"
-  # shellcheck disable=SC2088  # matching a literal, unexpanded ~ from the payload
-  case "$to" in
-    "~") printf '%s\n' "$HOME" ;;
-    "~/"*) printf '%s\n' "$HOME/${to#\~/}" ;;
-    /*) printf '%s\n' "$to" ;;
-    *) printf '%s\n' "$from/$to" ;;
-  esac
 }
 
 # _forge_strip_quotes <payload> — removes single- and double-quoted substrings, so a
@@ -137,7 +85,7 @@ forge_guard_check() {
   # repo may be trunk-based (main only) or use develop; telling someone to open a PR
   # into a branch that does not exist is worse than saying nothing.
   local protected="${5:-main,staging}" integration="${6:-staging}" pipeline="${7:-0}"
-  local stripped=""
+  local commit_hook="${8:-0}" stripped="" seg
 
   # CI is where production migrations legitimately run, behind the GitHub
   # environment approval. Nothing below applies there.
@@ -158,10 +106,35 @@ forge_guard_check() {
         return 1
       fi
 
-      # 3. Committing directly to a protected branch.
-      if _forge_is_protected "$branch" "$protected" \
+      # 3. Committing directly to a protected branch. Judged by the session's branch,
+      #    which is wrong when the commit lands in another worktree, so this only
+      #    applies until the pre-commit hook is installed; after that git knows
+      #    exactly where each commit lands and rejects it there.
+      if [ "$commit_hook" != "1" ] && _forge_is_protected "$branch" "$protected" \
         && _forge_is_git_subcommand "$payload" commit; then
         echo "You are on '$branch', which is protected. Cut a feature branch and open a PR into ${integration}."
+        return 1
+      fi
+
+      # 3b. Getting around the pre-commit hook. Always on: these are denies, so
+      #     over-matching costs a rephrase, never a protection. Covers skipping it
+      #     (--no-verify, commit -n), pointing git at other hooks (hooksPath,
+      #     GIT_CONFIG_*), switching it off (CLAUDECODE), touching the hook file, and
+      #     writing commits or refs without it (commit-tree, update-ref).
+      stripped="$(_forge_strip_quotes "$payload")"
+      if printf '%s' "$stripped" | grep -qiE -- '--no-verify|hookspath|GIT_CONFIG|CLAUDECODE|\.git/hooks|hooks/pre-commit' \
+        || _forge_is_git_subcommand "$stripped" commit-tree \
+        || _forge_is_git_subcommand "$stripped" update-ref; then
+        echo "That would get around forge's pre-commit hook, which keeps commits off protected branches. Commit on a feature branch without skipping or changing hooks."
+        return 1
+      fi
+      seg="${stripped//&&/$'\n'}"
+      seg="${seg//||/$'\n'}"
+      seg="${seg//;/$'\n'}"
+      seg="${seg//|/$'\n'}"
+      if printf '%s\n' "$seg" | grep -E '(^|[[:space:]])git([[:space:]].*)?[[:space:]]commit([[:space:]]|$)' \
+        | grep -qE '[[:space:]]-[a-zA-Z]*n[a-zA-Z]*([[:space:]]|$)'; then
+        echo "git commit -n is --no-verify, which skips forge's pre-commit hook. Commit without it."
         return 1
       fi
 
@@ -228,6 +201,14 @@ forge_guard_check() {
       if _forge_is_env_path "$payload"; then
         echo "That is a .env file. Secrets never enter this session — .env.example documents the shape."
         return 1
+      fi
+      if [ "$tool" != "Read" ]; then
+        case "$payload" in
+          */.git/hooks/* | .git/hooks/*)
+            echo "Git hooks hold forge's protected-branch check. They are not edited from a session."
+            return 1
+            ;;
+        esac
       fi
       ;;
   esac
