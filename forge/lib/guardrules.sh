@@ -20,7 +20,7 @@
 # token after the flags is not `push`.
 _forge_is_git_subcommand() {
   printf '%s' "$1" | grep -qE \
-    "(^|[;&|[:space:]])git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?([[:space:]]+-[^[:space:]]+)*[[:space:]]+$2([[:space:]]|$)"
+    "(^|[;&|[:space:]])git(([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)|([[:space:]]+-[^[:space:]]+))*[[:space:]]+$2([[:space:]]|$)"
 }
 
 _forge_has_force_flag() {
@@ -28,30 +28,59 @@ _forge_has_force_flag() {
 }
 
 # forge_commit_dir <payload> <cwd> — the directory a `git commit` in this command
-# acts on: `git -C <dir> commit`, else the last `cd <dir>` before the commit, else
-# <cwd>. The protected-branch rule must read the branch there, not in the session's
-# cwd: a session sitting in the main checkout (on main) that commits inside a
-# worktree (on a feature branch) is not committing to main.
+# acts on: the top-level `cd <dir>` steps before it, then its `-C <dir>`. The
+# protected-branch rule reads the branch there, not in the session's cwd: a session
+# in the main checkout (on main) that commits inside a worktree (on a feature
+# branch) is not committing to main.
+#
+# This only ever RELAXES the rule, so it answers only when it is sure and prints
+# nothing otherwise, which leaves the caller on the session branch (the old,
+# stricter behaviour). Unsure means: more than one commit; a subshell, grouping or
+# command substitution; a cd that is piped, backgrounded, ||-guarded, flagged, or
+# takes a quoted or $-expanded path; more than one -C; or anything that redirects
+# the repository (--git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE, -c, pushd/popd).
 forge_commit_dir() {
-  local payload="$1" dir="$2" before step
-  # Each `cd` before the commit moves from where the previous one landed.
-  before="$(printf '%s' "$payload" | sed -E 's/git([[:space:]]+-[^[:space:]]+)*[[:space:]]+commit.*//')"
-  while IFS= read -r step; do
-    [ -n "$step" ] && dir="$(_forge_resolve_dir "$dir" "$step")"
+  local s dir="$2" commit_re pre lines line last cdir n
+  s="$(_forge_strip_quotes "$1")"
+  printf '%s' "$s" | grep -qE '[()`{}]|GIT_DIR|GIT_WORK_TREE|--git-dir|--work-tree|(^|[[:space:]])(pushd|popd)([[:space:]]|$)' && return 0
+
+  # Flags between git and commit may only be -C <dir> or bare flags; `-c k=v` and
+  # anything else that takes a value fails to match, and so falls back.
+  commit_re='(^|[;&|[:space:]])git(([[:space:]]+-C[[:space:]]+[^-[:space:]][^[:space:]]*)|([[:space:]]+-[^C[:space:]][^[:space:]]*))*[[:space:]]+commit([[:space:]]|$)'
+  n="$(printf '%s' "$s" | grep -oE "$commit_re" | wc -l | tr -d ' ')"
+  [ "$n" = "1" ] || return 0
+
+  # Top-level steps before the commit, split on && ; and newlines. Every step that
+  # mentions cd must be exactly `cd <plain path>`; the step holding the commit must
+  # not mention cd at all, and must not put the commit behind a pipe or &.
+  pre="$(printf '%s' "$s" | sed -E "s/${commit_re}.*/\\1/")"
+  lines="${pre//&&/$'\n'}"
+  lines="${lines//;/$'\n'}"
+  last="$(printf '%s\n' "$lines" | tail -n 1)"
+  printf '%s' "$last" | grep -qE '(^|[[:space:]])cd([[:space:]]|$)|[|&]' && return 0
+  while IFS= read -r line; do
+    line="$(printf '%s' "$line" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
+    printf '%s' "$line" | grep -qE '(^|[[:space:]])cd([[:space:]]|$)' || continue
+    cdir="$(printf '%s' "$line" | sed -nE 's/^cd[[:space:]]+([^-$&|<>[:space:]][^$&|<>[:space:]]*)$/\1/p')"
+    [ -n "$cdir" ] || return 0
+    dir="$(_forge_resolve_dir "$dir" "$cdir")"
   done <<EOF
-$(printf '%s' "$before" | grep -oE "(^|[;&|[:space:]])cd[[:space:]]+[^;&|[:space:]]+" | awk '{print $NF}')
+$(printf '%s\n' "$lines" | sed '$d')
 EOF
-  step="$(printf '%s' "$payload" \
-    | grep -oE "git[[:space:]]+-C[[:space:]]+[^[:space:]]+([[:space:]]+-[^[:space:]]+)*[[:space:]]+commit([[:space:]]|$)" \
-    | head -1 | awk '{print $3}')"
-  [ -n "$step" ] && dir="$(_forge_resolve_dir "$dir" "$step")"
+
+  # At most one -C, with a plain path.
+  cdir="$(printf '%s' "$s" | grep -oE "$commit_re" | grep -oE -- '-C[[:space:]]+[^[:space:]]+' | awk '{print $2}')"
+  n="$(printf '%s' "$cdir" | grep -c . | tr -d ' ')"
+  [ "$n" -le 1 ] || return 0
+  if [ -n "$cdir" ]; then
+    case "$cdir" in *'$'*) return 0 ;; esac
+    dir="$(_forge_resolve_dir "$dir" "$cdir")"
+  fi
   printf '%s\n' "$dir"
 }
 
 _forge_resolve_dir() {
   local from="$1" to="$2"
-  to="${to#[\"\']}"
-  to="${to%[\"\']}"
   # shellcheck disable=SC2088  # matching a literal, unexpanded ~ from the payload
   case "$to" in
     "~") printf '%s\n' "$HOME" ;;
