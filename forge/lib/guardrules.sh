@@ -85,7 +85,7 @@ forge_guard_check() {
   # repo may be trunk-based (main only) or use develop; telling someone to open a PR
   # into a branch that does not exist is worse than saying nothing.
   local protected="${5:-main,staging}" integration="${6:-staging}" pipeline="${7:-0}"
-  local commit_hook="${8:-0}" stripped="" seg
+  local commit_hook="${8:-0}" stripped="" dequoted seg
 
   # CI is where production migrations legitimately run, behind the GitHub
   # environment approval. Nothing below applies there.
@@ -118,17 +118,24 @@ forge_guard_check() {
 
       # 3b. Getting around the pre-commit hook. Always on: these are denies, so
       #     over-matching costs a rephrase, never a protection. Covers skipping it
-      #     (--no-verify, commit -n), pointing git at other hooks (hooksPath,
-      #     GIT_CONFIG_*), switching it off (CLAUDECODE), touching the hook file, and
-      #     writing commits or refs without it (commit-tree, update-ref).
-      stripped="$(_forge_strip_quotes "$payload")"
-      if printf '%s' "$stripped" | grep -qiE -- '--no-verify|hookspath|GIT_CONFIG|CLAUDECODE|\.git/hooks|hooks/pre-commit' \
-        || _forge_is_git_subcommand "$stripped" commit-tree \
-        || _forge_is_git_subcommand "$stripped" update-ref; then
+      #     (--no-verify and its abbreviations, commit -n), pointing git at other
+      #     hooks or another repository (hooksPath, include.path, GIT_CONFIG_*,
+      #     --git-dir, --work-tree, GIT_DIR, GIT_COMMON_DIR, GIT_INDEX_FILE), touching
+      #     the hook or git's config, and writing commits or refs without it
+      #     (commit-tree, update-ref).
+      #
+      #     Matched on the command with quote characters and backslashes DELETED but
+      #     their contents KEPT. The shell passes `"--no-verify"` and `--no-ver\ify` to
+      #     git as --no-verify; stripping quoted strings (as rules 7-9 do) would hide
+      #     them. The cost is that a message mentioning one of these is refused too.
+      dequoted="$(printf '%s' "$payload" | tr -d "\\\\'\"")"
+      if printf '%s' "$dequoted" | grep -qiE -- '--no-veri|hookspath|include\.path|includeif|GIT_CONFIG|GIT_DIR|GIT_COMMON_DIR|GIT_INDEX_FILE|GIT_WORK_TREE|--git-dir|--work-tree|CLAUDECODE|\.git/hooks|\.git/config|config\.worktree|hooks/pre-commit' \
+        || _forge_is_git_subcommand "$dequoted" commit-tree \
+        || _forge_is_git_subcommand "$dequoted" update-ref; then
         echo "That would get around forge's pre-commit hook, which keeps commits off protected branches. Commit on a feature branch without skipping or changing hooks."
         return 1
       fi
-      seg="${stripped//&&/$'\n'}"
+      seg="${dequoted//&&/$'\n'}"
       seg="${seg//||/$'\n'}"
       seg="${seg//;/$'\n'}"
       seg="${seg//|/$'\n'}"
@@ -202,10 +209,12 @@ forge_guard_check() {
         echo "That is a .env file. Secrets never enter this session — .env.example documents the shape."
         return 1
       fi
+      # Anything under a .git directory, or a worktree's .git pointer file: hooks,
+      # config (core.hooksPath, include.path), config.worktree, gitdir redirection.
       if [ "$tool" != "Read" ]; then
-        case "$payload" in
-          */.git/hooks/* | .git/hooks/*)
-            echo "Git hooks hold forge's protected-branch check. They are not edited from a session."
+        case "/$payload/" in
+          */.git/*)
+            echo "Files under .git hold forge's protected-branch hook and git's config. They are not edited from a session."
             return 1
             ;;
         esac

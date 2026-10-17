@@ -9,8 +9,11 @@
 # branch with no guessing. guard.sh now passes commit_hook=1 once this is installed,
 # rule 3 stands down, and rule 3b denies the ways around the hook.
 #
-# The hook only acts for agent sessions (CLAUDECODE=1, set by Claude Code in every
-# shell it runs). A human committing on main is not this hook's business.
+# The hook applies to every commit, human or agent. Gating it on the agent's
+# environment (CLAUDECODE=1) let `env -i git commit` and anything else that drops
+# the environment through. Protected branches take changes by PR for everyone; a
+# human who really means to commit there runs `git commit --no-verify`, which the
+# guard (rule 3b) refuses to agents.
 
 FORGE_COMMIT_HOOK_MARKER="# forge-managed: protected-branch pre-commit"
 
@@ -45,9 +48,8 @@ forge_install_commit_hook() {
 #!/usr/bin/env bash
 # forge-managed: protected-branch pre-commit
 # Installed by the forge plugin (lib/githook.sh) and rewritten on session start.
-# Rejects a commit an agent session (CLAUDECODE=1) makes on a protected branch.
-# Git runs this in the worktree the commit lands in, so the branch is exact.
-[ "${CLAUDECODE:-}" = "1" ] || exit 0
+# Rejects a commit on a protected branch. Git runs this in the worktree the commit
+# lands in, so the branch is exact.
 branch="$(git branch --show-current 2>/dev/null)"
 [ -n "$branch" ] || exit 0
 production=main
@@ -59,6 +61,7 @@ if [ -f "$config" ] && command -v jq >/dev/null 2>&1; then
 fi
 if [ "$branch" = "$production" ] || [ "$branch" = "$integration" ]; then
   echo "forge: '$branch' is protected. Commit on a feature branch and open a PR into $integration." >&2
+  echo "forge: if you are a human and mean it, git commit --no-verify skips this check." >&2
   exit 1
 fi
 exit 0
