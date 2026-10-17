@@ -28,72 +28,38 @@ _forge_has_force_flag() {
 }
 
 # forge_commit_dir <payload> <cwd> — the directory a `git commit` in this command
-# acts on: the top-level `cd <dir>` steps before it, then its `-C <dir>`. The
-# protected-branch rule reads the branch there, not in the session's cwd: a session
-# in the main checkout (on main) that commits inside a worktree (on a feature
-# branch) is not committing to main.
+# acts on, so the protected-branch rule can read the branch there rather than in the
+# session's cwd: a session in the main checkout (on main) that commits inside a
+# worktree (on a feature branch) is not committing to main.
 #
-# This only ever RELAXES the rule, so it answers only when it is sure and prints
-# nothing otherwise, which leaves the caller on the session branch (the old,
-# stricter behaviour). Unsure means: more than one commit; a subshell, grouping or
-# command substitution; a cd that is piped, backgrounded, ||-guarded, flagged, or
-# takes a quoted or $-expanded path; more than one -C; or anything that redirects
-# the repository (--git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE, -c, pushd/popd).
+# This only ever RELAXES the rule, so it is an allowlist, not a parser: it answers
+# only when the WHOLE command is one of two exact shapes, and prints nothing
+# otherwise, which leaves the session branch in force.
 #
-# The checks below run on the quote-stripped command, so first make sure stripping
-# hides nothing the shell would act on: no substitution, heredoc or backslash
-# anywhere (even inside the message), quotes only as -m/--message values, no
-# unquoted $, no eval/exec/command/env/sh/bash/source, every git a bare `git` word,
-# and every git call other than the one commit read-only.
+#   cd <abs> && [git <read-only> ... &&]* git commit <args> [&& git <read-only> ...]*
+#   git -C <abs> commit <args>
+#
+# either optionally followed by `2>&1` and `| tail|head [-n] N`. Paths are absolute
+# (or ~/), so CDPATH cannot move a cd. Arguments are plain words or a quoted -m /
+# --message value with no command substitution or backslash. There is no room for
+# an env assignment, a git global option, a second commit, a subshell, `;`, `||`,
+# eval or anything else that could land a commit somewhere the shape does not say.
+# Three review rounds of a blacklist parser kept finding new shell forms; an exact
+# shape cannot be steered that way.
 forge_commit_dir() {
-  local s raw="$1" dir="$2" commit_re pre lines line last cdir n gits subs
-  # shellcheck disable=SC2016  # literal $( and backtick, deliberately unexpanded
-  case "$raw" in *'$('* | *'`'* | *'<<'* | *\\*) return 0 ;; esac
-  printf '%s' "$raw" \
-    | sed -E "s/(^|[[:space:]])(-[a-zA-Z]*m|--message)([[:space:]]+|=)('[^']*'|\"[^\"]*\")/\\1/g" \
-    | grep -q "[\"']" && return 0
-  s="$(_forge_strip_quotes "$raw")"
-  printf '%s' "$s" | grep -qE '[()`{}$]|GIT_DIR|GIT_WORK_TREE|--git-dir|--work-tree|(^|[[:space:]])(pushd|popd|eval|exec|command|builtin|env|xargs|sh|bash|zsh|source|\.)([[:space:]]|$)' && return 0
-
-  gits="$(printf '%s' "$s" | grep -oE '(^|[;&|[:space:]])[^;&|[:space:]]*git([[:space:]]|$)' | wc -l | tr -d ' ')"
-  subs="$(printf '%s' "$s" | grep -oE '(^|[;&|[:space:]])git(([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)|([[:space:]]+-[^[:space:]]+))*[[:space:]]+[a-z][a-z-]*' | awk '{print $NF}')"
-  [ "$gits" = "$(printf '%s' "$subs" | grep -c .)" ] || return 0
-  [ "$(printf '%s\n' "$subs" | grep -c '^commit$')" = "1" ] || return 0
-  printf '%s\n' "$subs" | grep -qvE '^(commit|add|status|log|diff|show|rev-parse)$' && return 0
-
-  # Flags between git and commit may only be -C <dir> or bare flags; `-c k=v` and
-  # anything else that takes a value fails to match, and so falls back.
-  commit_re='(^|[;&|[:space:]])git(([[:space:]]+-C[[:space:]]+[^-[:space:]][^[:space:]]*)|([[:space:]]+-[^C[:space:]][^[:space:]]*))*[[:space:]]+commit([[:space:]]|$)'
-  n="$(printf '%s' "$s" | grep -oE "$commit_re" | wc -l | tr -d ' ')"
-  [ "$n" = "1" ] || return 0
-
-  # Top-level steps before the commit, split on && ; and newlines. Every step that
-  # mentions cd must be exactly `cd <plain path>`; the step holding the commit must
-  # not mention cd at all, and must not put the commit behind a pipe or &.
-  pre="$(printf '%s' "$s" | sed -E "s/${commit_re}.*/\\1/")"
-  lines="${pre//&&/$'\n'}"
-  lines="${lines//;/$'\n'}"
-  last="$(printf '%s\n' "$lines" | tail -n 1)"
-  printf '%s' "$last" | grep -qE '(^|[[:space:]])cd([[:space:]]|$)|[|&]' && return 0
-  while IFS= read -r line; do
-    line="$(printf '%s' "$line" | sed -E 's/^[[:space:]]+|[[:space:]]+$//g')"
-    printf '%s' "$line" | grep -qE '(^|[[:space:]])cd([[:space:]]|$)' || continue
-    cdir="$(printf '%s' "$line" | sed -nE 's/^cd[[:space:]]+([^-$&|<>[:space:]][^$&|<>[:space:]]*)$/\1/p')"
-    [ -n "$cdir" ] || return 0
-    dir="$(_forge_resolve_dir "$dir" "$cdir")"
-  done <<EOF
-$(printf '%s\n' "$lines" | sed '$d')
-EOF
-
-  # At most one -C, with a plain path.
-  cdir="$(printf '%s' "$s" | grep -oE "$commit_re" | grep -oE -- '-C[[:space:]]+[^[:space:]]+' | awk '{print $2}')"
-  n="$(printf '%s' "$cdir" | grep -c . | tr -d ' ')"
-  [ "$n" -le 1 ] || return 0
-  if [ -n "$cdir" ]; then
-    case "$cdir" in *'$'*) return 0 ;; esac
-    dir="$(_forge_resolve_dir "$dir" "$cdir")"
+  local raw="$1" path word msg ro commit sep tail
+  case "$raw" in *$'\n'* | *$'\r'*) return 0 ;; esac
+  path='((/|~/)[A-Za-z0-9_./+@%:,=~-]*)'
+  word='[A-Za-z0-9_./+@%:,=-]+'
+  msg="(-[A-Za-z]*m[[:space:]]+|--message=)(\"([^\"\\\\\`\$]|\\\$[A-Za-z_{])*\"|'[^']*')"
+  ro="git[[:space:]]+(add|status|log|diff|show|rev-parse)([[:space:]]+${word})*"
+  commit="([[:space:]]+(${msg}|${word}))*"
+  sep='[[:space:]]+&&[[:space:]]+'
+  tail='([[:space:]]+2>&1)?([[:space:]]+\|[[:space:]]+(tail|head)([[:space:]]+-n)?[[:space:]]+-?[0-9]+)?'
+  if [[ "$raw" =~ ^cd[[:space:]]+${path}(${sep}${ro})*${sep}git[[:space:]]+commit${commit}(${sep}${ro})*${tail}$ ]] \
+    || [[ "$raw" =~ ^git[[:space:]]+-C[[:space:]]+${path}[[:space:]]+commit${commit}${tail}$ ]]; then
+    _forge_resolve_dir / "${BASH_REMATCH[1]}"
   fi
-  printf '%s\n' "$dir"
 }
 
 _forge_resolve_dir() {

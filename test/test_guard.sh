@@ -125,10 +125,20 @@ assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && eval \"cd $GFIX; git 
 assert_eq "deny" "$(allowed "c\"d\" $GFIX && git commit -m wip")" "a quote outside a -m value falls back"
 git -C "$GFIX" worktree remove --force "$GWT" 2>/dev/null
 
-assert_eq "$GFIX/wt" "$(forge_commit_dir "cd wt && git commit -m x" "$GFIX")" "commit dir: relative cd"
-assert_eq "$HOME/x" "$(forge_commit_dir "cd ~/x; git commit" /tmp)" "commit dir: tilde cd"
-assert_eq "/tmp" "$(forge_commit_dir "git commit -m 'cd /elsewhere'" /tmp)" "commit dir: cd inside the message is ignored"
+# forge_commit_dir is an allowlist of two exact shapes; everything else is unresolved.
+assert_eq "/a/b" "$(forge_commit_dir "cd /a/b && git add -A && git commit -q -m 'x; cd /m' && git log -1" /tmp)" "commit dir: cd shape"
+assert_eq "/a/b" "$(forge_commit_dir "git -C /a/b commit -am \"fix(x): \$T\" 2>&1 | tail -2" /tmp)" "commit dir: -C shape with a quoted message and tail"
+assert_eq "$HOME/x" "$(forge_commit_dir "cd ~/x && git commit -m x" /tmp)" "commit dir: tilde cd"
+assert_eq "" "$(forge_commit_dir "cd wt && git commit -m x" /tmp)" "commit dir: a relative cd is unresolved (CDPATH)"
+assert_eq "" "$(forge_commit_dir "cd /a; git commit -m x" /tmp)" "commit dir: ; is unresolved"
+assert_eq "" "$(forge_commit_dir "git commit -m x" /tmp)" "commit dir: a bare commit is unresolved"
 assert_eq "" "$(forge_commit_dir "git -C '/a/b' commit -m x" /tmp)" "commit dir: a quoted -C path is unresolved"
+# Round 3 review: env assignments and git global options also redirect a commit.
+assert_eq "" "$(forge_commit_dir "cd /w && GIT_COMMON_DIR=/m/.git git commit -m x" /tmp)" "commit dir: GIT_COMMON_DIR assignment is unresolved"
+assert_eq "" "$(forge_commit_dir "cd /w && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.worktree GIT_CONFIG_VALUE_0=/m git commit -m x" /tmp)" "commit dir: GIT_CONFIG_* assignment is unresolved"
+assert_eq "" "$(forge_commit_dir "GIT_INDEX_FILE=/m/.git/index git -C /w commit -m x" /tmp)" "commit dir: a leading assignment is unresolved"
+assert_eq "" "$(forge_commit_dir "cd /w && git --namespace=x commit -m x" /tmp)" "commit dir: a git global option is unresolved"
+assert_eq "" "$(forge_commit_dir "cd /w && git commit -m \"\${x:-\$(id)}\"" /tmp)" "commit dir: substitution nested in an expansion is unresolved"
 
 EN="$(fire Read '{"file_path":".env.local"}')"
 assert_eq "deny" "$(printf '%s' "$EN" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a .env read"
