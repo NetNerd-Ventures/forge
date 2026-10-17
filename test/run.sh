@@ -5,6 +5,9 @@ cd "$(dirname "$0")/.." || exit 1
 # shellcheck source=test/lib.sh
 . test/lib.sh
 
+# Run the same inside a Claude Code session as in CI.
+unset CLAUDECODE
+
 for f in test/test_*.sh; do
   [ -f "$f" ] || continue
   printf '%s\n' "$f"

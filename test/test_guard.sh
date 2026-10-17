@@ -13,6 +13,9 @@ assert_eq "1" "$(deny Bash "git push --force origin main")" "blocks force push"
 assert_eq "1" "$(deny Bash "git push -f")" "blocks the -f form of force push"
 assert_eq "1" "$(deny Bash "git push origin main --force")" "blocks force push with the flag last"
 assert_eq "1" "$(deny Bash "git -C . push --force")" "blocks force push through -C"
+assert_eq "1" "$(deny Bash "git -C a -C b commit -m wip" main)" "blocks a commit on main behind two -C flags"
+assert_eq "1" "$(deny Bash "git -c user.name=x commit -m wip" main)" "blocks a commit on main behind -c key=value"
+assert_eq "1" "$(deny Bash "git -c x=y push --force")" "blocks force push behind -c key=value"
 assert_eq "1" "$(deny Bash "git push --mirror origin")" "blocks a mirror push"
 assert_eq "1" "$(deny Bash "cd apps/web && git push --force")" "blocks force push inside a compound command"
 assert_eq "1" "$(deny Bash "git commit -m wip" main)" "blocks a direct commit on main"
@@ -86,6 +89,60 @@ assert_eq "0" "$(fire Bash '{"command":"pnpm verify"}' >/dev/null 2>&1; echo $?)
 # On main, a commit is denied; the branch comes from real git state, not the payload
 CM="$(fire Bash '{"command":"git commit -m wip"}')"
 assert_eq "deny" "$(printf '%s' "$CM" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper reads the real branch and denies a commit on main"
+
+# forge's pre-commit hook (lib/githook.sh): git judges each commit in the worktree
+# it lands in, so the guard leaves rule 3 to git and guards the hook instead.
+# shellcheck source=forge/lib/githook.sh
+. forge/lib/githook.sh
+GWT="$GFIX-wt"
+git -C "$GFIX" worktree add -q -b feature/wt "$GWT" main 2>/dev/null
+allowed() { [ -z "$(fire Bash "$(jq -n --arg c "$1" '{command:$c}')")" ] && echo allow || echo deny; }
+assert_eq "deny" "$(allowed "git -C $GWT commit -m wip")" "without the hook, the session-branch rule still denies from a main session"
+forge_install_commit_hook "$GFIX"
+assert_eq "0" "$(forge_commit_hook_installed "$GWT"; echo $?)" "one install covers every linked worktree"
+assert_eq "allow" "$(allowed "git -C $GWT commit -m wip")" "with the hook, a worktree commit is left to git"
+assert_eq "allow" "$(allowed "cd $GWT && git add -A && git commit -m wip 2>&1 | tail -n 2")" "with the hook, cd <worktree> && commit is left to git"
+
+gc() { git -C "$1" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x >/dev/null 2>&1; echo $?; }
+assert_eq "1" "$(gc "$GFIX")" "the hook rejects a commit on main"
+assert_eq "0" "$(gc "$GWT")" "the hook allows a commit in a feature worktree"
+assert_eq "1" "$(env -i PATH="$PATH" HOME="$HOME" git -C "$GFIX" -c user.email=t@t -c user.name=t commit -q --allow-empty -m x >/dev/null 2>&1; echo $?)" "the hook does not depend on the environment (env -i)"
+assert_eq "0" "$(git -C "$GFIX" -c user.email=t@t -c user.name=t commit -q --allow-empty --no-verify -m x >/dev/null 2>&1; echo $?)" "a human can still commit on main with --no-verify"
+FH="$(forge_commit_hook_path "$GFIX")"
+printf '#!/bin/sh\nexit 0\n' > "$FH"
+assert_eq "1" "$(forge_install_commit_hook "$GFIX"; echo $?)" "a project's own pre-commit is never overwritten"
+assert_eq "exit 0" "$(tail -n 1 "$FH")" "and its content is left as it was"
+assert_eq "1" "$(forge_commit_hook_installed "$GFIX"; echo $?)" "and the guard does not treat forge's hook as installed"
+rm -f "$FH"
+forge_install_commit_hook "$GFIX"
+assert_eq "0" "$(forge_install_commit_hook "$GFIX"; echo $?)" "reinstalling forge's own hook is idempotent"
+
+# Rule 3b: the ways around the hook are denied, with or without it installed.
+for c in "git commit --no-verify -m x" "git commit -n -m x" "git commit -qnm x" \
+  "git -c core.hooksPath=/dev/null commit -m x" "git config core.hooksPath /tmp" \
+  "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.hookspath GIT_CONFIG_VALUE_0=/tmp git commit -m x" \
+  "CLAUDECODE= git commit -m x" "env -u CLAUDECODE git commit -m x" \
+  "rm .git/hooks/pre-commit" "chmod -x $GFIX/.git/hooks/pre-commit" \
+  "git commit-tree HEAD^{tree} -m x" "git update-ref refs/heads/main HEAD" \
+  "git commit \"--no-verify\" -m x" "git commit '-n' -m x" "git commit --no-ver\\ify -m x" \
+  "git commit --no-veri -m x" "git -c include.path=/tmp/h.cfg commit -m x" \
+  "git --git-dir=/tmp/fake/.git commit -m x" "GIT_COMMON_DIR=/tmp/x git commit -m x" \
+  "echo x >> .git/config" "HOME=/tmp/fakehome git commit -m x" "XDG_CONFIG_HOME=/tmp/x git commit -m x" \
+  "printf x >> ~/.gitconfig"; do
+  assert_eq "deny" "$(allowed "$c")" "rule 3b denies: $c"
+done
+# Documented cost: 3b reads quoted text too, so a message naming a bypass is refused.
+assert_eq "deny" "$(allowed "git commit -m 'skipping with --no-verify is banned'")" "known cost: a message naming --no-verify is refused"
+for c in "git commit -m 'verify the build first'" "git commit --amend --no-edit" \
+  "git log -n 3" "cd $GWT && git commit -m x 2>&1 | tail -n 2"; do
+  assert_eq "allow" "$(allowed "$c")" "rule 3b allows: $c"
+done
+for f in "$GFIX/.git/hooks/pre-commit" "$GFIX/.git//hooks/pre-commit" "$GFIX/.git/config" "$GFIX/.git/worktrees/wt/config.worktree" "$GWT/.git" "$HOME/.gitconfig" "$HOME/.config/git/config"; do
+  assert_eq "deny" "$(fire Write "$(jq -n --arg p "$f" '{file_path:$p}')" | jq -r '.hookSpecificOutput.permissionDecision')" "writing under .git is denied: ${f#"$GFIX"}"
+done
+assert_eq "" "$(fire Write "$(jq -n --arg p "$GFIX/.gitignore" '{file_path:$p}')")" "writing .gitignore is allowed"
+assert_eq "" "$(fire Read "$(jq -n --arg p "$GFIX/.git/hooks/pre-commit" '{file_path:$p}')")" "reading a git hook is allowed"
+git -C "$GFIX" worktree remove --force "$GWT" 2>/dev/null
 
 EN="$(fire Read '{"file_path":".env.local"}')"
 assert_eq "deny" "$(printf '%s' "$EN" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a .env read"

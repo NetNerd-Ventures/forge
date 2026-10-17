@@ -12,6 +12,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$HERE/../../lib/hookenv.sh" 2>/dev/null || exit 0
 # shellcheck disable=SC1091
 . "$HERE/../../lib/guardrules.sh" 2>/dev/null || exit 0
+# shellcheck disable=SC1091
+. "$HERE/../../lib/githook.sh" 2>/dev/null || exit 0
 
 forge_hook_read
 forge_hook_active || exit 0
@@ -30,6 +32,10 @@ esac
 
 prod="$(forge_config_get "$root" '.supabase.prod')"
 branch="$(forge_git_state "$root" | cut -f1)"
+# Once forge's pre-commit hook is installed, git enforces the protected-branch rule
+# in whichever worktree a commit lands, and rule 3 stands down (lib/githook.sh).
+commit_hook=0
+forge_commit_hook_installed "$root" && commit_hook=1
 
 # The branch model is the repo's, not the template's. An adopted trunk-based repo has
 # no staging branch, and advice pointing at one is worse than none.
@@ -52,7 +58,7 @@ if [ -n "$(forge_config_get "$root" '.pipeline.mode')" ] || [ -f "$root/.github/
   pipeline=1
 fi
 
-if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" "$pipeline" 2>&1)"; then
+if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" "$pipeline" "$commit_hook" 2>&1)"; then
   exit 0
 fi
 
