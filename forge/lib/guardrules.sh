@@ -39,10 +39,27 @@ _forge_has_force_flag() {
 # command substitution; a cd that is piped, backgrounded, ||-guarded, flagged, or
 # takes a quoted or $-expanded path; more than one -C; or anything that redirects
 # the repository (--git-dir, --work-tree, GIT_DIR, GIT_WORK_TREE, -c, pushd/popd).
+#
+# The checks below run on the quote-stripped command, so first make sure stripping
+# hides nothing the shell would act on: no substitution, heredoc or backslash
+# anywhere (even inside the message), quotes only as -m/--message values, no
+# unquoted $, no eval/exec/command/env/sh/bash/source, every git a bare `git` word,
+# and every git call other than the one commit read-only.
 forge_commit_dir() {
-  local s dir="$2" commit_re pre lines line last cdir n
-  s="$(_forge_strip_quotes "$1")"
-  printf '%s' "$s" | grep -qE '[()`{}]|GIT_DIR|GIT_WORK_TREE|--git-dir|--work-tree|(^|[[:space:]])(pushd|popd)([[:space:]]|$)' && return 0
+  local s raw="$1" dir="$2" commit_re pre lines line last cdir n gits subs
+  # shellcheck disable=SC2016  # literal $( and backtick, deliberately unexpanded
+  case "$raw" in *'$('* | *'`'* | *'<<'* | *\\*) return 0 ;; esac
+  printf '%s' "$raw" \
+    | sed -E "s/(^|[[:space:]])(-[a-zA-Z]*m|--message)([[:space:]]+|=)('[^']*'|\"[^\"]*\")/\\1/g" \
+    | grep -q "[\"']" && return 0
+  s="$(_forge_strip_quotes "$raw")"
+  printf '%s' "$s" | grep -qE '[()`{}$]|GIT_DIR|GIT_WORK_TREE|--git-dir|--work-tree|(^|[[:space:]])(pushd|popd|eval|exec|command|builtin|env|xargs|sh|bash|zsh|source|\.)([[:space:]]|$)' && return 0
+
+  gits="$(printf '%s' "$s" | grep -oE '(^|[;&|[:space:]])[^;&|[:space:]]*git([[:space:]]|$)' | wc -l | tr -d ' ')"
+  subs="$(printf '%s' "$s" | grep -oE '(^|[;&|[:space:]])git(([[:space:]]+-[Cc][[:space:]]+[^[:space:]]+)|([[:space:]]+-[^[:space:]]+))*[[:space:]]+[a-z][a-z-]*' | awk '{print $NF}')"
+  [ "$gits" = "$(printf '%s' "$subs" | grep -c .)" ] || return 0
+  [ "$(printf '%s\n' "$subs" | grep -c '^commit$')" = "1" ] || return 0
+  printf '%s\n' "$subs" | grep -qvE '^(commit|add|status|log|diff|show|rev-parse)$' && return 0
 
   # Flags between git and commit may only be -C <dir> or bare flags; `-c k=v` and
   # anything else that takes a value fails to match, and so falls back.

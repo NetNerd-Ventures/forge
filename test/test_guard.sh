@@ -114,6 +114,15 @@ assert_eq "deny" "$(allowed "git -C $GWT --work-tree=$GFIX commit -m wip")" "--w
 assert_eq "deny" "$(allowed "git -C $GWT -C $GFIX commit -m wip")" "a second -C falls back"
 assert_eq "deny" "$(allowed "W=$GWT; cd \$W && git commit -m wip")" "a cd to a variable falls back"
 assert_eq "deny" "$(allowed "pushd $GWT && git commit -m wip")" "pushd falls back"
+assert_eq "allow" "$(allowed "cd $GWT && git add -A && git commit -m wip && git log --oneline -1")" "read-only git calls around the commit still allow"
+# Round 2 review: stripping quotes must not hide a second commit or a cd from the parser.
+assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && cd $GFIX && git \"commit\" -m b")" "a quoted second commit falls back"
+assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && cd $GFIX && git co\\mmit -m b")" "a backslash-escaped second commit falls back"
+assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && /usr/bin/git -C $GFIX commit -m b")" "a second commit through a git path falls back"
+assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && git -C $GFIX ci -m b")" "a second git call that is not read-only falls back"
+assert_eq "deny" "$(allowed "cd $GWT && git commit -m \"\$(cd $GFIX && git commit -m x)\"")" "command substitution inside the message falls back"
+assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && eval \"cd $GFIX; git commit -m b\"")" "eval falls back"
+assert_eq "deny" "$(allowed "c\"d\" $GFIX && git commit -m wip")" "a quote outside a -m value falls back"
 git -C "$GFIX" worktree remove --force "$GWT" 2>/dev/null
 
 assert_eq "$GFIX/wt" "$(forge_commit_dir "cd wt && git commit -m x" "$GFIX")" "commit dir: relative cd"
