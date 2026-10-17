@@ -46,19 +46,28 @@ _forge_has_force_flag() {
 # eval or anything else that could land a commit somewhere the shape does not say.
 # Three review rounds of a blacklist parser kept finding new shell forms; an exact
 # shape cannot be steered that way.
+#
+# Inside the shapes: no `.` or `..` path component (bash cd resolves `..` logically,
+# git -C physically, so through a symlink they land in different repositories); no
+# --output/--ext-diff/--textconv on the read-only calls (they write files or run
+# programs); a double-quoted message may expand only a plain $NAME; and separators
+# are literal spaces or tabs, never a locale's wider [[:space:]].
 forge_commit_dir() {
-  local raw="$1" path word msg ro commit sep tail
-  case "$raw" in *$'\n'* | *$'\r'*) return 0 ;; esac
+  local raw="$1" s path word msg ro commit sep tail dir
+  case "$raw" in *$'\n'* | *$'\r'* | *--output* | *--ext-diff* | *--textconv*) return 0 ;; esac
+  s=$'[ \t]'
   path='((/|~/)[A-Za-z0-9_./+@%:,=~-]*)'
   word='[A-Za-z0-9_./+@%:,=-]+'
-  msg="(-[A-Za-z]*m[[:space:]]+|--message=)(\"([^\"\\\\\`\$]|\\\$[A-Za-z_{])*\"|'[^']*')"
-  ro="git[[:space:]]+(add|status|log|diff|show|rev-parse)([[:space:]]+${word})*"
-  commit="([[:space:]]+(${msg}|${word}))*"
-  sep='[[:space:]]+&&[[:space:]]+'
-  tail='([[:space:]]+2>&1)?([[:space:]]+\|[[:space:]]+(tail|head)([[:space:]]+-n)?[[:space:]]+-?[0-9]+)?'
-  if [[ "$raw" =~ ^cd[[:space:]]+${path}(${sep}${ro})*${sep}git[[:space:]]+commit${commit}(${sep}${ro})*${tail}$ ]] \
-    || [[ "$raw" =~ ^git[[:space:]]+-C[[:space:]]+${path}[[:space:]]+commit${commit}${tail}$ ]]; then
-    _forge_resolve_dir / "${BASH_REMATCH[1]}"
+  msg="(-[A-Za-z]*m${s}+|--message=)(\"([^\"\\\\\`\$]|\\\$[A-Za-z_][A-Za-z0-9_]*)*\"|'[^']*')"
+  ro="git${s}+(add|status|log|diff|show|rev-parse)(${s}+${word})*"
+  commit="(${s}+(${msg}|${word}))*"
+  sep="${s}+&&${s}+"
+  tail="(${s}+2>&1)?(${s}+\\|${s}+(tail|head)(${s}+-n)?${s}+-?[0-9]+)?"
+  if [[ "$raw" =~ ^cd${s}+${path}(${sep}${ro})*${sep}git${s}+commit${commit}(${sep}${ro})*${tail}$ ]] \
+    || [[ "$raw" =~ ^git${s}+-C${s}+${path}${s}+commit${commit}${tail}$ ]]; then
+    dir="${BASH_REMATCH[1]}"
+    case "/$dir/" in */./* | */../*) return 0 ;; esac
+    _forge_resolve_dir / "$dir"
   fi
 }
 

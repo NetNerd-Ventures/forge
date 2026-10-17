@@ -123,6 +123,14 @@ assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && git -C $GFIX ci -m b"
 assert_eq "deny" "$(allowed "cd $GWT && git commit -m \"\$(cd $GFIX && git commit -m x)\"")" "command substitution inside the message falls back"
 assert_eq "deny" "$(allowed "cd $GWT && git commit -m a && eval \"cd $GFIX; git commit -m b\"")" "eval falls back"
 assert_eq "deny" "$(allowed "c\"d\" $GFIX && git commit -m wip")" "a quote outside a -m value falls back"
+# Round 4: bash cd resolves .. logically and git -C physically, so a symlink into the
+# worktree followed by .. lands the shell in main while git -C reads the worktree.
+mkdir -p "$GWT/d" && ln -s "$GWT/d" "$GFIX/lnk"
+assert_eq "deny" "$(allowed "cd $GFIX/lnk/.. && git commit -m wip")" "a symlink/.. path falls back"
+assert_eq "deny" "$(allowed "git -C $GFIX/lnk/.. commit -m wip")" "a symlink/.. -C path falls back"
+assert_eq "deny" "$(allowed "cd $GWT && git diff --output=$GFIX/.git/x && git commit -m wip")" "a read-only call that writes a file falls back"
+assert_eq "deny" "$(allowed "cd $GWT && git commit -m \"\${x@P}\"")" "a \${...} expansion in the message falls back"
+rm -f "$GFIX/lnk"
 git -C "$GFIX" worktree remove --force "$GWT" 2>/dev/null
 
 # forge_commit_dir is an allowlist of two exact shapes; everything else is unresolved.
