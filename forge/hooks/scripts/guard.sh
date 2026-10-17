@@ -30,6 +30,14 @@ esac
 
 prod="$(forge_config_get "$root" '.supabase.prod')"
 branch="$(forge_git_state "$root" | cut -f1)"
+# A commit is judged by the branch it lands on, which for `git -C <worktree>` or
+# `cd <worktree> && git commit` is not the session's branch.
+if [ "$tool" = "Bash" ] && _forge_is_git_subcommand "$payload" commit; then
+  cwd="$(forge_hook_field '.cwd')"
+  [ -n "$cwd" ] || cwd="$PWD"
+  target_branch="$(git -C "$(forge_commit_dir "$payload" "$cwd")" branch --show-current 2>/dev/null)"
+  [ -n "$target_branch" ] && branch="$target_branch"
+fi
 
 # The branch model is the repo's, not the template's. An adopted trunk-based repo has
 # no staging branch, and advice pointing at one is worse than none.

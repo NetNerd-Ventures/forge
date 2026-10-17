@@ -87,6 +87,24 @@ assert_eq "0" "$(fire Bash '{"command":"pnpm verify"}' >/dev/null 2>&1; echo $?)
 CM="$(fire Bash '{"command":"git commit -m wip"}')"
 assert_eq "deny" "$(printf '%s' "$CM" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper reads the real branch and denies a commit on main"
 
+# A commit inside a worktree on a feature branch is judged by the worktree's branch,
+# even though the session's cwd is the main checkout on main.
+GWT="$GFIX-wt"
+git -C "$GFIX" worktree add -q -b feature/wt "$GWT" main 2>/dev/null
+allowed() { [ -z "$(fire Bash "$(jq -n --arg c "$1" '{command:$c}')")" ] && echo allow || echo deny; }
+assert_eq "allow" "$(allowed "git -C $GWT commit -m wip")" "allows git -C <worktree> commit from a main session"
+assert_eq "allow" "$(allowed "cd $GWT && git add -A && git commit -m wip")" "allows cd <worktree> && git commit from a main session"
+assert_eq "deny" "$(allowed "cd $GWT && cd $GFIX && git commit -m wip")" "a later cd back to main is still denied"
+assert_eq "deny" "$(allowed "cd $GWT && cd .. && cd $(basename "$GFIX") && git commit -m wip")" "relative cds resolve from the previous cd"
+assert_eq "deny" "$(allowed "git -C $GFIX commit -m wip")" "git -C <main checkout> commit is denied"
+assert_eq "deny" "$(allowed "cd /nonexistent && git commit -m wip")" "an unresolvable target falls back to the session branch"
+git -C "$GFIX" worktree remove --force "$GWT" 2>/dev/null
+
+assert_eq "$GFIX/wt" "$(forge_commit_dir "cd wt && git commit -m x" "$GFIX")" "commit dir: relative cd"
+assert_eq "$HOME/x" "$(forge_commit_dir "cd ~/x; git commit" /tmp)" "commit dir: tilde cd"
+assert_eq "/a/b" "$(forge_commit_dir "git -C '/a/b' commit -m x" /tmp)" "commit dir: quoted -C"
+assert_eq "/tmp" "$(forge_commit_dir "git commit -m 'cd /elsewhere'" /tmp)" "commit dir: cd inside the message is ignored"
+
 EN="$(fire Read '{"file_path":".env.local"}')"
 assert_eq "deny" "$(printf '%s' "$EN" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a .env read"
 

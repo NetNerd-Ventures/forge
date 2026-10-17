@@ -27,6 +27,40 @@ _forge_has_force_flag() {
   printf '%s' "$1" | grep -qE "(^|[[:space:]])(--force|--force-with-lease|--mirror|-f)([[:space:]]|=|$)"
 }
 
+# forge_commit_dir <payload> <cwd> — the directory a `git commit` in this command
+# acts on: `git -C <dir> commit`, else the last `cd <dir>` before the commit, else
+# <cwd>. The protected-branch rule must read the branch there, not in the session's
+# cwd: a session sitting in the main checkout (on main) that commits inside a
+# worktree (on a feature branch) is not committing to main.
+forge_commit_dir() {
+  local payload="$1" dir="$2" before step
+  # Each `cd` before the commit moves from where the previous one landed.
+  before="$(printf '%s' "$payload" | sed -E 's/git([[:space:]]+-[^[:space:]]+)*[[:space:]]+commit.*//')"
+  while IFS= read -r step; do
+    [ -n "$step" ] && dir="$(_forge_resolve_dir "$dir" "$step")"
+  done <<EOF
+$(printf '%s' "$before" | grep -oE "(^|[;&|[:space:]])cd[[:space:]]+[^;&|[:space:]]+" | awk '{print $NF}')
+EOF
+  step="$(printf '%s' "$payload" \
+    | grep -oE "git[[:space:]]+-C[[:space:]]+[^[:space:]]+([[:space:]]+-[^[:space:]]+)*[[:space:]]+commit([[:space:]]|$)" \
+    | head -1 | awk '{print $3}')"
+  [ -n "$step" ] && dir="$(_forge_resolve_dir "$dir" "$step")"
+  printf '%s\n' "$dir"
+}
+
+_forge_resolve_dir() {
+  local from="$1" to="$2"
+  to="${to#[\"\']}"
+  to="${to%[\"\']}"
+  # shellcheck disable=SC2088  # matching a literal, unexpanded ~ from the payload
+  case "$to" in
+    "~") printf '%s\n' "$HOME" ;;
+    "~/"*) printf '%s\n' "$HOME/${to#\~/}" ;;
+    /*) printf '%s\n' "$to" ;;
+    *) printf '%s\n' "$from/$to" ;;
+  esac
+}
+
 # _forge_strip_quotes <payload> — removes single- and double-quoted substrings, so a
 # verb or phrase mentioned inside a commit message, grep pattern, or echoed string
 # never matches a guard rule (`git commit -m "gh pr create is banned"`,
