@@ -5,7 +5,7 @@ has the detail. **Delete a line when the thread closes.**
 
 **Last updated:** 2026-10-18 by Grok Bot (org transfer + Forge CI)
 **Last pruned:** 2026-10-18 (created; no prior STATE.md)
-Wiki: `LLM Wiki/Projects/forge.md` — Obsidian `[[Projects/forge]]`
+Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
 

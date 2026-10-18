@@ -12,7 +12,7 @@ Every tool (Claude Code, Codex, Cursor, Grok Bot, cloud agents) reads `brain/STA
 first. At session end, update STATE.md (open threads, next step, branch/PR) **in the
 same PR** as the work, and run the portfolio reporter if it is available locally. The
 repo is canonical for engineering facts, state and ADRs. Business context lives on the
-wiki page `LLM Wiki/Projects/forge.md` (Obsidian `[[Projects/forge]]`), which links here.
+wiki page `LLM Wiki/Projects/software-development-factory.md` (Obsidian `[[Projects/software-development-factory]]`), which links here.
 
 ## Hard constraints
 

@@ -3,4 +3,4 @@ description: Read AGENTS.md and brain/STATE.md first; follow Hard constraints an
 alwaysApply: true
 ---
 
-Read `AGENTS.md` and `brain/STATE.md` before other project notes. Follow the **Hard constraints** and **Required skills** sections in `AGENTS.md`. Update `brain/STATE.md` in the same PR as the work (open threads, next step, branch/PR). The wiki page `[[Projects/forge]]` holds business context and links here; the repo is canonical for engineering facts.
+Read `AGENTS.md` and `brain/STATE.md` before other project notes. Follow the **Hard constraints** and **Required skills** sections in `AGENTS.md`. Update `brain/STATE.md` in the same PR as the work (open threads, next step, branch/PR). The wiki page `[[Projects/software-development-factory]]` holds business context and links here; the repo is canonical for engineering facts.
