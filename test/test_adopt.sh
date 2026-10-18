@@ -11,9 +11,9 @@ assert_contains "$OUT" "missing: brain/CONTEXT.md" "detects a missing brain"
 assert_contains "$OUT" "missing: .forge/config.json" "detects a missing forge config"
 
 # The audit must be strictly read-only
-BEFORE="$(md5 -q "$FIX/CLAUDE.md")"
+BEFORE="$(cksum < "$FIX/CLAUDE.md")"
 bash "$A" "$FIX" >/dev/null
-assert_eq "$BEFORE" "$(md5 -q "$FIX/CLAUDE.md")" "audit never modifies a file"
+assert_eq "$BEFORE" "$(cksum < "$FIX/CLAUDE.md")" "audit never modifies a file"
 assert_eq "0" "$([ -d "$FIX/brain" ] && echo 1 || echo 0)" "audit never creates a directory"
 
 # It must report a count so a human can see the size of the job

@@ -30,7 +30,7 @@ user-facing reference and is accurate — read it first; this file covers workin
 - **`docs/specs/2026-09-05-forge-design.md`** — the validated design (decisions table, layer map, hooks, stage ladder). Superseded by a new spec, never edited.
 - **`docs/plans/`** — executable plans; finished ones are in `completed/` (phases 1–4 + statusline-ccsm-waiting). `docs/plans/README.md` indexes only phases 1–4 — update it when adding a plan. The `recall` feature (`forge/lib/recall.sh`, `/catchup`) shipped without a plan.
 - **`docs/runbooks/forge-maintenance.md`** — release, install/upgrade (two-level cache), hook debugging, rollback. A human runs these.
-- **`brain/Decisions/`** — dated ADRs (currently one: statusline installed to a stable path). No `CONTEXT.md`/`STATE.md` yet.
+- **`brain/Decisions/`** — dated ADRs (currently one: statusline installed to a stable path). No `CONTEXT.md` yet; open threads in `brain/STATE.md`, sessions in `brain/Project/Session-Log.md`.
 - The plugin's own opinion on knowledge structure is `forge/skills/project-brain/SKILL.md`; keep this file under its ~200-line ceiling.
 
 ## Commands

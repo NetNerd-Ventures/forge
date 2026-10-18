@@ -84,8 +84,8 @@ EOF
   cache="${TMPDIR:-/tmp}/forge-status-v2-${session}.cache"
   now="$(date +%s)"
   mtime=0
-  # stat -f is BSD/macOS. This tool is macOS-targeted.
-  [ -f "$cache" ] && mtime="$(stat -f %m "$cache" 2>/dev/null || echo 0)"
+  # GNU stat -c first: GNU stat -f means filesystem, not BSD format.
+  [ -f "$cache" ] && mtime="$(stat -c %Y "$cache" 2>/dev/null || stat -f %m "$cache" 2>/dev/null || echo 0)"
 
   if [ -f "$cache" ] && [ "$((now - mtime))" -lt 3 ]; then
     IFS=$'\t' read -r name branch dirty stage color nudge fresh unwrapped < "$cache"

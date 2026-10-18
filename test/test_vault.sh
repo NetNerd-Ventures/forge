@@ -3,7 +3,8 @@ PROJ="$(cd "$(mktemp -d)" && pwd)"; VAULT="$(cd "$(mktemp -d)" && pwd)"
 mkdir -p "$PROJ/.forge" "$PROJ/brain" "$PROJ/docs"
 jq -n '{project:"acme"}' > "$PROJ/.forge/config.json"
 
-bash forge/scripts/vault-bootstrap.sh "$PROJ" "$VAULT" >/dev/null
+# GNU sed reads BSD's `sed -i ''` as an empty filename and fails; it must run clean on both.
+assert_eq "" "$(bash forge/scripts/vault-bootstrap.sh "$PROJ" "$VAULT" 2>&1 >/dev/null)" "bootstrap writes no stderr"
 
 P="$VAULT/Projects/acme"
 for d in Prompts Thinking Sessions; do
@@ -19,6 +20,7 @@ assert_eq "$P" "$(jq -r '.vault' "$PROJ/.forge/local.json")" "writes the vault p
 # The MOC must be substituted, not left as a template
 assert_contains "$(cat "$P/acme.md")" "acme" "MOC names the project"
 assert_eq "0" "$(grep -c '{{' "$P/acme.md" || true)" "no unsubstituted placeholders in the MOC"
+assert_eq "0" "$(find "$P" -name '*.forge-sedtmp' | wc -l | tr -d ' ')" "in-place edits leave no backup files"
 
 # Idempotent
 bash forge/scripts/vault-bootstrap.sh "$PROJ" "$VAULT" >/dev/null

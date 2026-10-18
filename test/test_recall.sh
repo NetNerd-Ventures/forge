@@ -123,7 +123,7 @@ jq -n --arg v "$V5" '{vault:$v}' > "$R5/.forge/local.json"
 TODAY="$(date +%Y-%m-%d)"
 # Session note written, THEN a commit — same day, minutes apart.
 printf '# Session: wrapped earlier today\n' > "$V5/Sessions/${TODAY}-earlier.md"
-touch -t "$(date -v-2H '+%Y%m%d%H%M' 2>/dev/null || date '+%Y%m%d%H%M')" "$V5/Sessions/${TODAY}-earlier.md"
+touch -t "$(date -v-2H '+%Y%m%d%H%M' 2>/dev/null || date -d '2 hours ago' '+%Y%m%d%H%M')" "$V5/Sessions/${TODAY}-earlier.md"
 echo more > "$R5/later.txt"; git -C "$R5" add -A
 git -C "$R5" -c user.email=t@t -c user.name=t commit -q -m "work done after the note"
 assert_eq "yes" "$(forge_recall "$R5" | grep '^unwrapped=' | cut -d= -f2-)" \
@@ -144,7 +144,8 @@ V6="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$V6/Sessions"
 jq -n --arg v "$V6" '{vault:$v}' > "$R6/.forge/local.json"
 printf '# Session: it loaded\n' > "$V6/Sessions/2026-01-01-a.md"
 ISOLATED="$(bash -c 'unset -f forge_plan_for forge_plan_progress forge_local_get 2>/dev/null
-  BASH_SOURCE=(); . forge/lib/recall.sh 2>/dev/null
+  BASH_SOURCE=()
+  . forge/lib/recall.sh 2>/dev/null
   unset -f forge_plan_for forge_local_get 2>/dev/null
   forge_recall "'"$R6"'"')"
 assert_contains "$ISOLATED" "it loaded" "the vault read works without forge_local_get"

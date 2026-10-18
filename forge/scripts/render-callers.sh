@@ -15,7 +15,9 @@ FORGE_ROOT="$(cd "$HERE/.." && pwd)"
 . "$FORGE_ROOT/lib/pipeline.sh"
 
 ROOT="${1:-}"; FORCE="${2:-}"
-[ -n "$ROOT" ] && [ -f "$ROOT/.forge/config.json" ] || { echo "not a forge project: ${ROOT:-<none>}" >&2; exit 1; }
+if [ -z "$ROOT" ] || [ ! -f "$ROOT/.forge/config.json" ]; then
+  echo "not a forge project: ${ROOT:-<none>}" >&2; exit 1
+fi
 ROOT="$(cd "$ROOT" && pwd)"
 if ! forge_pipeline_validate "$ROOT"; then echo "fix .forge/config.json first" >&2; exit 1; fi
 

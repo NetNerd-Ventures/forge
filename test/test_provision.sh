@@ -201,10 +201,10 @@ unset FAKE_GH_VISIBILITY
 _pipeline_env
 export FAKE_GH_VISIBILITY=PUBLIC
 D7B="$(mktemp -d)"; _pipeline_mk "$D7B" single-tier someone-else
-BEFORE7B="$(md5 -q "$D7B/.forge/config.json")"
+BEFORE7B="$(cksum < "$D7B/.forge/config.json")"
 for _ in 1 2 3; do bash forge/scripts/pipeline-github.sh "$D7B" --dry-run >/dev/null 2>&1; done
 assert_eq "0" "$(jq -r '.deviations // [] | length' "$D7B/.forge/config.json")" "three dry-runs record zero deviations"
-assert_eq "$BEFORE7B" "$(md5 -q "$D7B/.forge/config.json")" "three dry-runs leave .forge/config.json byte-identical"
+assert_eq "$BEFORE7B" "$(cksum < "$D7B/.forge/config.json")" "three dry-runs leave .forge/config.json byte-identical"
 unset FAKE_GH_VISIBILITY
 
 # --- resumability: a pipeline-step failure must not be masked by .provisioned.github ---
