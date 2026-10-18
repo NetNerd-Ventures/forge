@@ -17,10 +17,10 @@ canonical agent context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- Branch `cursor/agents-md-canonical-e90d` — docs/config: AGENTS.md-canonical, committed
-  `brain/STATE.md`, Cursor rules, Claude/Codex plugin enablement, and the same pattern in
-  `forge/templates/repo/` so new projects start consistent. Draft PR, auto-merge off.
-  GitHub had **no open PRs** before this change (checked 2026-10-18).
+- Draft PR https://github.com/andybass/forge/pull/2 (`cursor/agents-md-canonical-e90d`)
+  — AGENTS.md-canonical, committed `brain/STATE.md`, Cursor rules, Claude/Codex plugin
+  enablement, same pattern in `forge/templates/repo/`. Auto-merge off; do not merge.
+  GitHub had **no other open PRs** (checked 2026-10-18).
 
 ## Open tasks
 
@@ -28,8 +28,8 @@ canonical agent context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Next steps
 
-- Andy reviews the draft PR. Do not merge, do not bump plugin version, do not edit
-  `marketplace.json`.
+- Andy reviews https://github.com/andybass/forge/pull/2. Do not merge, do not bump
+  plugin version, do not edit `marketplace.json`.
 - **Flag (transfer):** forge-ci is private to `NetNerd-Ventures`. Wiring callers here is
   impossible until the repo is transferred (or made an org repo). Do not copy forge-ci
   files in as a workaround.
