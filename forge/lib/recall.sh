@@ -81,7 +81,7 @@ forge_recall() {
     while IFS= read -r f; do
       [ -n "$f" ] || continue
       [ -f "$root/$f" ] || continue
-      mt="$(stat -f %m "$root/$f" 2>/dev/null || echo 0)"
+      mt="$(stat -c %Y "$root/$f" 2>/dev/null || stat -f %m "$root/$f" 2>/dev/null || echo 0)"
       if [ "$mt" -gt "$newest_mt" ]; then
         newest_mt="$mt"
         newest="$f"
@@ -121,7 +121,7 @@ EOF
       # Timestamps, not dates. Comparing YYYY-MM-DD meant this could only fire when
       # you committed on a later DAY than the note — never same-day, which is exactly
       # when "you never wrote this up" is worth saying.
-      note_date="$(stat -f %m "$last_note" 2>/dev/null || echo 0)"
+      note_date="$(stat -c %Y "$last_note" 2>/dev/null || stat -f %m "$last_note" 2>/dev/null || echo 0)"
       commit_date="$(git -C "$root" log -1 --format=%ct 2>/dev/null || echo '')"
       if [ -n "$commit_date" ] && [ "$commit_date" -gt "$note_date" ] 2>/dev/null; then
         echo "unwrapped=yes"

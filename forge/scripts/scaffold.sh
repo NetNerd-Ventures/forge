@@ -138,7 +138,7 @@ PRODUCTION="$(forge_config_get "$TARGET" '.branches.production')"; [ -n "$PRODUC
 [ -n "$INTEGRATION" ] || INTEGRATION="$PRODUCTION"
 PKG="$(forge_pipeline_get "$TARGET" packageManager)"
 while IFS= read -r f; do
-  LC_ALL=C sed -i '' \
+  LC_ALL=C sed -i.bak \
     -e "s|{{PROJECT}}|${NAME}|g" \
     -e "s|{{OWNER}}|${OWNER}|g" \
     -e "s|{{DATE}}|${TODAY}|g" \
@@ -146,6 +146,7 @@ while IFS= read -r f; do
     -e "s|{{PRODUCTION}}|${PRODUCTION}|g" \
     -e "s|{{PKG}}|${PKG}|g" \
     "$f" 2>/dev/null
+  rm -f "$f.bak"
 done < <(find "$TARGET" \
   \( -path "$TARGET/node_modules" -o -path "$TARGET/.git" -o -path "$TARGET/.next" \) -prune -o \
   -type f \( -name '*.md' -o -name '*.yml' -o -name '*.yaml' -o -name '*.sql' \
@@ -157,13 +158,14 @@ done < <(find "$TARGET" \
 # the promote PR is approved" for a PR that is itself the approval. Tidy those in
 # place rather than keeping a second template that would drift.
 if [ "$MODE" = "single-tier" ] && [ -f "$TARGET/CLAUDE.md" ]; then
-  LC_ALL=C sed -i '' \
+  LC_ALL=C sed -i.bak \
     -e "s|\`${PRODUCTION}\` or \`${PRODUCTION}\`|\`${PRODUCTION}\`|g" \
     -e "s|\`${PRODUCTION}\` → \`${PRODUCTION}\` (in single-tier|\`${PRODUCTION}\` (single-tier:|" \
     -e "s|these are the same branch)|integration and production are the same branch)|" \
     -e "/^| integration | \`${PRODUCTION}\` | Supabase .*(two-tier only)/d" \
     -e "s|after the promote PR is approved|after the PR into \`${PRODUCTION}\` is approved|g" \
     "$TARGET/CLAUDE.md"
+  rm -f "$TARGET/CLAUDE.md.bak"
 fi
 
 # ── 7. gate tooling ──────────────────────────────────────────────────────────
