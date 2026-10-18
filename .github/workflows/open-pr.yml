@@ -1,0 +1,20 @@
+# Caller for NetNerd-Ventures/forge-ci open-pr. Pin @v1 and forge-ci-ref in sync.
+# Job id `open-pr` is required. auto-merge must stay false unless Andy says ship.
+# Dispatch-only (same as foresight-workflow): PRs here are opened as drafts by hand,
+# never auto-opened as ready on push. integration-branch is a required input of
+# open-pr@v1; leaving it out causes startup_failure.
+name: open-pr
+
+on:
+  workflow_dispatch:
+
+jobs:
+  open-pr:
+    uses: NetNerd-Ventures/forge-ci/.github/workflows/open-pr.yml@v1
+    with:
+      forge-ci-ref: v1
+      integration-branch: main
+      auto-merge: false
+    secrets:
+      app-id: ${{ secrets.FORGE_CI_APP_ID }}
+      app-private-key: ${{ secrets.FORGE_CI_APP_PRIVATE_KEY }}

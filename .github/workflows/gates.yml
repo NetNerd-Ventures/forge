@@ -1,0 +1,21 @@
+# Caller for NetNerd-Ventures/forge-ci gates. Pin @v1 and forge-ci-ref in sync.
+# Job id `gates` is required (branch rulesets look for `gates / <job>`).
+name: gates
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  gates:
+    uses: NetNerd-Ventures/forge-ci/.github/workflows/gates.yml@v1
+    with:
+      forge-ci-ref: v1
+      typecheck-command: make lint json
+      test-command: make test
+      has-migrations: false
+    secrets:
+      app-id: ${{ secrets.FORGE_CI_APP_ID }}
+      app-private-key: ${{ secrets.FORGE_CI_APP_PRIVATE_KEY }}

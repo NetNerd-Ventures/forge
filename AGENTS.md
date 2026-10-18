@@ -1,6 +1,6 @@
 # forge — Project Guide
 
-The `forge` Claude Code plugin (`andybass/forge` marketplace): scaffolds Next.js + Supabase ×2 +
+The `forge` Claude Code plugin (repo `NetNerd-Ventures/forge`, moved from `andybass/forge` on 2026-10-18; marketplace name stays `andybass-forge`): scaffolds Next.js + Supabase ×2 +
 Vercel + GitHub projects, installs guard-rail hooks, a stage-aware status line, and the
 `brain/`/vault knowledge layer. This repo **develops the plugin**; it is not itself a forge
 project (no `.forge/config.json`, so the plugin's hooks no-op here). `README.md` is the
@@ -19,9 +19,11 @@ wiki page `LLM Wiki/Projects/forge.md` (Obsidian `[[Projects/forge]]`), which li
 Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-hard-constraints.md`):
 
 - **Forge CI** comes from `NetNerd-Ventures/forge-ci` reusable workflows pinned `@v1`
-  (`forge-ci-ref: v1`), `auto-merge: false`, org repos only. This repo is `andybass/forge`
-  and **cannot** call those private workflows; do not copy them in. Flag an org transfer
-  instead of wiring bespoke CI.
+  (`forge-ci-ref: v1`), `auto-merge: false`, org repos only. Wired here since the
+  2026-10-18 org transfer: `.github/workflows/gates.yml` (typecheck = `make lint json`,
+  unit tests = `make test` via the dev-only `package.json` shim, `has-migrations: false`)
+  and `open-pr.yml` (dispatch-only, `auto-merge: false`). No cross-model-review (needs
+  paid API keys).
 - **Superpowers** (`obra/superpowers`) is mandatory. Unattended runs treat the written
   brief as the approved design. `finishing-a-development-branch` may only open or keep a
   draft PR, never merge, unless Andy said ship.
@@ -32,7 +34,7 @@ Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-har
 
 Guaranteed minimum, every session:
 
-- **Forge CI** — caller workflows from `NetNerd-Ventures/forge-ci` (not wired here; see Hard constraints).
+- **Forge CI** — caller workflows from `NetNerd-Ventures/forge-ci` `@v1` (`gates.yml`, `open-pr.yml`; see Hard constraints).
 - **Superpowers** — `obra/superpowers` (`using-superpowers`, TDD, verification-before-completion).
 - **Ponytail** — `DietrichGebert/ponytail`, `full` mode.
 - **Forge** — Andy's Claude plugin `forge@andybass-forge` (this repo): `/catchup`, `/wrap`, `project-brain`.
@@ -93,7 +95,7 @@ node, no bats. Done = `make verify` green with `0 failed`.
 
 ## Git
 
-Remote `andybass/forge`; integration branch `main` (tracks `origin/main`). Conventional commits
+Remote `NetNerd-Ventures/forge` (old `andybass/forge` URLs redirect); integration branch `main` (tracks `origin/main`). Conventional commits
 (`feat:`, `fix:`, `docs:`, `chore:`, `test:`). Work on short-lived `feat/*` branches, merge to
 `main`, delete after merge (`feat/recall`, `feat/statusline-ccsm-waiting` are merged leftovers).
 Keep PRs draft until Andy says ship; never merge from the agent.
