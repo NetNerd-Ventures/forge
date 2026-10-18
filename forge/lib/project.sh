@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Filesystem and git probes for a forge project. macOS-targeted (uses stat -f elsewhere).
+# Filesystem and git probes for a forge project. Runs on BSD (macOS) and GNU (CI).
 
 forge_root() {
   local d="${1:-$PWD}"
@@ -32,12 +32,12 @@ forge_plan_for() {
   slug="${branch##*/}"
   plan="$(find "$root/docs/plans" -maxdepth 1 -name "*${slug}*.md" -print -quit 2>/dev/null)"
   if [ -z "$plan" ]; then
-    # Newest by mtime, excluding the template. stat -f is BSD/macOS.
+    # Newest by mtime, excluding the template. GNU stat -c first: GNU stat -f means filesystem.
     local f newest=0 m
     for f in "$root"/docs/plans/*.md; do
       [ -f "$f" ] || continue
       case "${f##*/}" in _template.md) continue ;; esac
-      m="$(stat -f %m "$f" 2>/dev/null || echo 0)"
+      m="$(stat -c %Y "$f" 2>/dev/null || stat -f %m "$f" 2>/dev/null || echo 0)"
       if [ "$m" -gt "$newest" ]; then
         newest="$m"
         plan="$f"

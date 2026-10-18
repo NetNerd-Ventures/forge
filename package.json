@@ -1,0 +1,9 @@
+{
+  "name": "forge-plugin-dev",
+  "private": true,
+  "description": "Dev-only shim so NetNerd-Ventures/forge-ci gates can run this bash repo's checks. Not part of the plugin.",
+  "scripts": {
+    "typecheck": "make lint json",
+    "test": "make test"
+  }
+}

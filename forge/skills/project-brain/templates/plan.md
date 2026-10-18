@@ -4,7 +4,7 @@
 
 **Non-goals:** <what this explicitly does not cover.>
 
-**Integration branch:** <branch> <!-- confirm from CLAUDE.md; never assume main -->
+**Integration branch:** <branch> <!-- confirm from AGENTS.md; never assume main -->
 
 ---
 

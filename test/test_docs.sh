@@ -1,5 +1,10 @@
 # shellcheck shell=bash
 R=README.md
+assert_eq "1" "$([ -f AGENTS.md ] && echo 1 || echo 0)" "repo has AGENTS.md"
+assert_eq "1" "$(head -1 CLAUDE.md | grep -c '^@AGENTS.md$')" "repo CLAUDE.md starts with @AGENTS.md"
+assert_eq "1" "$([ -f brain/STATE.md ] && echo 1 || echo 0)" "repo has brain/STATE.md"
+assert_contains "$(cat AGENTS.md)" "## Context & handoff" "repo AGENTS.md has Context & handoff"
+assert_contains "$(cat brain/STATE.md)" "Last updated:" "STATE.md has Last updated"
 for c in forge-init forge-adopt wrap promote; do
   assert_contains "$(cat "$R")" "/$c" "README documents /$c"
 done
@@ -24,10 +29,16 @@ assert_eq "1" "$([ -f "$M" ] && echo 1 || echo 0)" "maintenance runbook exists"
 assert_contains "$(cat "$M")" "marketplace" "runbook covers the marketplace clone"
 assert_contains "$(cat "$M")" "install.sh" "runbook covers re-running the statusline installer"
 
-# The CLAUDE.md template must reflect the pipeline, not the old direct-deploy flow
+# AGENTS.md is canonical; CLAUDE.md is an @AGENTS.md pointer.
+AM=forge/templates/repo/AGENTS.md
 CM=forge/templates/repo/CLAUDE.md
-assert_eq "0" "$(grep -c 'deploy-production.yml' "$CM")" "CLAUDE.md template no longer mentions deploy-production.yml"
-assert_contains "$(cat "$CM")" "developer-workflow.md" "CLAUDE.md template points at the developer-workflow runbook"
+assert_eq "1" "$(head -1 "$CM" | grep -c '^@AGENTS.md$')" "CLAUDE.md template starts with @AGENTS.md"
+assert_eq "0" "$(grep -c 'deploy-production.yml' "$AM")" "AGENTS.md template no longer mentions deploy-production.yml"
+assert_contains "$(cat "$AM")" "developer-workflow.md" "AGENTS.md template points at the developer-workflow runbook"
+assert_contains "$(cat "$AM")" "## Context & handoff" "AGENTS.md has Context & handoff"
+assert_contains "$(cat "$AM")" "## Hard constraints" "AGENTS.md has Hard constraints"
+assert_contains "$(cat "$AM")" "## Required skills" "AGENTS.md has Required skills"
+assert_contains "$(cat "$AM")" "same PR" "AGENTS.md handoff updates STATE.md in the same PR"
 
 ## Pipeline section, hooks and knowledge-layers rows the pipeline work adds
 assert_contains "$(cat "$R")" "## Pipeline" "README has a Pipeline section"
@@ -40,6 +51,6 @@ assert_contains "$(cat "$R")" "developer-workflow.md" "README's knowledge-layers
 assert_eq "0" "$(grep -c 'deploy-production.yml\|deploy-staging.yml\|supabase migration list\|production environment approval' "$R" || true)" "README no longer describes the old direct-deploy flow"
 
 # The Database section must be mode-neutral: parameterised, no bare branch names
-DB_SECTION="$(awk '/^## Database/{f=1;next} /^## /{f=0} f' "$CM")"
-assert_contains "$DB_SECTION" "{{PRODUCTION}}" "CLAUDE.md Database section is parameterised with {{PRODUCTION}}"
-assert_eq "0" "$(printf '%s' "$DB_SECTION" | grep -ocE '\bstaging\b|\bmain\b')" "CLAUDE.md Database section has no bare staging/main words"
+DB_SECTION="$(awk '/^## Database/{f=1;next} /^## /{f=0} f' "$AM")"
+assert_contains "$DB_SECTION" "{{PRODUCTION}}" "AGENTS.md Database section is parameterised with {{PRODUCTION}}"
+assert_eq "0" "$(printf '%s' "$DB_SECTION" | grep -ocE '\bstaging\b|\bmain\b')" "AGENTS.md Database section has no bare staging/main words"

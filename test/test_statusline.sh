@@ -8,7 +8,14 @@ git -C "$FIX" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 touch "$FIX/docs/specs/2026-01-01-x.md"
 printf -- '- [x] a\n- [ ] b\n' > "$FIX/docs/plans/2026-01-01-feature-auth.md"
 
-run_sl() { rm -f "${TMPDIR:-/tmp}/forge-status-test-session-0001.cache"; bash "$SL" < test/fixtures/statusline-input.json; }
+run_sl() { rm -f "${TMPDIR:-/tmp}/forge-status-v2-test-session-0001.cache"; bash "$SL" < test/fixtures/statusline-input.json; }
+
+# A fresh cache must be readable on both GNU and BSD stat implementations.
+CACHE="${TMPDIR:-/tmp}/forge-status-v2-test-session-0001.cache"
+printf 'cached-project\tfeature/cache\t0\tBUILD\t32\t/verify\t1\tno\n' > "$CACHE"
+CACHED="$(bash "$SL" < test/fixtures/statusline-input.json)"
+assert_contains "$CACHED" "cached-project" "fresh status cache is used"
+rm -f "$CACHE"
 
 OUT="$(run_sl)"
 assert_eq "2" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" "forge project renders two rows"

@@ -14,7 +14,9 @@ FORGE_ROOT="$(cd "$HERE/.." && pwd)"
 _gh() { gh "$@"; }
 
 ROOT="${1:-}"; NEW_OWNER="${2:-}"; FLAG="${3:-}"
-[ -n "$ROOT" ] && [ -f "$ROOT/.forge/config.json" ] || { echo "not a forge project: ${ROOT:-<none>}" >&2; exit 1; }
+if [ -z "$ROOT" ] || [ ! -f "$ROOT/.forge/config.json" ]; then
+  echo "not a forge project: ${ROOT:-<none>}" >&2; exit 1
+fi
 [ -n "$NEW_OWNER" ] || { echo "usage: transfer-repo.sh <root> <new-owner> [--yes]" >&2; exit 1; }
 case "$FLAG" in
   "" | --yes) ;;
@@ -24,7 +26,9 @@ ROOT="$(cd "$ROOT" && pwd)"
 
 OWNER="$(forge_config_get "$ROOT" '.github.owner')"
 REPO="$(forge_config_get "$ROOT" '.github.repo')"
-[ -n "$OWNER" ] && [ -n "$REPO" ] || { echo "missing github.owner/github.repo in .forge/config.json" >&2; exit 1; }
+if [ -z "$OWNER" ] || [ -z "$REPO" ]; then
+  echo "missing github.owner/github.repo in .forge/config.json" >&2; exit 1
+fi
 SLUG="$OWNER/$REPO"
 
 if [ "$OWNER" = "$NEW_OWNER" ]; then

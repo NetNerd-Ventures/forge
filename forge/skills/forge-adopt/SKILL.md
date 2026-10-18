@@ -9,11 +9,11 @@ disable-model-invocation: true
 
 You bring an existing repo onto the forge conventions. **You never overwrite anything.**
 
-A repo with no `CLAUDE.md` is a half-hour problem. A repo whose stale-but-true
-`CLAUDE.md` you replaced is a much worse one — you destroyed the only record of why
+A repo with no `AGENTS.md` is a half-hour problem. A repo whose stale-but-true
+`AGENTS.md` you replaced is a much worse one — you destroyed the only record of why
 things are the way they are, and nobody will notice until an agent confidently follows
 your invention. Add what is missing; propose changes to what exists; never edit in
-place without being asked.
+place without being asked. Never overwrite an existing `AGENTS.md` or `CLAUDE.md`.
 
 ## 1. Audit
 
@@ -27,7 +27,7 @@ user the size of the job before they commit to it.
 ## 2. Audit what exists, do not just count it
 
 For every layer reported `present`, invoke the `project-brain` skill in **AUDIT** mode.
-Present is not the same as correct: a 40KB `CLAUDE.md` that contradicts the code is
+Present is not the same as correct: a 40KB `AGENTS.md` that contradicts the code is
 worse than none, and the audit is the part that catches it.
 
 Report drift as findings for a human. When a doc and the code disagree, **ask which is

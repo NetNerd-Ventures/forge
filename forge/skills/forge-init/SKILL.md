@@ -26,7 +26,7 @@ Ask for, and then confirm back as one block before touching anything:
 | | |
 |---|---|
 | project name | lowercase, hyphenated — becomes the repo, the Vercel project, and the Supabase project name(s) |
-| one-line purpose | goes into `CLAUDE.md` and the vault MOC |
+| one-line purpose | goes into `AGENTS.md` and the vault MOC |
 | target directory | default `~/Development/AI/<name>` |
 | GitHub owner | default `NetNerd-Ventures` — see below |
 | branch model | `two-tier` (default) or `single-tier` — see below |
