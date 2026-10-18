@@ -92,8 +92,9 @@ if ! grep -q '^\.forge/local\.json$' "$TARGET/.gitignore" 2>/dev/null; then
 fi
 
 # ── 4. project-brain scaffolding ─────────────────────────────────────────────
-# Only the brain/ layer. The forge templates own CLAUDE.md and docs/plans/_template.md,
-# so project-brain's generic versions of those are deliberately not copied.
+# Only the brain/ layer. The forge templates own AGENTS.md, CLAUDE.md and
+# docs/plans/_template.md, so project-brain's generic versions of those are
+# deliberately not copied.
 echo "==> scaffolding the brain"
 BRAIN_TPL="$FORGE_ROOT/skills/project-brain/templates"
 mkdir -p "$TARGET/brain/Decisions" "$TARGET/brain/Technical" "$TARGET/brain/Project"
@@ -149,21 +150,25 @@ while IFS= read -r f; do
 done < <(find "$TARGET" \
   \( -path "$TARGET/node_modules" -o -path "$TARGET/.git" -o -path "$TARGET/.next" \) -prune -o \
   -type f \( -name '*.md' -o -name '*.yml' -o -name '*.yaml' -o -name '*.sql' \
-             -o -name '*.sh' -o -name '*.ts' -o -name '*.tsx' \) -print)
+             -o -name '*.sh' -o -name '*.ts' -o -name '*.tsx' -o -name '*.mdc' \) -print)
 
-# ── 6c. single-tier: collapse the two-branch phrasing in CLAUDE.md ──────────
+# ── 6c. single-tier: collapse the two-branch phrasing in agent docs ─────────
 # With integration == production the generic template renders "`main` or `main`",
 # an integration tier row for a staging project that does not exist, and "after
 # the promote PR is approved" for a PR that is itself the approval. Tidy those in
-# place rather than keeping a second template that would drift.
-if [ "$MODE" = "single-tier" ] && [ -f "$TARGET/CLAUDE.md" ]; then
-  LC_ALL=C sed -i '' \
-    -e "s|\`${PRODUCTION}\` or \`${PRODUCTION}\`|\`${PRODUCTION}\`|g" \
-    -e "s|\`${PRODUCTION}\` → \`${PRODUCTION}\` (in single-tier|\`${PRODUCTION}\` (single-tier:|" \
-    -e "s|these are the same branch)|integration and production are the same branch)|" \
-    -e "/^| integration | \`${PRODUCTION}\` | Supabase .*(two-tier only)/d" \
-    -e "s|after the promote PR is approved|after the PR into \`${PRODUCTION}\` is approved|g" \
-    "$TARGET/CLAUDE.md"
+# place rather than keeping a second template that would drift. AGENTS.md is
+# canonical; CLAUDE.md is a pointer and the rewrite is a no-op there.
+if [ "$MODE" = "single-tier" ]; then
+  for doc in AGENTS.md CLAUDE.md; do
+    [ -f "$TARGET/$doc" ] || continue
+    LC_ALL=C sed -i '' \
+      -e "s|\`${PRODUCTION}\` or \`${PRODUCTION}\`|\`${PRODUCTION}\`|g" \
+      -e "s|\`${PRODUCTION}\` → \`${PRODUCTION}\` (in single-tier|\`${PRODUCTION}\` (single-tier:|" \
+      -e "s|these are the same branch)|integration and production are the same branch)|" \
+      -e "/^| integration | \`${PRODUCTION}\` | Supabase .*(two-tier only)/d" \
+      -e "s|after the promote PR is approved|after the PR into \`${PRODUCTION}\` is approved|g" \
+      "$TARGET/$doc"
+  done
 fi
 
 # ── 7. gate tooling ──────────────────────────────────────────────────────────
@@ -203,7 +208,8 @@ cat <<SUMMARY
 
 ==> scaffolded $NAME at $TARGET
 
-  CLAUDE.md                      project entry point, ${OWNER}/${NAME} ($MODE)
+  AGENTS.md                      project entry point, ${OWNER}/${NAME} ($MODE)
+  CLAUDE.md                      @AGENTS.md pointer
   .claude/rules/                  path-globbed rules for supabase and testing
   .claude/settings.json           permission denies for .env and force-push
   .forge/config.json              project identity (unprovisioned)

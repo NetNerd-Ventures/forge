@@ -6,7 +6,7 @@
 
 **Start here.** This file says what the project *is* and where each thing is written down.
 For what is currently **open**, read [[STATE]]. For how things are wired operationally,
-read the repo `CLAUDE.md`.
+read the repo `AGENTS.md` (`CLAUDE.md` is `@AGENTS.md`).
 
 ## What this is
 

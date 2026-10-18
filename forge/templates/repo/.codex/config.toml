@@ -1,0 +1,17 @@
+# Project-scoped Codex plugin enablement (trusted projects only).
+# Codex CLI docs: marketplaces.<name>.source_type = "git" | "local",
+# plugins."<plugin>@<marketplace>".enabled.
+
+[marketplaces.ponytail]
+source_type = "git"
+source = "https://github.com/DietrichGebert/ponytail.git"
+
+[plugins."ponytail@ponytail"]
+enabled = true
+
+[marketplaces.superpowers]
+source_type = "git"
+source = "https://github.com/obra/superpowers.git"
+
+[plugins."superpowers@superpowers"]
+enabled = true

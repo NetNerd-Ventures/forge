@@ -20,6 +20,6 @@ disable-model-invocation: true
    `STATE.md` diff — actually print the diff, so the user can see what was removed
    before it is gone from the working list.
 
-5. **Do not commit.** The vault is not in git, and `brain/` changes belong in the
-   user's next commit, not a separate one made behind their back. Leave them staged
-   at most.
+5. **Do not commit.** The vault is not in git. `brain/STATE.md` updates belong in
+   **the same PR as the work they describe**, not a separate commit made behind the
+   user's back. Leave them staged at most.

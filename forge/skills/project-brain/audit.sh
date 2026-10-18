@@ -32,7 +32,7 @@ say "================================================================"
 say ""
 say "Entry point"
 ENTRY=""
-for f in CLAUDE.md AGENTS.md; do [ -f "$f" ] && { ENTRY="$f"; break; }; done
+for f in AGENTS.md CLAUDE.md; do [ -f "$f" ] && { ENTRY="$f"; break; }; done
 if [ -z "$ENTRY" ]; then
   flag "No CLAUDE.md or AGENTS.md — this repo has no agent entry point (run Mode A: INIT)"
 else

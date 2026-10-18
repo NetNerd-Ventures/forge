@@ -89,10 +89,10 @@ denies are what still works if the plugin is uninstalled.
 
 | Fact | Home | Committed |
 |---|---|---|
-| How it's wired, what not to touch | `CLAUDE.md` (≤200 lines) | yes |
+| How it's wired, what not to touch | `AGENTS.md` (canonical, ≤200 lines). `CLAUDE.md` is `@AGENTS.md` | yes |
 | Path-scoped guidance | `.claude/rules/*.md` | yes |
 | What the project is | `brain/CONTEXT.md` | yes |
-| What is open right now | `brain/STATE.md` (pruned, never appended) | yes |
+| What is open right now | `brain/STATE.md` (pruned, never appended; update in the same PR as the work) | yes |
 | Why we chose X on date Y | `brain/Decisions/YYYY-MM-DD-*.md` (never edited) | yes |
 | A validated design | `docs/specs/` | yes |
 | A plan to execute | `docs/plans/` | yes |

@@ -1,36 +1,38 @@
 ---
 name: project-brain
-description: Use when a project needs agent-facing knowledge structure created or repaired — starting a repo from scratch, inheriting one with no CLAUDE.md, or finding that an existing CLAUDE.md/docs set has gone stale, bloated, or contradicts the code. Triggers include "set up Claude for this project", "initialize the brain", "audit my Claude setup", "our CLAUDE.md is a mess". Also invoked by /forge-init (INIT mode) and /forge-adopt (AUDIT mode).
+description: Use when a project needs agent-facing knowledge structure created or repaired — starting a repo from scratch, inheriting one with no AGENTS.md/CLAUDE.md, or finding that an existing AGENTS.md/docs set has gone stale, bloated, or contradicts the code. Triggers include "set up Claude for this project", "initialize the brain", "audit my Claude setup", "our CLAUDE.md is a mess". Also invoked by /forge-init (INIT mode) and /forge-adopt (AUDIT mode).
 ---
 
 # project-brain
 
 Creates or repairs the knowledge structure that lets agent sessions stay productive in a repo over months.
 
-**Core principle: these structures fail by decay, not by absence.** A repo with no `CLAUDE.md` is a
-half-hour problem. A repo with a 40KB `CLAUDE.md` that contradicts the code is worse than nothing —
+**Core principle: these structures fail by decay, not by absence.** A repo with no `AGENTS.md` is a
+half-hour problem. A repo with a 40KB `AGENTS.md` that contradicts the code is worse than nothing —
 agents follow it confidently and are wrong. So this skill has two modes, and **the audit mode is the
 one that matters most**, because most repos you meet already have something.
 
 ## Pick the mode
 
 ```
-Does the repo have a CLAUDE.md (or AGENTS.md) already?
+Does the repo have an AGENTS.md (or CLAUDE.md) already?
   no  → Mode A: INIT    (scaffold, then backfill from git history)
   yes → Mode B: AUDIT   (measure drift, repair, THEN fill gaps)
 ```
 
-Never run INIT over an existing setup. Overwriting a stale-but-true `CLAUDE.md` destroys the only
-record of why things are the way they are. Audit first, always.
+Never run INIT over an existing setup. Overwriting a stale-but-true `AGENTS.md` destroys the only
+record of why things are the way they are. Audit first, always. If forge overlay already wrote
+`AGENTS.md`/`CLAUDE.md`, fill `brain/` only — do not replace those files.
 
 ## The layer map
 
 Every fact has exactly one home. Wrong-layer writes are the main source of decay: everything drifts
-into `CLAUDE.md` until it is too big to load and too stale to trust.
+into `AGENTS.md` until it is too big to load and too stale to trust.
 
 | The fact | Home | Lifecycle |
 |---|---|---|
-| How it's wired, how to run it, what not to touch | `CLAUDE.md` | edited in place; hard ceiling ~200 lines |
+| How it's wired, how to run it, what not to touch | `AGENTS.md` | edited in place; hard ceiling ~200 lines |
+| Claude-only extras | `CLAUDE.md` | `@AGENTS.md` pointer, then at most a few Claude-only lines |
 | What this project *is* + where everything is written down | `brain/CONTEXT.md` | edited in place; bump `Last updated` |
 | What is **open right now** | `brain/STATE.md` | **pruned** — delete the line when it closes |
 | Why we chose X on date Y | `brain/Decisions/YYYY-MM-DD-slug.md` | append-only, never edited |
@@ -57,7 +59,8 @@ pile up as contradictory half-truths.
    a guess. An invented convention is worse than a missing one.
 2. **Scaffold** from `templates/` in this skill directory:
    ```
-   CLAUDE.md                     ← templates/CLAUDE.md
+   AGENTS.md                     ← templates/AGENTS.md
+   CLAUDE.md                     ← templates/CLAUDE.md  (@AGENTS.md pointer)
    brain/CONTEXT.md              ← templates/CONTEXT.md
    brain/STATE.md                ← templates/STATE.md
    brain/{Decisions,Technical,Project,Bugs}/_index.md   ← templates/_index.md
@@ -65,7 +68,7 @@ pile up as contradictory half-truths.
    docs/plans/_template.md       ← templates/plan.md
    docs/runbooks/.gitkeep
    ```
-   Rename `brain/` if the project prefers (`kb/`, `notes/`) — keep one root, and name it in `CLAUDE.md`.
+   Rename `brain/` if the project prefers (`kb/`, `notes/`) — keep one root, and name it in `AGENTS.md`.
 3. **Backfill from git history.** This is the step that makes the vault immediately worth reading
    instead of an empty shell:
    ```bash
@@ -74,7 +77,7 @@ pile up as contradictory half-truths.
    Every revert and every `fix:` that took more than one commit is a decision note waiting to be
    written. Write the 3-5 biggest as dated notes. **Ask the user for the cost of each** (hours lost,
    dollars, customer impact) — see the incident rule below.
-4. **Verify every gate command you documented actually runs.** Paste the output. A `CLAUDE.md` whose
+4. **Verify every gate command you documented actually runs.** Paste the output. An `AGENTS.md` whose
    test command is wrong is a trap that costs every future session.
 
 A freshly scaffolded repo deliberately still fails its own audit on the commands check — the template
@@ -92,17 +95,17 @@ bash "${CLAUDE_PLUGIN_ROOT}/skills/project-brain/audit.sh" /path/to/repo
 
 | Check | Failure signal | Repair |
 |---|---|---|
-| `CLAUDE.md` size | > ~250 lines / 15KB | Move the *why* to `brain/`, keep the *how* |
+| `AGENTS.md` size | > ~250 lines / 15KB | Move the *why* to `brain/`, keep the *how* |
 | Index bloat | any `_index.md` row > 2 lines | Collapse to one line + hook; detail belongs in the note |
 | Stale open threads | `STATE.md` items with no `Last pruned` in 30d | Prune closed lines, date the prune |
 | Doc/code contradiction | a documented path/command that doesn't exist | Fix the doc or the code — **ask which is current, never guess** |
 | Orphan notes | note with no `_index.md` row | Add the row, or delete the note |
 | Dated/topic confusion | a dated note edited repeatedly; a topic note with a date prefix | Re-shape per the layer map |
-| Missing gate commands | `CLAUDE.md` has no runnable test/lint/typecheck line | Add them, verified |
+| Missing gate commands | `AGENTS.md` has no runnable test/lint/typecheck line | Add them, verified |
 | Rules without cost | a "never do X" with no consequence attached | Ask the user what X cost; record it |
 
 **The contradiction check is the highest-value one and it cannot be automated.** Pick the 10 most
-load-bearing claims in `CLAUDE.md` — paths, commands, table names, port numbers, branch names — and
+load-bearing claims in `AGENTS.md` — paths, commands, table names, port numbers, branch names — and
 verify each against the code. Report them as `claim → evidence → verdict`. Expect 2-4 to be wrong in
 any repo older than six months.
 
@@ -142,7 +145,7 @@ These are what keep the structure alive. Without them a vault is a slow-motion l
 |---|---|
 | Running INIT over an existing setup | Destroys the only record of why things are the way they are |
 | Writing conventions you did not verify | An invented rule is followed as confidently as a real one |
-| Putting the *why* in `CLAUDE.md` | It grows past its ceiling and stops being loadable |
+| Putting the *why* in `AGENTS.md` | It grows past its ceiling and stops being loadable |
 | Dating a living doc, or editing a dated one | Decisions lose history; subsystem docs contradict each other |
 | Documenting a rule that a script could enforce | Silent rot instead of a loud failure |
 | Scaffolding empty folders and stopping | An empty vault teaches nothing; backfill from git history |
@@ -151,6 +154,6 @@ These are what keep the structure alive. Without them a vault is a slow-motion l
 ## Red flags — stop
 
 - "I'll write the structure now and verify the commands later" → verify first, or don't document it
-- "The CLAUDE.md is probably still accurate" → check 10 claims; 2-4 will be wrong
+- "The AGENTS.md is probably still accurate" → check 10 claims; 2-4 will be wrong
 - "I'll just fix the doc to match the code" → ask which is current; the code may be the bug
 - "This rule is obviously important" → then it has a cost; find it and record it

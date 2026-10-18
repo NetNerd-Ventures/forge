@@ -37,14 +37,15 @@ has_file() { [ -f "$ROOT/$1" ] && echo 1 || echo 0; }
 has_dir()  { [ -d "$ROOT/$1" ] && echo 1 || echo 0; }
 
 # ── the knowledge layer ──────────────────────────────────────────────────────
-# The entry point may be CLAUDE.md or AGENTS.md. Reporting a repo with an AGENTS.md
-# as "missing: CLAUDE.md" reads as "no entry point at all", and acting on that creates
-# a second, competing entry point beside one another tool may already manage.
-if [ -f "$ROOT/CLAUDE.md" ]; then
-  echo "present: entry point (CLAUDE.md)"
-  present=$((present + 1))
-elif [ -f "$ROOT/AGENTS.md" ]; then
+# The entry point may be AGENTS.md (canonical) or CLAUDE.md. Reporting a repo
+# with an AGENTS.md as "missing: CLAUDE.md" reads as "no entry point at all",
+# and acting on that creates a second, competing entry point beside one another
+# tool may already manage. Prefer AGENTS.md when both exist.
+if [ -f "$ROOT/AGENTS.md" ]; then
   echo "present: entry point (AGENTS.md)"
+  present=$((present + 1))
+elif [ -f "$ROOT/CLAUDE.md" ]; then
+  echo "present: entry point (CLAUDE.md)"
   present=$((present + 1))
 else
   echo "missing: entry point (CLAUDE.md or AGENTS.md)"

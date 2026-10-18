@@ -10,7 +10,9 @@ for s in project-brain forge-init vault-sync; do
   assert_contains "$(sed -n '1,20p' "$f" 2>/dev/null)" "name: $s" "$s frontmatter declares name: $s"
   assert_contains "$(sed -n '1,20p' "$f" 2>/dev/null)" "description:" "$s frontmatter has a description"
 done
-assert_eq "6" "$(find forge/skills/project-brain/templates -name '*.md' 2>/dev/null | wc -l | tr -d ' ')" "project-brain ships 6 templates"
+assert_eq "7" "$(find forge/skills/project-brain/templates -name '*.md' 2>/dev/null | wc -l | tr -d ' ')" "project-brain ships 7 templates"
+assert_eq "1" "$([ -f forge/skills/project-brain/templates/AGENTS.md ] && echo 1 || echo 0)" "project-brain ships an AGENTS.md template"
+assert_eq "1" "$(head -1 forge/skills/project-brain/templates/CLAUDE.md | grep -c '^@AGENTS.md$')" "project-brain CLAUDE.md is an @AGENTS.md pointer"
 
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "provision-github.sh" "forge-init references the provisioning scripts"
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "vault-bootstrap.sh" "forge-init references vault bootstrap"
