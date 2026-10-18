@@ -43,12 +43,12 @@ mkdir -p "$DEST/Prompts" "$DEST/Thinking" "$DEST/Sessions" || exit 1
 # ── MOC: created once, never overwritten ─────────────────────────────────────
 if [ ! -f "$DEST/$NAME.md" ]; then
   cp "$FORGE_ROOT/templates/vault/project-moc.md" "$DEST/$NAME.md"
-  LC_ALL=C sed -i.bak \
+  LC_ALL=C sed -i.forge-sedtmp \
     -e "s|{{PROJECT}}|${NAME}|g" \
     -e "s|{{REPO_PATH}}|${PROJ}|g" \
     -e "s|{{DATE}}|$(date +%Y-%m-%d)|g" \
     "$DEST/$NAME.md"
-  rm -f "$DEST/$NAME.md.bak"
+  rm -f "$DEST/$NAME.md.forge-sedtmp"
   echo "created MOC: $DEST/$NAME.md"
 else
   echo "MOC already exists, left untouched: $DEST/$NAME.md"

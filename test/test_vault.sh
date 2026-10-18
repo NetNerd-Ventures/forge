@@ -20,7 +20,7 @@ assert_eq "$P" "$(jq -r '.vault' "$PROJ/.forge/local.json")" "writes the vault p
 # The MOC must be substituted, not left as a template
 assert_contains "$(cat "$P/acme.md")" "acme" "MOC names the project"
 assert_eq "0" "$(grep -c '{{' "$P/acme.md" || true)" "no unsubstituted placeholders in the MOC"
-assert_eq "0" "$(find "$P" -name '*.bak' | wc -l | tr -d ' ')" "in-place edits leave no backup files"
+assert_eq "0" "$(find "$P" -name '*.forge-sedtmp' | wc -l | tr -d ' ')" "in-place edits leave no backup files"
 
 # Idempotent
 bash forge/scripts/vault-bootstrap.sh "$PROJ" "$VAULT" >/dev/null

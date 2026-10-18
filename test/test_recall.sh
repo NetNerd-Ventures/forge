@@ -123,7 +123,7 @@ jq -n --arg v "$V5" '{vault:$v}' > "$R5/.forge/local.json"
 TODAY="$(date +%Y-%m-%d)"
 # Session note written, THEN a commit — same day, minutes apart.
 printf '# Session: wrapped earlier today\n' > "$V5/Sessions/${TODAY}-earlier.md"
-touch -t "$(date -v-2H '+%Y%m%d%H%M' 2>/dev/null || date '+%Y%m%d%H%M')" "$V5/Sessions/${TODAY}-earlier.md"
+touch -t "$(date -v-2H '+%Y%m%d%H%M' 2>/dev/null || date -d '2 hours ago' '+%Y%m%d%H%M')" "$V5/Sessions/${TODAY}-earlier.md"
 echo more > "$R5/later.txt"; git -C "$R5" add -A
 git -C "$R5" -c user.email=t@t -c user.name=t commit -q -m "work done after the note"
 assert_eq "yes" "$(forge_recall "$R5" | grep '^unwrapped=' | cut -d= -f2-)" \
