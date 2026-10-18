@@ -144,7 +144,8 @@ V6="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$V6/Sessions"
 jq -n --arg v "$V6" '{vault:$v}' > "$R6/.forge/local.json"
 printf '# Session: it loaded\n' > "$V6/Sessions/2026-01-01-a.md"
 ISOLATED="$(bash -c 'unset -f forge_plan_for forge_plan_progress forge_local_get 2>/dev/null
-  BASH_SOURCE=(); . forge/lib/recall.sh 2>/dev/null
+  BASH_SOURCE=()
+  . forge/lib/recall.sh 2>/dev/null
   unset -f forge_plan_for forge_local_get 2>/dev/null
   forge_recall "'"$R6"'"')"
 assert_contains "$ISOLATED" "it loaded" "the vault read works without forge_local_get"

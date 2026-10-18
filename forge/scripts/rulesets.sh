@@ -17,7 +17,9 @@ FORGE_ROOT="$(cd "$HERE/.." && pwd)"
 _gh() { gh "$@"; }
 
 ROOT="${1:-}"; ACTION="${2:-}"
-[ -n "$ROOT" ] && [ -f "$ROOT/.forge/config.json" ] || { echo "not a forge project: ${ROOT:-<none>}" >&2; exit 1; }
+if [ -z "$ROOT" ] || [ ! -f "$ROOT/.forge/config.json" ]; then
+  echo "not a forge project: ${ROOT:-<none>}" >&2; exit 1
+fi
 ROOT="$(cd "$ROOT" && pwd)"
 
 case "$ACTION" in
@@ -27,7 +29,9 @@ esac
 
 OWNER="$(forge_config_get "$ROOT" '.github.owner')"
 REPO="$(forge_config_get "$ROOT" '.github.repo')"
-[ -n "$OWNER" ] && [ -n "$REPO" ] || { echo "missing github.owner/github.repo in .forge/config.json" >&2; exit 1; }
+if [ -z "$OWNER" ] || [ -z "$REPO" ]; then
+  echo "missing github.owner/github.repo in .forge/config.json" >&2; exit 1
+fi
 
 MODE="$(forge_pipeline_mode "$ROOT")"
 INTEGRATION="$(forge_config_get "$ROOT" '.branches.integration')"
@@ -36,7 +40,11 @@ PRODUCTION="$(forge_config_get "$ROOT" '.branches.production')"; [ -n "$PRODUCTI
 FORGE_CI_TAG="$(forge_pipeline_get "$ROOT" forgeCi)"
 [ -n "$FORGE_CI_TAG" ] || { echo "missing pipeline.forgeCi in .forge/config.json" >&2; exit 1; }
 
-mapfile -t EXTRA_GATES < <(jq -r '.pipeline.extraGates[]? // empty' "$ROOT/.forge/config.json" 2>/dev/null)
+# bash 3.2 (stock macOS) has no mapfile.
+EXTRA_GATES=()
+while IFS= read -r gate; do
+  EXTRA_GATES+=("$gate")
+done < <(jq -r '.pipeline.extraGates[]? // empty' "$ROOT/.forge/config.json" 2>/dev/null)
 
 # --- resolve pipeline.forgeCi to a commit sha, dereferencing annotated tags ---
 SHA="$(forge_ci_resolve_sha "$ROOT")" || { echo "failed to resolve $FORGE_CI_REPO tag $FORGE_CI_TAG" >&2; exit 1; }
@@ -54,7 +62,8 @@ forge_ci_fetch_file "$SHA" "rulesets/production.json" "$TPL_PRODUCTION" || exit 
 
 # --- build the apply-rulesets.sh invocation -----------------------------------
 ARGS=(--repo "$OWNER/$REPO" --mode "$MODE" --integration "$INTEGRATION" --production "$PRODUCTION")
-for gate in "${EXTRA_GATES[@]}"; do
+# ${a[@]+...}: bash 3.2 treats an empty array as unbound under set -u.
+for gate in ${EXTRA_GATES[@]+"${EXTRA_GATES[@]}"}; do
   [ -n "$gate" ] && ARGS+=(--extra-gate "$gate")
 done
 # Merge queues need a public repo or Enterprise Cloud; on a private repo the API
@@ -76,15 +85,16 @@ fi
 # --- --check: render, then diff each rendered ruleset against the live one ---
 RENDER_OUTPUT="$("$SCRIPT" "${ARGS[@]}" --dry-run)" || { echo "apply-rulesets.sh --dry-run failed" >&2; exit 1; }
 
+# Parallel indexed arrays: bash 3.2 has no associative arrays.
 NAMES=()
-declare -A RENDERED
+RENDERED=()
 name="" buf=""
 while IFS= read -r line; do
   case "$line" in
     "# would apply ruleset '"*)
       rest="${line#"# would apply ruleset '"}"
       name="${rest%%"' to "*}"
-      RENDERED["$name"]="$buf"
+      RENDERED+=("$buf")
       NAMES+=("$name")
       buf=""
       ;;
@@ -109,7 +119,10 @@ LIVE_TSV="$(_gh api "repos/$OWNER/$REPO/rulesets" --paginate -q '.[] | [.id, .na
   || { echo "error: could not read rulesets for $OWNER/$REPO" >&2; exit 2; }
 
 EXIT=0
-for name in "${NAMES[@]}"; do
+i=0
+while [ "$i" -lt "${#NAMES[@]}" ]; do
+  name="${NAMES[$i]}" rendered="${RENDERED[$i]}"
+  i=$((i + 1))
   id="$(printf '%s\n' "$LIVE_TSV" | awk -F'\t' -v n="$name" '$2 == n {print $1; exit}')"
   if [ -z "$id" ]; then
     echo "missing: ruleset $name"
@@ -118,7 +131,7 @@ for name in "${NAMES[@]}"; do
   fi
   live_json="$(_gh api "repos/$OWNER/$REPO/rulesets/$id")" \
     || { echo "error: could not read rulesets for $OWNER/$REPO" >&2; exit 2; }
-  rendered_norm="$(norm <<< "${RENDERED[$name]}")"
+  rendered_norm="$(norm <<< "$rendered")"
   live_norm="$(norm <<< "$live_json")"
   if [ "$rendered_norm" = "$live_norm" ]; then
     echo "ok: ruleset $name"

@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.." || exit 1
 
 # Run the same inside a Claude Code session as in CI.
 unset CLAUDECODE
+# ...and the same in CI as locally: runners export CI=true, which the guard treats as
+# "CI is applying this migration" and allows everything. Tests that want it set it.
+unset CI GITHUB_ACTIONS
 
 for f in test/test_*.sh; do
   [ -f "$f" ] || continue

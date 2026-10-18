@@ -1,0 +1,2 @@
+# False positive: unit-test fixture header only; no private-key material.
+c124c2cc98e6df0dcff329596aa29184f5760f82:docs/plans/2026-09-05-forge-phase-3-hooks-and-vault.md:private-key:278

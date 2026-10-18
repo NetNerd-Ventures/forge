@@ -139,7 +139,7 @@ PRODUCTION="$(forge_config_get "$TARGET" '.branches.production')"; [ -n "$PRODUC
 [ -n "$INTEGRATION" ] || INTEGRATION="$PRODUCTION"
 PKG="$(forge_pipeline_get "$TARGET" packageManager)"
 while IFS= read -r f; do
-  LC_ALL=C sed -i '' \
+  LC_ALL=C sed -i.bak \
     -e "s|{{PROJECT}}|${NAME}|g" \
     -e "s|{{OWNER}}|${OWNER}|g" \
     -e "s|{{DATE}}|${TODAY}|g" \
@@ -147,6 +147,7 @@ while IFS= read -r f; do
     -e "s|{{PRODUCTION}}|${PRODUCTION}|g" \
     -e "s|{{PKG}}|${PKG}|g" \
     "$f" 2>/dev/null
+  rm -f "$f.bak"
 done < <(find "$TARGET" \
   \( -path "$TARGET/node_modules" -o -path "$TARGET/.git" -o -path "$TARGET/.next" \) -prune -o \
   -type f \( -name '*.md' -o -name '*.yml' -o -name '*.yaml' -o -name '*.sql' \
@@ -161,13 +162,14 @@ done < <(find "$TARGET" \
 if [ "$MODE" = "single-tier" ]; then
   for doc in AGENTS.md CLAUDE.md; do
     [ -f "$TARGET/$doc" ] || continue
-    LC_ALL=C sed -i '' \
+    LC_ALL=C sed -i.bak \
       -e "s|\`${PRODUCTION}\` or \`${PRODUCTION}\`|\`${PRODUCTION}\`|g" \
       -e "s|\`${PRODUCTION}\` → \`${PRODUCTION}\` (in single-tier|\`${PRODUCTION}\` (single-tier:|" \
       -e "s|these are the same branch)|integration and production are the same branch)|" \
       -e "/^| integration | \`${PRODUCTION}\` | Supabase .*(two-tier only)/d" \
       -e "s|after the promote PR is approved|after the PR into \`${PRODUCTION}\` is approved|g" \
       "$TARGET/$doc"
+    rm -f "$TARGET/$doc.bak"
   done
 fi
 

@@ -3,7 +3,7 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-10-18 by Grok Bot (org transfer + Forge CI)
+**Last updated:** 2026-10-18 by Codex (PR #2 gate fixes)
 **Last pruned:** 2026-10-18 (created; no prior STATE.md)
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
@@ -22,7 +22,8 @@ canonical agent context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 - Draft PR https://github.com/NetNerd-Ventures/forge/pull/2 (`cursor/agents-md-canonical-e90d`)
   — AGENTS.md-canonical, committed `brain/STATE.md`, Cursor rules, Claude/Codex plugin
-  enablement, same pattern in `forge/templates/repo/`. Auto-merge off; do not merge.
+  enablement, same pattern in `forge/templates/repo/`, and Linux/macOS gate portability
+  fixes. Auto-merge off; do not merge.
   GitHub had **no other open PRs** (checked 2026-10-18).
 
 ## Open tasks
@@ -33,10 +34,10 @@ canonical agent context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 - Andy reviews https://github.com/NetNerd-Ventures/forge/pull/2. Do not merge, do not bump
   plugin version, do not edit `marketplace.json`.
-- **Forge CI follow-ups:** `make test` had 30 failing assertions locally on the Studio
-  (macOS) on 2026-10-18; check the Linux runner result before relying on the gate.
-  Consumers' `.claude/settings.json` still point the `andybass-forge` marketplace at
+- **Forge CI follow-up:** the PR #2 gate fixes are committed locally; the operator must
+  push them and confirm the reusable-workflow run is green. Consumers'
+  `.claude/settings.json` still point the `andybass-forge` marketplace at
   `andybass/forge` (works via redirect); repoint to `NetNerd-Ventures/forge` in a later PR.
 - After merge: `/plugin marketplace update andybass-forge` then `/plugin update forge`
-  so generated-project templates reach installs. Re-run `forge/statusline/install.sh`
-  only if `forge/statusline/` or `forge/lib/` changed (they did not in this PR).
+  so generated-project templates reach installs. Re-run `forge/statusline/install.sh`;
+  this PR changes both `forge/statusline/` and `forge/lib/`.

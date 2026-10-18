@@ -42,9 +42,9 @@ assert_contains "$CLEAN" "no new migrations" "says so when there is nothing to r
 # Must be read-only. Baseline is taken ON feature/x — the migrations do not exist on
 # staging, so measuring there compared "missing" against the real file.
 git -C "$FIX" checkout -q feature/x
-BEFORE="$(md5 -q "$FIX/supabase/migrations/20260101000000_good.sql")"
+BEFORE="$(cksum < "$FIX/supabase/migrations/20260101000000_good.sql")"
 bash forge/scripts/migration-facts.sh "$FIX" staging >/dev/null
-assert_eq "$BEFORE" "$(md5 -q "$FIX/supabase/migrations/20260101000000_good.sql")" "never modifies a migration"
+assert_eq "$BEFORE" "$(cksum < "$FIX/supabase/migrations/20260101000000_good.sql")" "never modifies a migration"
 
 # Not a forge project
 assert_eq "1" "$(bash forge/scripts/migration-facts.sh /nonexistent staging >/dev/null 2>&1; echo $?)" "refuses a non-forge directory"

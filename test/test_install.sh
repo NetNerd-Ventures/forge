@@ -12,9 +12,9 @@ assert_contains "$(jq -r '.statusLine.command' "$FAKE/.claude/settings.json")" "
 assert_eq "opus[1m]" "$(jq -r '.model' "$FAKE/.claude/settings.json")" "preserves unrelated settings keys"
 
 # Idempotency: running twice must not change the file
-BEFORE="$(md5 -q "$FAKE/.claude/settings.json")"
+BEFORE="$(cksum < "$FAKE/.claude/settings.json")"
 HOME="$FAKE" bash forge/statusline/install.sh >/dev/null
-assert_eq "$BEFORE" "$(md5 -q "$FAKE/.claude/settings.json")" "second run is a no-op"
+assert_eq "$BEFORE" "$(cksum < "$FAKE/.claude/settings.json")" "second run is a no-op"
 
 # A corrupt settings file must abort rather than clobber
 echo 'not json' > "$FAKE/.claude/settings.json"

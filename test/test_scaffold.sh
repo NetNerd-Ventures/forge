@@ -96,5 +96,6 @@ assert_eq "0" "$(grep -c 'promote PR' "$ST/AGENTS.md")" "single-tier AGENTS.md n
 assert_eq "1" "$(head -1 "$ST/CLAUDE.md" | grep -c '^@AGENTS.md$')" "single-tier CLAUDE.md stays an @AGENTS.md pointer"
 assert_eq "0" "$(grep -c 'removed:' <<< "$OUT_ST")" "single-tier scaffold never has to remove a caller (nothing two-tier was rendered first)"
 assert_eq "0" "$(grep -rl '{{[A-Z_]*}}' "$ST" 2>/dev/null | wc -l | tr -d ' ')" "single-tier scaffold leaves no placeholders"
+assert_eq "0" "$(find "$ST" -name '*.bak' -not -path '*/node_modules/*' | wc -l | tr -d ' ')" "in-place edits leave no backup files"
 assert_eq "1" "$(FORGE_SKIP_CLI=1 bash "$S" "$(mktemp -d)/x" acme --bogus >/dev/null 2>&1; echo $?)" "an unknown third argument is rejected"
 rm -rf "$ST"
