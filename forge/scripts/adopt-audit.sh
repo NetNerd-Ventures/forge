@@ -68,6 +68,25 @@ check "docs/runbooks"          "$(has_dir docs/runbooks)"
 check ".forge/config.json"     "$(has_file .forge/config.json)"
 check ".forge/local.json"      "$(has_file .forge/local.json)"
 
+# ── the parallel-work layer ─────────────────────────────────────────────────
+# Parallel agents each work in their own worktree. .worktreeinclude carries local env
+# files into every worktree Claude Code creates, so the gates can run there; ignoring
+# .claude/worktrees/ keeps those checkouts out of `git status` and out of an agent's
+# `git add -A`; the deny baseline is all a cloud session or routine gets, because
+# neither reads ~/.claude. merge-settings.sh adds a missing baseline without
+# replacing the file.
+check ".worktreeinclude"       "$(has_file .worktreeinclude)"
+if [ -f "$ROOT/.gitignore" ] && grep -qE '^/?\.claude/(worktrees/?)?$' "$ROOT/.gitignore"; then
+  check "gitignore: .claude/worktrees/" 1
+else
+  check "gitignore: .claude/worktrees/" 0
+fi
+if [ -f "$ROOT/.claude/settings.json" ] && jq -e '(.permissions.deny // []) | any(. == "Read(**/.env)")' "$ROOT/.claude/settings.json" >/dev/null 2>&1; then
+  check "permissions: deny baseline in .claude/settings.json" 1
+else
+  check "permissions: deny baseline in .claude/settings.json" 0
+fi
+
 # ── the delivery layer ───────────────────────────────────────────────────────
 check "supabase/"              "$(has_dir supabase)"
 check ".github/workflows"      "$(has_dir .github/workflows)"
