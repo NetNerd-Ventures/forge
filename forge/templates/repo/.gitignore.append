@@ -7,3 +7,4 @@
 .forge/last-verify
 playwright-report/
 test-results/
+.claude/worktrees/

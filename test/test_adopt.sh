@@ -25,7 +25,9 @@ mkdir -p "$FULL/.forge" "$FULL/.claude/rules" "$FULL/brain/Decisions" "$FULL/bra
          "$FULL/docs/specs" "$FULL/docs/plans" "$FULL/docs/runbooks" "$FULL/supabase" "$FULL/.github/workflows"
 jq -n '{project:"x", pipeline:{mode:"single-tier", packageManager:"pnpm", forgeCi:"v1"}}' > "$FULL/.forge/config.json"
 jq -n '{vault:"/tmp/v"}' > "$FULL/.forge/local.json"
-jq -n '{}' > "$FULL/.claude/settings.json"
+cp forge/templates/repo/.claude/settings.json "$FULL/.claude/settings.json"
+printf '.claude/worktrees/\n' > "$FULL/.gitignore"
+touch "$FULL/.worktreeinclude"
 touch "$FULL/CLAUDE.md" "$FULL/brain/CONTEXT.md" "$FULL/brain/STATE.md" \
       "$FULL/.claude/rules/supabase.md" "$FULL/docs/plans/_template.md" \
       "$FULL/.github/workflows/ci.yml" \
@@ -97,3 +99,17 @@ NEITHER="$(cd "$(mktemp -d)" && pwd)"
 OUTN="$(bash "$A" "$NEITHER")"
 assert_contains "$OUTN" "missing: entry point (CLAUDE.md or AGENTS.md)" "names both options when neither exists"
 rm -rf "$AG" "$NEITHER"
+
+# The parallel-work layer: worktree env carry-over, the ignore line, the deny baseline.
+assert_contains "$OUT" "missing: .worktreeinclude" "detects a missing .worktreeinclude"
+assert_contains "$OUT" "missing: gitignore: .claude/worktrees/" "detects .claude/worktrees/ not ignored"
+assert_contains "$OUT" "missing: permissions: deny baseline in .claude/settings.json" "detects a missing deny baseline"
+assert_contains "$OUTF" "present: permissions: deny baseline in .claude/settings.json" "a repo carrying the template deny rules has the baseline"
+PW="$(cd "$(mktemp -d)" && pwd)"
+mkdir -p "$PW/.claude"
+printf '.claude/\n' > "$PW/.gitignore"
+jq -n '{permissions:{deny:["Bash(sudo *)"]}}' > "$PW/.claude/settings.json"
+OUTPW="$(bash "$A" "$PW")"
+assert_contains "$OUTPW" "present: gitignore: .claude/worktrees/" "ignoring all of .claude/ counts as ignoring its worktrees"
+assert_contains "$OUTPW" "missing: permissions: deny baseline in .claude/settings.json" "a settings file without the baseline rules is reported missing"
+rm -rf "$PW"

@@ -97,6 +97,8 @@ denies are what still works if the plugin is uninstalled.
 | A validated design | `docs/specs/` | yes |
 | A plan to execute | `docs/plans/` | yes |
 | The daily pipeline loop, the promote PR, what to do when a check is red | `docs/runbooks/developer-workflow.md` | yes |
+| What every agent may not do, including in cloud sessions and routines that never read `~/.claude` | `.claude/settings.json` `permissions.deny` (added to an existing file by `scripts/merge-settings.sh`, never replaced) | yes |
+| Which local env files a new worktree gets, so parallel agents can run the gates | `.worktreeinclude` (local and test env only); `.claude/worktrees/` is gitignored | yes |
 | Raw prompt archive | `Projects/<name>/Prompts/` | no |
 | Brainstorms and spec interviews | `Projects/<name>/Thinking/` | no |
 | Curated session notes | `Projects/<name>/Sessions/` | no |

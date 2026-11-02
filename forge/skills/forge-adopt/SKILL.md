@@ -61,6 +61,19 @@ The user may want three of eleven. That is a complete answer, not a partial one.
   `{{PROJECT}}`, `{{OWNER}}`, `{{DATE}}`.
 - Where a template conflicts with an existing file, write the template content to
   `<file>.forge-proposed` and list it for the human to merge. Never merge it yourself.
+- **`.claude/settings.json` is the one exception.** Never write a `.forge-proposed`
+  copy of it: nobody merges those, and the repo then runs without the deny baseline,
+  which is all a cloud session or routine gets because neither reads `~/.claude`. Run
+  `bash "${CLAUDE_PLUGIN_ROOT}/scripts/merge-settings.sh" <root>` and show the deny
+  rules it would add; once the human approves, run it again with `--apply`. It only
+  appends missing rules; existing rules, their order and every other key stay.
+  `Bash(gh pr create*)` is added only when the repo is on the pipeline, where
+  `open-pr.yml` opens the PR; elsewhere agents still open their own draft PRs.
+- The parallel-work layer comes with the template set: `.worktreeinclude` (local and
+  test env files only, so a worktree can run the gates) and the `.claude/worktrees/`
+  line from `.gitignore.append`. Before writing `.worktreeinclude`, list the repo's
+  gitignored env files and keep only local or test ones; never add a production,
+  preview or backup env file.
 - `.forge/config.json` gets the repo's **real** branch names and refs, not the
   defaults.
 - Fill `brain/CONTEXT.md` from what the code actually says: read `package.json`, the

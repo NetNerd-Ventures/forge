@@ -1,0 +1,12 @@
+# Copied into every worktree Claude Code creates with git: `claude --worktree`,
+# subagent worktrees and the desktop app's parallel sessions. Uses .gitignore
+# syntax; only files that are also gitignored are copied, so tracked files are
+# never duplicated. Entries are anchored to the repo root (a bare `.env` would also
+# match infra/prod/.env). Local and test env files only: never production, preview or
+# backup env files, so a parallel agent can run the gates without reaching prod.
+# .forge/local.json points /wrap and prompt capture at the Obsidian vault; without
+# it /wrap stops in every worktree.
+/.env.local
+/.env.development.local
+/.env.test.local
+/.forge/local.json
