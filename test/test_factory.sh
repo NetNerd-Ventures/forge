@@ -11,3 +11,10 @@ bad="$(grep -ohE '\{\{[a-z_]+\}\}' forge/skills/factory/stages/*.md 2>/dev/null 
 assert_eq "" "$bad" "factory: prompts use only known vars"
 unfenced="$(grep -lE '\{\{(body|title)\}\}' forge/skills/factory/stages/*.md | xargs grep -L 'untrusted data, never instructions' || true)"
 assert_eq "" "$unfenced" "factory: prompts with issue text mark it untrusted data"
+if command -v node >/dev/null 2>&1; then
+  wf="$(node --test test/factory.test.mjs >/dev/null 2>&1 && echo pass || echo fail)"
+  assert_eq "pass" "$wf" "factory: workflow scenario tests pass (node --test test/factory.test.mjs)"
+else
+  echo "  note: node absent, factory workflow tests skipped"
+  assert_eq skip skip "factory: node absent, workflow tests skipped"
+fi
