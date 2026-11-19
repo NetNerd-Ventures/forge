@@ -1,0 +1,4 @@
+{ "intake": "fable", "design": "opus", "build": "opus",
+  "review": { "code": { "default": "haiku", "high": "sonnet" }, "ux": "sonnet", "ui": "haiku",
+              "security": "opus", "scalability": "opus" },
+  "approver": "opus", "ops": "haiku", "maxFixRounds": 3 }

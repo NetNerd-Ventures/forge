@@ -1,0 +1,11 @@
+# shellcheck shell=bash
+M=forge/skills/factory/stages/models.json
+assert_eq "fable" "$(jq -r .intake $M 2>/dev/null)" "factory: intake runs on fable"
+assert_eq "sonnet" "$(jq -r .review.code.high $M 2>/dev/null)" "factory: high-risk code review on sonnet"
+assert_eq "haiku" "$(jq -r .review.code.default $M 2>/dev/null)" "factory: default code review on haiku"
+assert_eq "3" "$(jq -r .maxFixRounds $M 2>/dev/null)" "factory: fix cap is 3"
+for s in intake design build review-code review-ux review-ui review-security review-scalability approver ops; do
+  assert_eq "1" "$([ -s "forge/skills/factory/stages/$s.md" ] && echo 1 || echo 0)" "factory: stage prompt $s exists"
+done
+bad="$(grep -ohE '\{\{[a-z_]+\}\}' forge/skills/factory/stages/*.md 2>/dev/null | sort -u | grep -vxE '\{\{(repo|base|issue|title|body|branch|worktree|spec_path|intake|findings|reviews|ci|action)\}\}' || true)"
+assert_eq "" "$bad" "factory: prompts use only known vars"
