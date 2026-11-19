@@ -63,9 +63,8 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
   git in the real repo).
 - Deferred minors worth acting on after the smoke run: cleanup does not remove an item's
   `<worktrees>/.factory-bodies/` files; `status`/`cleanup` skip the step that resolves
-  `<repo-name>`; `--force` semantics and the `$HOME` expansion method are undocumented in the
-  skill; the catch-path blocked result reports `pr_url` null and rounds 0 even after a PR
-  opened; merge the five review prompts into one `review.md` plus `{{focus}}` to cut drift;
+  `<repo-name>`; the catch-path blocked result reports `pr_url` null and rounds 0 even after
+  a PR opened; merge the five review prompts into one `review.md` plus `{{focus}}` to cut drift;
   test gaps (failed ready, null approver, null build, whole-file `models.json` compare).
 
 ## Next steps
