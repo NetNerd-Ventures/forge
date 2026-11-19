@@ -22,7 +22,7 @@ const BUILD = obj({ ok: bool, summary: str, failing_command: str })
 const FINDING = obj({ severity: { type: 'string', enum: ['blocking', 'advisory'] }, file: str, line: { type: 'integer' }, issue: str, fix: str })
 const REVIEW = obj({ pass: bool, checked: str, findings: { type: 'array', items: FINDING } })
 const APPROVER = obj({ decision: { type: 'string', enum: ['auto-merge', 'human'] }, reasoning: str })
-const OPS = obj({ ok: bool, detail: str, url: str }, ['ok', 'detail'])
+const OPS = obj({ ok: bool, detail: str, url: str })
 
 // Substitute {{vars}}; values are HTML-escaped so issue text cannot close an <issue_text> fence.
 function fill(tpl, vars) {

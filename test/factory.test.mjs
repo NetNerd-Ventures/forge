@@ -169,6 +169,13 @@ test('failed build fails the round and skips reviews', async () => {
   assert.match(find('build#12.r2')[0].prompt, /build failed: npm test/)
 })
 
+test('design writes to the computed spec path; ops prompt names url', async () => {
+  const { find } = await run()
+  assert.match(find('design#12')[0].prompt, /`docs\/specs\/factory-12-add-widget\.md`/)
+  assert.doesNotMatch(find('design#12')[0].prompt, /&lt;slug&gt;|<slug>/)
+  assert.match(find('ops:pr#12')[0].prompt, /\{ok, detail, url\}/)
+})
+
 test('dispatch mode runs open-pr.yml for the branch', async () => {
   const { find } = await run({ openPr: 'dispatch' })
   assert.match(find('ops:pr#12')[0].prompt, /gh workflow run open-pr\.yml --ref factory\/12-add-widget/)
