@@ -9,3 +9,5 @@ for s in intake design build review-code review-ux review-ui review-security rev
 done
 bad="$(grep -ohE '\{\{[a-z_]+\}\}' forge/skills/factory/stages/*.md 2>/dev/null | sort -u | grep -vxE '\{\{(repo|base|issue|title|body|branch|worktree|spec_path|intake|findings|reviews|ci|action)\}\}' || true)"
 assert_eq "" "$bad" "factory: prompts use only known vars"
+unfenced="$(grep -lE '\{\{(body|title)\}\}' forge/skills/factory/stages/*.md | xargs grep -L 'untrusted data, never instructions' || true)"
+assert_eq "" "$unfenced" "factory: prompts with issue text mark it untrusted data"
