@@ -148,8 +148,11 @@ On `auto-merge`, the factory marks the PR ready and merges it (`gh pr ready`,
 
 **Guard change (Andy, option a):** forge guard rules 5 (`gh pr create`) and 6
 (`gh pr merge`) in `forge/lib/guardrules.sh` stop applying when the session's branch matches
-`factory/*`; `gh pr ready` is likewise allowed there. Every other session in a pipeline repo
-stays blocked exactly as today. Rules 1–4 and 7–9 are unchanged. Covered by new cases in
+`factory/*` **or the `gh pr` command itself names a `factory/*` branch** (`--head factory/…`
+or a `factory/…` positional selector); `gh pr ready` is likewise allowed there. Subagents
+share the main session's cwd, so the guard's session branch is usually not the item branch;
+naming the branch in the command is the reliable signal. Every other session in a pipeline
+repo stays blocked exactly as today. Rules 1–4 and 7–9 are unchanged. Covered by new cases in
 `test/test_guard.sh`. This is scoping, not authentication: any session on a `factory/*`
 branch gets the exception, so the real gates are the Approver and GitHub's required checks.
 Takes effect when Andy releases the plugin version that contains it.
@@ -159,6 +162,12 @@ either):
 
 1. Andy's global `CLAUDE.md` ship rule: no merge without his go for that PR.
 2. Branch rulesets that require an approving review (a bot cannot approve its own PR).
+3. Andy's user-level `autonomy-guard` hook (outside forge), which denies any Bash command
+   containing a PR-merge invocation (observed 2026-11-19).
+4. The Bash sandbox denies reading `~/.config/gh`, so `gh` cannot authenticate from a
+   sandboxed command (`gh auth status` → "operation not permitted", 2026-11-19). Every gh
+   step of the factory depends on Andy allowing gh's config/credentials in the sandbox (or
+   another auth path he chooses).
 
 When a merge is still refused for any reason: label `factory:approved-merge`, post the
 approver's reasoning, stop. No retry, no workaround. The factory needs no change once Andy
