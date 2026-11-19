@@ -1,4 +1,4 @@
-# Guard exception for factory/* branches (rules 5-6)
+# Guard exception for factory/* branches (rule 6)
 
 **Date:** 2026-11-19
 **Status:** Accepted

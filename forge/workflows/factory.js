@@ -40,13 +40,15 @@ function reviewPlan(models, intake) {
   })
 }
 
+const block = issue => ({ severity: 'blocking', file: '', line: 0, issue, fix: '' })
+
 // results: [{kind, result}] where result is a REVIEW object or null.
 function roundVerdict(results) {
   const blocking = [], advisory = []
   for (const { kind, result } of results) {
-    if (!result) { blocking.push({ severity: 'blocking', file: '', line: 0, issue: `${kind} review agent failed`, fix: '' }); continue }
+    if (!result) { blocking.push(block(`${kind} review agent failed`)); continue }
     const b = result.findings.filter(f => f.severity === 'blocking')
-    if (!result.pass && !b.length) b.push({ severity: 'blocking', file: '', line: 0, issue: `${kind} review failed without findings`, fix: '' })
+    if (!result.pass && !b.length) b.push(block(`${kind} review failed without findings`))
     blocking.push(...b.map(f => ({ ...f, kind })))
     advisory.push(...result.findings.filter(f => f.severity === 'advisory').map(f => ({ ...f, kind })))
   }
@@ -67,9 +69,14 @@ class Stop extends Error {}
 const BRANCH_RE = /^factory\/[0-9]+-[a-z0-9-]+$/
 const WORKTREE_RE = /^[A-Za-z0-9/._-]+$/
 const SHA_RE = /^[0-9a-f]{40}$/
+const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
+const BASE_RE = /^[A-Za-z0-9._/-]+$/
+const argsOk = REPO_RE.test(args.repo) && BASE_RE.test(args.base) && !args.base.includes('..')
 
 async function runItem(it) {
-  const out = (label, reason, extra = {}) => ({ issue: it.issue, label, pr_url: null, rounds: 0, reason, ...extra })
+  let round = 0, pr_url = null
+  const out = (label, reason, extra = {}) => ({ issue: it.issue, label, pr_url, rounds: round, reason, ...extra })
+  if (!argsOk) return out('factory:blocked', 'invalid repo/base')
   // Branch and worktree are interpolated into ops commands, so they must be inert tokens.
   if (!Number.isInteger(it.issue) || !BRANCH_RE.test(it.branch) || !WORKTREE_RE.test(it.worktree) || it.worktree.includes('..')) {
     return out('factory:blocked', 'invalid branch/worktree')
@@ -88,15 +95,16 @@ async function runItem(it) {
     if (!r || !r.ok) throw new Stop(`ops ${step} failed: ${r ? r.detail : 'agent failed'}`)
     return r
   }
-  const BODY = 'FILE (FILE = a temp file holding the body-file text below, written verbatim with the Write tool)'
+  // Per item and step, so parallel items never share a body file.
+  const file = step => `/tmp/claude/factory-${it.issue}-${step}.md`
   // Labels are one at a time: add the new one, remove the previous one, post a stage comment.
-  const labelAction = label => [
+  const labelAction = (step, label) => [
     `set the issue's factory status label to ${label}. Run gh issue edit ${it.issue} --add-label ${label} ${STANDALONE}`,
     current ? `then run gh issue edit ${it.issue} --remove-label ${current} ${STANDALONE}` : null,
-    `then run gh issue comment ${it.issue} --body-file ${BODY} ${STANDALONE}`,
+    `then run gh issue comment ${it.issue} --body-file ${file(step)} ${STANDALONE}`,
   ].filter(Boolean).join('; ')
   const setLabel = async (step, label, text, phase) => {
-    await must(step, labelAction(label), phase, text)
+    await must(step, labelAction(step, label), phase, text)
     current = label
     log(`#${it.issue}: ${label}`)
   }
@@ -118,7 +126,7 @@ async function runItem(it) {
 
     const plan = reviewPlan(M, intake)
     const rounds = []
-    let round = 0, findings = [], verdict
+    let findings = [], verdict
     for (;;) {
       round++
       const fixing = round > 1
@@ -127,8 +135,7 @@ async function runItem(it) {
       const build = await agent(fill(P.build, { ...v, findings: JSON.stringify(findings) }),
         { label: `build#${it.issue}.r${round}`, phase: 'Build', schema: BUILD, model: M.build })
       if (!build || !build.ok) {
-        verdict = { pass: false, advisory: [], blocking: [{ severity: 'blocking', file: '', line: 0, fix: '',
-          issue: `build failed: ${build ? build.failing_command : 'build agent failed'}` }] }
+        verdict = { pass: false, advisory: [], blocking: [block(`build failed: ${build ? build.failing_command : 'build agent failed'}`)] }
       } else {
         await setLabel(`review.r${round}`, 'factory:review', `factory: review round ${round}`, 'Review')
         const results = await parallel(plan.map(p => () => p.skip
@@ -143,7 +150,7 @@ async function runItem(it) {
       if (step === 'pr') break
       if (step === 'blocked') {
         await setLabel('blocked', 'factory:blocked', `factory: blocked after ${round} rounds. Outstanding blocking findings: ${JSON.stringify(verdict.blocking)}`, 'Build')
-        return out('factory:blocked', `fix cap reached after ${round} rounds`, { rounds: round })
+        return out('factory:blocked', `fix cap reached after ${round} rounds`)
       }
       findings = verdict.blocking
     }
@@ -157,16 +164,16 @@ async function runItem(it) {
     const last = rounds[rounds.length - 1].results
     const summary = last.map(({ kind, result }) => `${kind}: pass (${result.checked})`).join('; ')
     const prText = `Closes #${it.issue}. Spec: ${v.spec_path}. Reviews (round ${round}): ${summary}. Advisory findings: ${JSON.stringify(verdict.advisory)}`
-    const find = `then find the PR URL with gh pr list --head ${it.branch} --json url ${STANDALONE} (retry that same command until the PR appears), then run gh pr comment ${it.branch} --body-file ${BODY} ${STANDALONE}`
+    const find = `then find the PR URL with gh pr list --head ${it.branch} --json url ${STANDALONE} (if it lists no PR, run that same command again about 30 seconds later, at most 10 attempts in all; if the PR still has not appeared, return ok=false with detail PR did not appear), then run gh pr comment ${it.branch} --body-file ${file('pr')} ${STANDALONE}`
     const openAction = {
-      gh: `run gh pr create --draft --base ${args.base} --head ${it.branch} --title ${slug} --body-file ${BODY} ${STANDALONE}`,
+      gh: `run gh pr create --draft --base ${args.base} --head ${it.branch} --title ${slug} --body-file ${file('pr')} ${STANDALONE}`,
       dispatch: `run gh workflow run open-pr.yml --ref ${it.branch} ${STANDALONE}; ${find}`,
       push: `the branch is pushed and repo automation opens the PR; do not create one. ${find}`,
     }[args.openPr]
     if (!openAction) throw new Stop(`unknown openPr mode: ${args.openPr}`)
     const pr = await must('pr', `${openAction}. Return the PR URL in url`, 'PR', prText)
-    const pr_url = pr.url || null
-    const ci = (await must('ci', `first run gh pr view ${it.branch} --json headRefOid ${STANDALONE}; if headRefOid is not exactly ${sha}, stop and return ok=false with detail head mismatch. Otherwise wait for the PR's required checks on ${it.branch} to finish: run gh pr checks ${it.branch} --required --watch ${STANDALONE}. Failing checks are still ok=true; set detail to exactly pass, fail, or none (no required checks)`, 'PR')).detail.trim()
+    pr_url = pr.url || null
+    const ci = (await must('ci', `first run gh pr view ${it.branch} --json headRefOid ${STANDALONE}; if headRefOid is not exactly ${sha}, stop and return ok=false with detail head mismatch. Otherwise wait for the PR's required checks on ${it.branch} to finish: run gh pr checks ${it.branch} --required --watch ${STANDALONE}, calling the Bash tool with timeout 600000. If that call times out, run the same command again, for at most 30 minutes of waiting in all. If it reports no checks yet, wait and run the same command again, for at most 10 minutes, then report none. Failing checks are still ok=true; set detail to exactly pass, fail, or none (no required checks)`, 'PR')).detail.trim()
 
     await setLabel('approval', 'factory:approval', `factory: approval (model ${M.approver}), CI ${ci}`, 'Approve')
     const approver = await agent(fill(P.approver, { ...v, reviews: JSON.stringify(rounds), ci }),
@@ -174,35 +181,41 @@ async function runItem(it) {
     const decision = finalDecision(ci, approver)
     const reasoning = approver ? approver.reasoning : 'approver agent failed'
     log(`#${it.issue}: approver ${decision}`)
-    const done = (label, reason) => out(label, reason, { pr_url, rounds: round })
 
     if (decision === 'human') {
       await setLabel('needs-human', 'factory:needs-human', `factory: needs a human (CI ${ci}). ${reasoning}`, 'Approve')
-      return done('factory:needs-human', reasoning)
+      return out('factory:needs-human', reasoning)
     }
     const run1 = cmd => `run exactly this ${STANDALONE}: ${cmd}`
-    const ready = await ops('ready', run1(`gh pr ready ${it.branch}`), 'Close')
-    const merge = ready && ready.ok ? await ops('merge', run1(`gh pr merge ${it.branch} --squash --delete-branch --match-head-commit ${sha}`), 'Close') : null
-    if (!merge || !merge.ok) {
-      const why = (merge || ready) ? (merge || ready).detail : 'ops agent failed'
-      await setLabel('approved-merge', 'factory:approved-merge', `factory: approved for merge but the merge was refused (${why}). Approver: ${reasoning}`, 'Close')
-      return done('factory:approved-merge', `merge refused: ${why}`)
-    }
-    // Merged: cleanup failures are reported, never relabelled blocked (the PR is already in).
+    // Close-phase steps after ready never block: failures are collected into the reason.
     const cleanup = []
-    for (const [step, action, text] of [
-      ['merged', labelAction('factory:merged'), `factory: merged ${pr_url || it.branch}. Approver: ${reasoning}`],
-      ['close', run1(`gh issue close ${it.issue}`)],
-      ['worktree', run1(`git worktree remove ${it.worktree}`)],
-    ]) {
+    const tryOps = async (step, action, text) => {
       const r = await ops(step, action, 'Close', text)
       if (!r || !r.ok) cleanup.push(`${step}: ${r ? r.detail : 'agent failed'}`)
+      return r
     }
-    return done('factory:merged', cleanup.length ? `merged; cleanup failed: ${cleanup.join('; ')}` : 'merged')
+    const ready = await ops('ready', run1(`gh pr ready ${it.branch}`), 'Close')
+    let merge = null
+    if (ready && ready.ok) {
+      // --delete-branch also deletes the local branch, which fails while this worktree has it checked out.
+      await tryOps('worktree', run1(`git worktree remove ${it.worktree}`))
+      merge = await ops('merge', run1(`gh pr merge ${it.branch} --squash --delete-branch --match-head-commit ${sha}`), 'Close')
+    }
+    // The PR state is the truth: the merge step can exit non-zero after the PR merged.
+    const state = await ops('verify', run1(`gh pr view ${it.branch} --json state --jq .state`) + ', and return the state it prints, alone, in detail', 'Close')
+    if (!state || !state.ok || state.detail.trim() !== 'MERGED') {
+      const why = merge ? merge.detail : ready && ready.ok ? 'merge agent failed' : `ready failed: ${ready ? ready.detail : 'ops agent failed'}`
+      await setLabel('approved-merge', 'factory:approved-merge', `factory: approved for merge but the merge was refused (${why}). Approver: ${reasoning}`, 'Close')
+      return out('factory:approved-merge', [`merge refused: ${why}`, ...cleanup].join('; '))
+    }
+    // Merged: cleanup failures are reported, never relabelled blocked (the PR is already in).
+    await tryOps('merged', labelAction('merged', 'factory:merged'), `factory: merged ${pr_url || it.branch}. Approver: ${reasoning}`)
+    await tryOps('close', run1(`gh issue close ${it.issue}`))
+    return out('factory:merged', cleanup.length ? `merged; cleanup failed: ${cleanup.join('; ')}` : 'merged')
   } catch (e) {
     // ponytail: one best-effort blocked label; a dead gh session leaves the stage label in place.
     const reason = e instanceof Stop ? e.message : `error: ${e.message}`
-    try { await ops('blocked', labelAction('factory:blocked'), 'Close', `factory: blocked. ${reason}`) } catch (_) { /* reported in result */ }
+    try { await ops('blocked', labelAction('blocked', 'factory:blocked'), 'Close', `factory: blocked. ${reason}`) } catch (_) { /* reported in result */ }
     log(`#${it.issue}: blocked (${reason})`)
     return out('factory:blocked', reason)
   }
