@@ -64,29 +64,39 @@ function finalDecision(ci, approver) {
 
 class Stop extends Error {}
 
+const BRANCH_RE = /^factory\/[0-9]+-[a-z0-9-]+$/
+const WORKTREE_RE = /^[A-Za-z0-9/._-]+$/
+const SHA_RE = /^[0-9a-f]{40}$/
+
 async function runItem(it) {
+  const out = (label, reason, extra = {}) => ({ issue: it.issue, label, pr_url: null, rounds: 0, reason, ...extra })
+  // Branch and worktree are interpolated into ops commands, so they must be inert tokens.
+  if (!Number.isInteger(it.issue) || !BRANCH_RE.test(it.branch) || !WORKTREE_RE.test(it.worktree) || it.worktree.includes('..')) {
+    return out('factory:blocked', 'invalid branch/worktree')
+  }
   const slug = it.branch.replace(/^factory\//, '')
   const v = { repo: args.repo, base: args.base, issue: it.issue, title: it.title, body: it.body,
     branch: it.branch, worktree: it.worktree, spec_path: `docs/specs/factory-${slug}.md` }
-  const out = (label, reason, extra = {}) => ({ issue: it.issue, label, pr_url: null, rounds: 0, reason, ...extra })
   let current = null
 
-  const ops = (step, action, phase) =>
-    agent(fill(P.ops, { ...v, action }), { label: `ops:${step}#${it.issue}`, phase, schema: OPS, model: M.ops })
-  const must = async (step, action, phase) => {
-    const r = await ops(step, action, phase)
+  // `action` is built only from script-controlled values; every free-text payload goes in
+  // `comment`, which ops.md fences as untrusted and uses only as a --body-file.
+  const ops = (step, action, phase, comment = '') =>
+    agent(fill(P.ops, { ...v, action, comment }), { label: `ops:${step}#${it.issue}`, phase, schema: OPS, model: M.ops })
+  const must = async (step, action, phase, comment) => {
+    const r = await ops(step, action, phase, comment)
     if (!r || !r.ok) throw new Stop(`ops ${step} failed: ${r ? r.detail : 'agent failed'}`)
     return r
   }
-  const comment = text => `write this comment text to a temp file with the Write tool, then run gh issue comment ${it.issue} --body-file FILE (FILE = that temp file) ${STANDALONE}. Comment text: ${text}`
+  const BODY = 'FILE (FILE = a temp file holding the body-file text below, written verbatim with the Write tool)'
   // Labels are one at a time: add the new one, remove the previous one, post a stage comment.
-  const labelAction = (label, text) => [
+  const labelAction = label => [
     `set the issue's factory status label to ${label}. Run gh issue edit ${it.issue} --add-label ${label} ${STANDALONE}`,
     current ? `then run gh issue edit ${it.issue} --remove-label ${current} ${STANDALONE}` : null,
-    `then ${comment(text)}`,
+    `then run gh issue comment ${it.issue} --body-file ${BODY} ${STANDALONE}`,
   ].filter(Boolean).join('; ')
   const setLabel = async (step, label, text, phase) => {
-    await must(step, labelAction(label, text), phase)
+    await must(step, labelAction(label), phase, text)
     current = label
     log(`#${it.issue}: ${label}`)
   }
@@ -138,21 +148,25 @@ async function runItem(it) {
       findings = verdict.blocking
     }
 
+    // Pin the merge to the commit the final review round passed on (TOCTOU guard).
+    const sha = (await must('sha', `run git -C ${it.worktree} rev-parse HEAD ${STANDALONE} and return the 40-character SHA it prints, alone, in detail`, 'PR')).detail.trim()
+    if (!SHA_RE.test(sha)) throw new Stop('ops sha returned an invalid commit SHA')
+
     await setLabel('pr-label', 'factory:pr', `factory: opening PR after ${round} round(s)`, 'PR')
     await must('push', `run git push -u origin ${it.branch} ${STANDALONE}`, 'PR')
     const last = rounds[rounds.length - 1].results
     const summary = last.map(({ kind, result }) => `${kind}: pass (${result.checked})`).join('; ')
     const prText = `Closes #${it.issue}. Spec: ${v.spec_path}. Reviews (round ${round}): ${summary}. Advisory findings: ${JSON.stringify(verdict.advisory)}`
-    const find = `then find the PR URL with gh pr list --head ${it.branch} --json url ${STANDALONE} (retry that same command until the PR appears), then write the PR text to a temp file with the Write tool and run gh pr comment ${it.branch} --body-file FILE ${STANDALONE}`
+    const find = `then find the PR URL with gh pr list --head ${it.branch} --json url ${STANDALONE} (retry that same command until the PR appears), then run gh pr comment ${it.branch} --body-file ${BODY} ${STANDALONE}`
     const openAction = {
-      gh: `write the PR text to a temp file with the Write tool, then run gh pr create --draft --base ${args.base} --head ${it.branch} --title ${slug} --body-file FILE ${STANDALONE}`,
+      gh: `run gh pr create --draft --base ${args.base} --head ${it.branch} --title ${slug} --body-file ${BODY} ${STANDALONE}`,
       dispatch: `run gh workflow run open-pr.yml --ref ${it.branch} ${STANDALONE}; ${find}`,
       push: `the branch is pushed and repo automation opens the PR; do not create one. ${find}`,
     }[args.openPr]
     if (!openAction) throw new Stop(`unknown openPr mode: ${args.openPr}`)
-    const pr = await must('pr', `${openAction}. Return the PR URL in url. PR text: ${prText}`, 'PR')
+    const pr = await must('pr', `${openAction}. Return the PR URL in url`, 'PR', prText)
     const pr_url = pr.url || null
-    const ci = (await must('ci', `wait for the PR's required checks on ${it.branch} to finish: run gh pr checks ${it.branch} --required --watch ${STANDALONE}. Failing checks are still ok=true; set detail to exactly pass, fail, or none (no required checks)`, 'PR')).detail.trim()
+    const ci = (await must('ci', `first run gh pr view ${it.branch} --json headRefOid ${STANDALONE}; if headRefOid is not exactly ${sha}, stop and return ok=false with detail head mismatch. Otherwise wait for the PR's required checks on ${it.branch} to finish: run gh pr checks ${it.branch} --required --watch ${STANDALONE}. Failing checks are still ok=true; set detail to exactly pass, fail, or none (no required checks)`, 'PR')).detail.trim()
 
     await setLabel('approval', 'factory:approval', `factory: approval (model ${M.approver}), CI ${ci}`, 'Approve')
     const approver = await agent(fill(P.approver, { ...v, reviews: JSON.stringify(rounds), ci }),
@@ -168,7 +182,7 @@ async function runItem(it) {
     }
     const run1 = cmd => `run exactly this ${STANDALONE}: ${cmd}`
     const ready = await ops('ready', run1(`gh pr ready ${it.branch}`), 'Close')
-    const merge = ready && ready.ok ? await ops('merge', run1(`gh pr merge ${it.branch} --squash --delete-branch`), 'Close') : null
+    const merge = ready && ready.ok ? await ops('merge', run1(`gh pr merge ${it.branch} --squash --delete-branch --match-head-commit ${sha}`), 'Close') : null
     if (!merge || !merge.ok) {
       const why = (merge || ready) ? (merge || ready).detail : 'ops agent failed'
       await setLabel('approved-merge', 'factory:approved-merge', `factory: approved for merge but the merge was refused (${why}). Approver: ${reasoning}`, 'Close')
@@ -176,19 +190,19 @@ async function runItem(it) {
     }
     // Merged: cleanup failures are reported, never relabelled blocked (the PR is already in).
     const cleanup = []
-    for (const [step, action] of [
-      ['merged', labelAction('factory:merged', `factory: merged ${pr_url || it.branch}. Approver: ${reasoning}`)],
+    for (const [step, action, text] of [
+      ['merged', labelAction('factory:merged'), `factory: merged ${pr_url || it.branch}. Approver: ${reasoning}`],
       ['close', run1(`gh issue close ${it.issue}`)],
       ['worktree', run1(`git worktree remove ${it.worktree}`)],
     ]) {
-      const r = await ops(step, action, 'Close')
+      const r = await ops(step, action, 'Close', text)
       if (!r || !r.ok) cleanup.push(`${step}: ${r ? r.detail : 'agent failed'}`)
     }
     return done('factory:merged', cleanup.length ? `merged; cleanup failed: ${cleanup.join('; ')}` : 'merged')
   } catch (e) {
     // ponytail: one best-effort blocked label; a dead gh session leaves the stage label in place.
     const reason = e instanceof Stop ? e.message : `error: ${e.message}`
-    try { await ops('blocked', labelAction('factory:blocked', `factory: blocked. ${reason}`), 'Close') } catch (_) { /* reported in result */ }
+    try { await ops('blocked', labelAction('factory:blocked'), 'Close', `factory: blocked. ${reason}`) } catch (_) { /* reported in result */ }
     log(`#${it.issue}: blocked (${reason})`)
     return out('factory:blocked', reason)
   }

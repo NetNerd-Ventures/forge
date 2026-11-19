@@ -16,7 +16,9 @@ Only rule 6 in `forge/lib/guardrules.sh` gains an exemption: a standalone, unquo
 merge of a `factory/*` branch with only `--squash`/`--merge`/`--rebase`/`--delete-branch`
 flags, matched against the raw payload as one anchored whitelist (no quotes, `$`,
 separators, `..` or other flags). Rule 5 (create) is unchanged: the factory opens PRs
-through open-pr.yml in pipeline repos. There is no session-branch exemption, since
+through open-pr.yml in pipeline repos. Merges are pinned to the reviewed SHA: the
+whitelist also admits `--match-head-commit` followed by one 40-hex SHA, and the factory
+always passes the commit its final review round passed on. There is no session-branch exemption, since
 subagents share the main session's cwd. Rules 1-5 and 7-9 are unchanged.
 
 Blocks that remain outside this change, all Andy's to lift: the CLAUDE.md ship rule,

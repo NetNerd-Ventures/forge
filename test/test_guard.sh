@@ -262,6 +262,13 @@ assert_eq "1" "$(fg $'gh pr merge\rfactory/x' feat/x)" "factory: CR separator do
 assert_eq "1" "$(fg $'gh pr merge\ffactory/x' feat/x)" "factory: FF separator does not match"
 assert_eq "0" "$(fg $'gh pr merge\tfactory/x\t--squash' feat/x)" "factory: tab separators still allowed"
 assert_eq "1" "$(fg 'gh pr create --head=factory/x --draft' feat/x)" "factory: create --head=factory/x is never exempt"
+SHA40=0123456789abcdef0123456789abcdef01234567
+assert_eq "0" "$(fg "gh pr merge factory/12-x --squash --delete-branch --match-head-commit $SHA40" feat/x)" "factory: merge pinned to a 40-hex sha allowed"
+assert_eq "0" "$(fg "gh pr merge factory/12-x --match-head-commit $SHA40 --squash" feat/x)" "factory: --match-head-commit allowed among other flags"
+assert_eq "1" "$(fg "gh pr merge factory/12-x --squash --match-head-commit ${SHA40:0:39}" feat/x)" "factory: 39-char sha rejected"
+assert_eq "1" "$(fg "gh pr merge factory/12-x --squash --match-head-commit ${SHA40:0:39}g" feat/x)" "factory: non-hex sha rejected"
+assert_eq "1" "$(fg "gh pr merge factory/12-x --squash --match-head-commit $SHA40;" feat/x)" "factory: sha followed by ; rejected"
+assert_eq "1" "$(fg 'gh pr merge factory/12-x --squash --match-head-commit' feat/x)" "factory: --match-head-commit without a value rejected"
 
 # ─── the wrapper derives the pipeline flag from config / open-pr.yml ──────────
 PFIX="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$PFIX/.forge"

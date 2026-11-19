@@ -54,14 +54,15 @@ _forge_is_gh_pr_verb() {
 
 # _forge_is_factory_merge <payload> — the RAW payload (no quote stripping) is exactly one
 # standalone, unquoted `gh pr merge factory/<name>` with only --squash/--merge/--rebase/
-# --delete-branch flags. No quotes, `$`, separators or other flags can pass; `..` rejected.
+# --delete-branch flags and `--match-head-commit <40-hex sha>` (the factory pins merges to
+# the reviewed commit). No quotes, `$`, separators or other flags can pass; `..` rejected.
 # ponytail: branch-name scoping, not authentication — anyone can name a factory/ branch;
 # real gates are the Approver and required checks. Upgrade path: verify the PR's head ref
 # via gh before allowing. Factory agents must run the merge as a standalone command.
 _forge_is_factory_merge() {
   # Space and tab only: [[:space:]] would also admit \n \r \v \f, which bash treats as
   # separators or as part of a word, so the command would run differently than it reads.
-  local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+factory/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*([ \t]+--(squash|merge|rebase|delete-branch))*[ \t]*$'
+  local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+factory/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*([ \t]+(--(squash|merge|rebase|delete-branch)|--match-head-commit[ \t]+[0-9a-f]{40}))*[ \t]*$'
   [[ "$1" != *..* ]] && [[ "$1" =~ $re ]]
 }
 
