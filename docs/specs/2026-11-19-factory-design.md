@@ -49,8 +49,8 @@ in one orchestrator.
 - Approach A, in the forge plugin.
 - Stages and models (below), including the risk-based code-review upgrade.
 - **Approver may merge automatically** when it decides to (option 3), and the process should
-  be as automated as possible. Forge's gh guard rules are relaxed for `factory/*` branches
-  (option a). See *Merge and its current blocks* — the merge is attempted, never forced.
+  be as automated as possible. Forge's gh guard rule 6 (merge) is relaxed for `factory/*`
+  branches (option a). See *Merge and its current blocks* — the merge is attempted, never forced.
 - A sandbox repo is created for a live end-to-end smoke run.
 - One new worktree per item; after merge, the issue is updated and the worktree removed.
 
@@ -66,7 +66,12 @@ in one orchestrator.
   the target.
 - Feature text becomes a GitHub issue at intake (title + description), so every item has an
   issue from the first stage on. *(Claude's call: one tracking model for both inputs.)*
-- `--force` proceeds past an intake no-go (recorded on the issue).
+- For an existing issue, the factory checks the author's repository permission (`admin`,
+  `maintain` or `write`); otherwise the item is skipped as untrusted. `--force` overrides
+  that check and also proceeds past an intake no-go (recorded on the issue).
+- Run the session with cwd = the target repo's main checkout: `gh` and `git push` only
+  escape the Bash sandbox from there, and `gh` infers the repo from cwd. Every `gh`,
+  `git push` and `git fetch` the factory issues is a standalone, unpiped command.
 - `status` and `cleanup` are described under *Status* and *Lifecycle*.
 
 ## Stages
@@ -96,12 +101,14 @@ posts a summary to the issue *(Claude's call)*. The spec's acceptance criteria a
 are the contract the reviewers check against.
 
 **Build** follows the target repo's `AGENTS.md`, writes tests first (Superpowers TDD), and
-runs the repo's own test/lint/typecheck commands before handing off. A build that cannot get
-its gates green returns a failure, which counts as a failed round.
+runs the repo's own test/lint/typecheck commands before handing off. The build returns
+`{ok, summary, failing_command}`; `ok: false` (or no result) counts as a failed round with
+a blocking finding naming the failing command, and the reviews are skipped that round.
 
 ### Reviews
 
-All five run in parallel against the same diff (item branch vs. its base) plus the spec.
+All five run in parallel against the same diff (item branch vs. `origin/<base>`) plus the
+spec. Issue and diff text reach the prompts fenced as untrusted data.
 Common result schema:
 
 ```json
@@ -134,7 +141,13 @@ Common result schema:
   opens it with `gh pr create --draft`. Any denial → stop the item and report, never work
   around it.
 - PR body: link to issue (`Closes #N`), spec path, review summary, advisory findings.
-- Wait for the PR's required checks to finish; CI result is an approver input.
+  Multi-line text (comments, PR body) is written verbatim to a body file under
+  `<worktrees>/.factory-bodies/` and passed with `--body-file`; untrusted text appears only
+  in the fenced `{{comment}}` payload, never in the ops action instruction.
+- After the final passing review, an ops step records the head SHA; the CI wait checks that
+  SHA. Wait for the PR's required checks to finish; CI result is an approver input. With no
+  required checks configured (for example a repo without rulesets) the approver path ends
+  `factory:needs-human`.
 
 ### Approver
 
@@ -143,31 +156,40 @@ Inputs: intake result, spec, diff, all review results across rounds, CI result. 
 
 ### Merge and its current blocks
 
-On `auto-merge`, the factory marks the PR ready and merges it (`gh pr ready`,
-`gh pr merge --squash --delete-branch`, after required checks pass).
+On `auto-merge`, the factory marks the PR ready (`gh pr ready <branch>`), removes the item's
+worktree (a worktree holding the local branch would make `--delete-branch` report failure),
+then merges with exactly `gh pr merge <branch> --squash --delete-branch --match-head-commit
+<sha>`, where `<sha>` is the head the final review round passed on. It then verifies the
+merged state with `gh pr view`; only a verified merge is reported as merged. Each op is one
+standalone command in its own ops call, and every ops agent returns `{ok, detail, url}`.
 
-**Guard change (Andy, option a):** forge guard rules 5 (`gh pr create`) and 6
-(`gh pr merge`) in `forge/lib/guardrules.sh` stop applying when the session's branch matches
-`factory/*` **or the `gh pr` command itself names a `factory/*` branch** (`--head factory/…`
-or a `factory/…` positional selector); `gh pr ready` is likewise allowed there. Subagents
-share the main session's cwd, so the guard's session branch is usually not the item branch;
-naming the branch in the command is the reliable signal. Every other session in a pipeline
-repo stays blocked exactly as today. Rules 1–4 and 7–9 are unchanged. Covered by new cases in
-`test/test_guard.sh`. This is scoping, not authentication: any session on a `factory/*`
-branch gets the exception, so the real gates are the Approver and GitHub's required checks.
+**Guard change (Andy, option a):** only forge guard rule 6 (`gh pr merge`) in
+`forge/lib/guardrules.sh` gains an exception (`_forge_is_factory_merge`). It is an anchored
+whitelist matched against the raw payload (no quote stripping): one standalone, unquoted
+`gh pr merge factory/<name>` whose only flags are `--squash`, `--merge`, `--rebase`,
+`--delete-branch` and `--match-head-commit <40-hex sha>`. Separators, `$`, backticks,
+quotes, `..` and any other flag fall through to the normal block. There is no exemption for
+rule 5 (`gh pr create`; pipeline repos open PRs through `open-pr.yml`) and no
+session-branch exemption (subagents share the main session's cwd, so the session branch is
+not the item branch). Every other session in a pipeline repo stays blocked exactly as
+today. Rules 1–5 and 7–9 are unchanged. Covered by cases in `test/test_guard.sh`. This is
+scoping, not authentication: anyone can name a `factory/*` branch in a standalone merge
+command, so the real gates are the Approver, GitHub's required checks and the SHA pin.
 Takes effect when Andy releases the plugin version that contains it.
 
-Two blocks remain outside this change and are **Andy's to lift** (the agent must not edit
-either):
+Blocks that remain outside this change and are **Andy's to lift** (the agent must not edit
+them):
 
-1. Andy's global `CLAUDE.md` ship rule: no merge without his go for that PR.
+1. Andy's global `CLAUDE.md` ship rule: no merge without his go for that PR (scoped for
+   `factory/*` branches by Andy's `/factory` exception).
 2. Branch rulesets that require an approving review (a bot cannot approve its own PR).
-3. Andy's user-level `autonomy-guard` hook (outside forge), which denies any Bash command
-   containing a PR-merge invocation (observed 2026-11-19).
-4. The Bash sandbox denies reading `~/.config/gh`, so `gh` cannot authenticate from a
-   sandboxed command (`gh auth status` → "operation not permitted", 2026-11-19). Every gh
-   step of the factory depends on Andy allowing gh's config/credentials in the sandbox (or
-   another auth path he chooses).
+3. Andy's user-level `autonomy-guard` hook (outside forge), which denies a Bash command
+   containing a PR-merge invocation unless it is scoped; it must also accept
+   `--match-head-commit <sha>` (a separate out-of-repo patch). Until then merges are denied
+   and the item ends `factory:approved-merge`.
+4. `gh` inside the Bash sandbox: its config is unreadable to sandboxed commands, but
+   `gh`, `git push` and `git fetch` run outside the sandbox when issued as standalone,
+   unpiped commands from the target repo's main checkout (see *Invocation*).
 
 When a merge is still refused for any reason: label `factory:approved-merge`, post the
 approver's reasoning, stop. No retry, no workaround. The factory needs no change once Andy
@@ -201,8 +223,12 @@ On `human`: label `factory:needs-human`, stop.
   remote default). Worktree paths are passed to the workflow in `args`.
 - Every build/fix agent works in its item's worktree (not workflow `isolation: 'worktree'`,
   which is per-agent and would lose the branch between rounds).
-- **After merge:** comment on the issue, ensure it is closed, remove the worktree, delete
-  the local branch.
+- **After merge:** the worktree is already removed (before the merge); comment on the issue
+  and ensure it is closed. The remote branch is deleted by `--delete-branch`; cleanup never
+  runs `git branch -D`, so stale local `factory/*` branches may remain and can be pruned
+  by hand.
+- Worktree paths are passed as absolute expanded paths and validated (`^[A-Za-z0-9/._-]+$`,
+  no `..`); branches must match `^factory/[0-9]+-[a-z0-9-]+$`. A mismatch blocks the item.
 - **Items that stop** (blocked, needs-human, approved-merge) keep their worktree.
   `/factory cleanup` removes worktrees whose PR has since merged or whose issue is closed,
   and updates those issues to `factory:merged`.
