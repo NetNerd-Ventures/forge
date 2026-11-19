@@ -52,6 +52,19 @@ _forge_is_gh_pr_verb() {
   _forge_strip_quotes "$1" | grep -qE "(^|[;&|[:space:]])gh[[:space:]]+pr[[:space:]]+$2([[:space:]]|$)"
 }
 
+# _forge_is_factory_merge <payload> — the RAW payload (no quote stripping) is exactly one
+# standalone, unquoted `gh pr merge factory/<name>` with only --squash/--merge/--rebase/
+# --delete-branch flags. No quotes, `$`, separators or other flags can pass; `..` rejected.
+# ponytail: branch-name scoping, not authentication — anyone can name a factory/ branch;
+# real gates are the Approver and required checks. Upgrade path: verify the PR's head ref
+# via gh before allowing. Factory agents must run the merge as a standalone command.
+_forge_is_factory_merge() {
+  # Space and tab only: [[:space:]] would also admit \n \r \v \f, which bash treats as
+  # separators or as part of a word, so the command would run differently than it reads.
+  local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+factory/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*([ \t]+--(squash|merge|rebase|delete-branch))*[ \t]*$'
+  [[ "$1" != *..* ]] && [[ "$1" =~ $re ]]
+}
+
 # _forge_has_word <payload> <regex> — word-boundary containment check. The boundary
 # is "not an identifier character" rather than whitespace-only, so it still matches
 # a path like `scripts/migrate.sh production` (preceded by `/`) or a flag glued to
@@ -168,7 +181,9 @@ forge_guard_check() {
       fi
 
       # 6. Merging by hand. Humans merge in the GitHub UI after checks and approval.
-      if [ "$pipeline" = "1" ] && _forge_is_gh_pr_verb "$payload" merge; then
+      # factory/* exception: docs/specs/2026-11-19-factory-design.md (Andy, 2026-11-19)
+      if [ "$pipeline" = "1" ] && ! _forge_is_factory_merge "$payload" \
+        && _forge_is_gh_pr_verb "$payload" merge; then
         echo "Merging happens in the GitHub UI after the required checks and approval. Do not gh pr merge."
         return 1
       fi

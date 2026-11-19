@@ -216,6 +216,53 @@ assert_eq "0" "$(forge_guard_check Bash 'gh pr list --state open' prd feat main,
 assert_eq "0" "$(forge_guard_check Bash 'git commit -m "gh pr create is banned"' prd feat main,staging staging 1 >/dev/null; echo $?)" "commit message mentioning gh pr create allowed"
 assert_eq "0" "$(forge_guard_check Bash "git commit -m 'never gh pr create here'" prd feat main,staging staging 1 >/dev/null; echo $?)" "single-quoted commit message allowed (the verb is inside quotes)"
 
+# factory/* exception to rule 6 only (docs/specs/2026-11-19-factory-design.md). 7th arg 1 = pipeline repo.
+fg() { forge_guard_check Bash "$1" prd "$2" main,staging staging 1 >/dev/null 2>&1; echo $?; }
+assert_eq "0" "$(fg 'gh pr merge factory/12-add-x --squash --delete-branch' feat/x)" "factory: merge naming a factory branch allowed"
+assert_eq "0" "$(fg 'gh pr merge factory/x' feat/x)" "factory: bare merge of a factory branch allowed"
+assert_eq "1" "$(fg 'gh pr create --draft --head factory/12-add-x --base main' feat/x)" "factory: create is never exempt"
+assert_eq "1" "$(fg 'gh pr create -H factory/12-add-x --draft' feat/x)" "factory: create with -H is never exempt"
+assert_eq "1" "$(fg 'gh pr merge 12 --squash' factory/12-add-x)" "factory: a factory session branch is not exempt"
+# shellcheck disable=SC2016  # literal payload on purpose
+assert_eq "1" "$(fg 'gh pr merge factory/x "$(gh pr merge 99)"' feat/x)" "factory: command substitution in double quotes blocked"
+# shellcheck disable=SC2016  # literal payload on purpose
+assert_eq "1" "$(fg 'gh pr merge factory/x "`gh pr merge 99`"' feat/x)" "factory: backticks in double quotes blocked"
+assert_eq "1" "$(fg "gh pr merge factory/x \"'\" ; gh pr merge 99 ; echo \"'\"" feat/x)" "factory: quote-pair trick hiding a second merge blocked"
+assert_eq "1" "$(fg 'gh pr merge factory/x <(gh pr merge 99)' feat/x)" "factory: process substitution blocked"
+assert_eq "1" "$(fg 'gh pr create --head factory/x --head main' feat/x)" "factory: create with a second --head blocked"
+assert_eq "1" "$(fg 'gh pr merge 12 --squash' feat/x)" "factory: plain merge still blocked"
+assert_eq "1" "$(fg 'gh pr merge feature/factory-x --squash' feat/x)" "factory: 'factory' inside another branch name does not match"
+assert_eq "1" "$(fg "gh pr merge 12 --body 'see factory/12-add-x'" feat/x)" "factory: factory/ inside a quoted string does not match"
+assert_eq "1" "$(fg 'gh api -X DELETE repos/o/r/rulesets/42' factory/12-add-x)" "factory: ruleset deletion still blocked on a factory branch"
+assert_eq "1" "$(fg 'git push --force' factory/12-add-x)" "factory: force push still blocked on a factory branch"
+assert_eq "1" "$(fg 'gh pr merge 12 ; ls factory/x' feat/x)" "factory: token after ; does not match"
+assert_eq "1" "$(fg 'gh pr merge 12 && git log factory/x' feat/x)" "factory: token after && does not match"
+assert_eq "1" "$(fg 'gh pr merge 12 # factory/x' feat/x)" "factory: token in a comment does not match"
+assert_eq "1" "$(fg 'gh pr merge 12 | cat factory/x' feat/x)" "factory: token after a pipe does not match"
+assert_eq "1" "$(fg 'gh pr merge 12 --base factory/x' feat/x)" "factory: --base factory/x does not match"
+assert_eq "1" "$(fg 'gh pr merge 12 --body=factory/x' feat/x)" "factory: --body=factory/x does not match"
+assert_eq "1" "$(fg 'gh pr merge 12; gh pr view factory/x' feat/x)" "factory: view segment after ; does not excuse merge"
+assert_eq "1" "$(fg 'gh pr merge 12 && gh pr checks factory/x' feat/x)" "factory: checks segment after && does not excuse merge"
+assert_eq "1" "$(fg 'gh pr merge 12 || gh pr view factory/x' feat/x)" "factory: view segment after || does not excuse merge"
+assert_eq "1" "$(fg $'gh pr merge 12\ngh pr view factory/x' feat/x)" "factory: view on next line does not excuse merge"
+assert_eq "1" "$(fg 'gh pr view factory/x; gh pr merge 12' feat/x)" "factory: view before ; does not excuse merge"
+assert_eq "1" "$(fg 'gh pr merge factory/x; gh pr merge 99' feat/x)" "factory: compound with ; gets no exemption"
+assert_eq "1" "$(fg 'gh pr merge factory/x && gh pr merge 99' feat/x)" "factory: compound with && gets no exemption"
+assert_eq "1" "$(fg $'gh pr merge factory/x\ngh pr merge 99' feat/x)" "factory: compound with newline gets no exemption"
+assert_eq "1" "$(fg 'gh pr create --head=factory/x; gh pr create --base main' feat/x)" "factory: create compound gets no exemption"
+assert_eq "1" "$(fg 'gh pr merge 12 --head factory/x' feat/x)" "factory: merge has no --head, token does not match"
+assert_eq "1" "$(fg 'gh pr merge factory/../x' feat/x)" "factory: .. in token does not match"
+assert_eq "1" "$(fg $'gh pr merge\nfactory/x' feat/x)" "factory: newline after merge does not match"
+assert_eq "1" "$(fg $'\ngh pr merge factory/x' feat/x)" "factory: leading newline does not match"
+# Bash runs this as `gh pr` then `merge factory/x` (no merge), and rule 6 is line-based so
+# the guard allows it; assert the whitelist itself rejects it.
+assert_eq "1" "$(_forge_is_factory_merge $'gh pr\nmerge factory/x'; echo $?)" "factory: newline inside gh pr merge is not whitelisted"
+assert_eq "1" "$(fg $'gh pr merge factory/x --squash\n--delete-branch' feat/x)" "factory: newline between flags does not match"
+assert_eq "1" "$(fg $'gh pr merge\rfactory/x' feat/x)" "factory: CR separator does not match"
+assert_eq "1" "$(fg $'gh pr merge\ffactory/x' feat/x)" "factory: FF separator does not match"
+assert_eq "0" "$(fg $'gh pr merge\tfactory/x\t--squash' feat/x)" "factory: tab separators still allowed"
+assert_eq "1" "$(fg 'gh pr create --head=factory/x --draft' feat/x)" "factory: create --head=factory/x is never exempt"
+
 # ─── the wrapper derives the pipeline flag from config / open-pr.yml ──────────
 PFIX="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$PFIX/.forge"
 jq -n '{project:"old",supabase:{prod:"zzz"},branches:{integration:"main",production:"main"}}' > "$PFIX/.forge/config.json"
