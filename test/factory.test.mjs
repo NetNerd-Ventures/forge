@@ -283,9 +283,10 @@ test('B2 PR lookup retry is bounded', async () => {
 test('B3 comment body files are per item and per step', async () => {
   const { find } = await run({ items: [item(12), item(13)] })
   const path = c => c.prompt.match(/--body-file (\S+)/)[1]
-  assert.equal(path(find('ops:intake#12')[0]), '/tmp/claude/factory-12-intake.md')
-  assert.equal(path(find('ops:intake#13')[0]), '/tmp/claude/factory-13-intake.md')
-  assert.equal(path(find('ops:pr#12')[0]), '/tmp/claude/factory-12-pr.md')
+  assert.equal(path(find('ops:intake#12')[0]), '/wt/.factory-bodies/factory-12-intake.md')
+  assert.equal(path(find('ops:intake#13')[0]), '/wt/.factory-bodies/factory-13-intake.md')
+  assert.equal(path(find('ops:pr#12')[0]), '/wt/.factory-bodies/factory-12-pr.md')
+  assert.doesNotMatch(find('ops:intake#12')[0].prompt, /\/tmp\//)
 })
 
 test('B4 prompts diff against origin/base', async () => {
@@ -310,9 +311,26 @@ test('C4 findings are fenced in the build prompt', async () => {
 })
 
 test('C7 invalid repo or base blocks every item before any agent call', async () => {
-  for (const bad of [{ repo: 'o/r;x' }, { repo: 'o' }, { base: 'main..x' }, { base: 'ma in' }, { base: '$(x)' }]) {
+  for (const bad of [{ repo: 'o/r;x' }, { repo: 'o' }, { base: 'main..x' }, { base: 'ma in' }, { base: '$(x)' }, { base: null }, { repo: null }]) {
     const { result, calls } = await run({ items: [item(12), item(13)], ...bad })
     assert.deepEqual(result.map(r => [r.label, r.reason]), [['factory:blocked', 'invalid repo/base'], ['factory:blocked', 'invalid repo/base']], JSON.stringify(bad))
     assert.equal(calls.length, 0, JSON.stringify(bad))
   }
+})
+
+test('C7 missing base blocks every item instead of throwing', async () => {
+  const body = readFileSync(SCRIPT, 'utf8').replace('export const meta', 'const meta')
+  const calls = []
+  const pipeline = async (xs, s) => { const o = []; for (const x of xs) o.push(await s(x, x)); return o }
+  const result = await new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', body)(
+    async (p, o) => { calls.push(o.label) }, () => {}, pipeline, () => {}, () => {},
+    { repo: 'o/r', openPr: 'gh', models, prompts, items: [item(12), item(13)] })
+  assert.deepEqual(result.map(r => r.reason), ['invalid repo/base', 'invalid repo/base'])
+  assert.equal(calls.length, 0)
+})
+
+test('ops prompt guards the body file against symlinks and unread overwrites', () => {
+  assert.match(prompts.ops, /body file is a symlink/)
+  assert.match(prompts.ops, /mkdir -p/)
+  assert.match(prompts.ops, /Read it first/)
 })

@@ -71,7 +71,8 @@ const WORKTREE_RE = /^[A-Za-z0-9/._-]+$/
 const SHA_RE = /^[0-9a-f]{40}$/
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 const BASE_RE = /^[A-Za-z0-9._/-]+$/
-const argsOk = REPO_RE.test(args.repo) && BASE_RE.test(args.base) && !args.base.includes('..')
+const argsOk = typeof args.repo === 'string' && typeof args.base === 'string' &&
+  REPO_RE.test(args.repo) && BASE_RE.test(args.base) && !args.base.includes('..')
 
 async function runItem(it) {
   let round = 0, pr_url = null
@@ -95,8 +96,9 @@ async function runItem(it) {
     if (!r || !r.ok) throw new Stop(`ops ${step} failed: ${r ? r.detail : 'agent failed'}`)
     return r
   }
-  // Per item and step, so parallel items never share a body file.
-  const file = step => `/tmp/claude/factory-${it.issue}-${step}.md`
+  // Per item and step, so parallel items never share a body file; beside the (validated) worktree,
+  // not in shared /tmp, so another user cannot pre-create or symlink the path.
+  const file = step => `${it.worktree.replace(/\/[^/]*$/, '')}/.factory-bodies/factory-${it.issue}-${step}.md`
   // Labels are one at a time: add the new one, remove the previous one, post a stage comment.
   const labelAction = (step, label) => [
     `set the issue's factory status label to ${label}. Run gh issue edit ${it.issue} --add-label ${label} ${STANDALONE}`,
