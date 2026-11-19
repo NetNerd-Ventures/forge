@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-for s in project-brain forge-init vault-sync; do
+for s in project-brain forge-init vault-sync factory; do
   f="forge/skills/$s/SKILL.md"
   assert_eq "1" "$([ -f "$f" ] && echo 1 || echo 0)" "$s SKILL.md exists"
   if head -1 "$f" 2>/dev/null | grep -q '^---$'; then

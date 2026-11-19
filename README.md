@@ -43,6 +43,7 @@ Upgrading has a **two-level cache** and it will catch you out — see
 | `/wrap` | Ends a session: writes the session note, promotes real decisions to dated ADRs, prunes `STATE.md`, refreshes the MOC. |
 | `/promote` | Seven-check preflight, deploy and migration verdicts, then comments on the standing promote PR. Does not apply the production migration and never merges the PR itself. |
 | `/catchup` | What you were last doing, what you planned next, and one concrete next action. Works in any git repo, not just forge projects. |
+| `/factory <items> [--force]` | Runs GitHub issues (or quoted feature text) through intake, design, build, five reviews, a fix loop, PR, approver and merge, one worktree per item. `/factory status` shows a dashboard; `/factory cleanup` removes finished worktrees. |
 
 ## Skills
 
@@ -54,6 +55,7 @@ Upgrading has a **two-level cache** and it will catch you out — see
 | `vault-sync` | Turns a session into durable notes. |
 | `promote` | The staging→production gate. |
 | `catchup` | Answers "what was I doing, what did I plan next" from git, `brain/STATE.md` and the vault. |
+| `factory` | Prepares issues and worktrees, then calls the `forge:factory` workflow (`forge/workflows/factory.js`) with the stage prompts in `forge/skills/factory/stages/`. |
 
 ## Agents
 
