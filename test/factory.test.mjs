@@ -66,7 +66,7 @@ test('1 happy path: low risk, touches UI, merged in one round on haiku code revi
   assert.equal(result[0].pr_url, 'https://github.com/o/r/pull/1')
   assert.equal(find('review-code#12.r1')[0].opts.model, 'haiku')
   assert.match(find('ops:ready#12')[0].prompt, /gh pr ready factory\/12-add-widget(?![\w-])/)
-  assert.match(find('ops:merge#12')[0].prompt, /gh pr merge factory\/12-add-widget --squash --delete-branch/)
+  assert.match(find('ops:merge#12')[0].prompt, /gh pr merge factory\/12-add-widget --merge --delete-branch/)
   assert.match(find('ops:push#12')[0].prompt, /git push -u origin factory\/12-add-widget/)
   assert.match(find('ops:pr#12')[0].prompt, /gh pr create --draft/)
   assert.match(find('build#12.r1')[0].prompt, /docs\/specs\/factory-12-add-widget\.md/)
@@ -227,7 +227,7 @@ test('C merge is pinned to the reviewed sha', async () => {
   assert.match(find('ops:sha#12')[0].prompt, /git -C \/wt\/r-factory-12 rev-parse HEAD/)
   assert.match(find('ops:ci#12')[0].prompt, new RegExp(SHA))
   assert.match(find('ops:merge#12')[0].prompt,
-    new RegExp(`gh pr merge factory/12-add-widget --squash --delete-branch --match-head-commit ${SHA}(?![0-9a-f])`))
+    new RegExp(`gh pr merge factory/12-add-widget --merge --delete-branch --match-head-commit ${SHA}(?![0-9a-f])`))
   const bad = await run({ override: l => l.startsWith('ops:sha#') ? { ok: true, detail: 'abc123', url: '' } : undefined })
   assert.equal(bad.result[0].label, 'factory:blocked')
   assert.equal(bad.find('ops:push#').length, 0)

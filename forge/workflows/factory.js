@@ -201,7 +201,7 @@ async function runItem(it) {
     if (ready && ready.ok) {
       // --delete-branch also deletes the local branch, which fails while this worktree has it checked out.
       await tryOps('worktree', run1(`git worktree remove ${it.worktree}`))
-      merge = await ops('merge', run1(`gh pr merge ${it.branch} --squash --delete-branch --match-head-commit ${sha}`), 'Close')
+      merge = await ops('merge', run1(`gh pr merge ${it.branch} --merge --delete-branch --match-head-commit ${sha}`), 'Close')
     }
     // The PR state is the truth: the merge step can exit non-zero after the PR merged.
     const state = await ops('verify', run1(`gh pr view ${it.branch} --json state --jq .state`) + ', and return the state it prints, alone, in detail', 'Close')

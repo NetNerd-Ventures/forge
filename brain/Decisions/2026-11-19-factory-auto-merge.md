@@ -18,7 +18,8 @@ flags, matched against the raw payload as one anchored whitelist (no quotes, `$`
 separators, `..` or other flags). Rule 5 (create) is unchanged: the factory opens PRs
 through open-pr.yml in pipeline repos. Merges are pinned to the reviewed SHA: the
 whitelist also admits `--match-head-commit` followed by one 40-hex SHA, and the factory
-always passes the commit its final review round passed on. There is no session-branch exemption, since
+always passes the commit its final review round passed on. The factory merges with
+`--merge`, because forge-ci rulesets allow only the merge method. There is no session-branch exemption, since
 subagents share the main session's cwd. Rules 1-5 and 7-9 are unchanged.
 
 Blocks that remain outside this change, all Andy's to lift: the CLAUDE.md ship rule,

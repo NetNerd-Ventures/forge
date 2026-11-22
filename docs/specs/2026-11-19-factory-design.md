@@ -158,7 +158,7 @@ Inputs: intake result, spec, diff, all review results across rounds, CI result. 
 
 On `auto-merge`, the factory marks the PR ready (`gh pr ready <branch>`), removes the item's
 worktree (a worktree holding the local branch would make `--delete-branch` report failure),
-then merges with exactly `gh pr merge <branch> --squash --delete-branch --match-head-commit
+then merges with exactly `gh pr merge <branch> --merge --delete-branch --match-head-commit
 <sha>`, where `<sha>` is the head the final review round passed on. It then verifies the
 merged state with `gh pr view`; only a verified merge is reported as merged. Each op is one
 standalone command in its own ops call, and every ops agent returns `{ok, detail, url}`.
