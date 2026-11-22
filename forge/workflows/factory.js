@@ -102,7 +102,7 @@ async function runItem(it) {
   // Labels are one at a time: add the new one, remove the previous one, post a stage comment.
   const labelAction = (step, label) => [
     `set the issue's factory status label to ${label}. Run gh issue edit ${it.issue} --add-label ${label} ${STANDALONE}`,
-    current ? `then run gh issue edit ${it.issue} --remove-label ${current} ${STANDALONE}` : null,
+    current && current !== label ? `then run gh issue edit ${it.issue} --remove-label ${current} ${STANDALONE}` : null,
     `then run gh issue comment ${it.issue} --body-file ${file(step)} ${STANDALONE}`,
   ].filter(Boolean).join('; ')
   const setLabel = async (step, label, text, phase) => {

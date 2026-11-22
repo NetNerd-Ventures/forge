@@ -167,6 +167,13 @@ test('ops failure outside merge blocks the item', async () => {
   assert.equal(find('ops:pr#').length, 0)
 })
 
+test('a repeated status label (fix round to fix round) is added but never removed', async () => {
+  // Failed builds skip review, so fix rounds follow each other directly.
+  const { find } = await run({ override: l => l.startsWith('build#') ? { ok: false, summary: 'x', failing_command: 'git commit' } : undefined })
+  assert.match(find('ops:fix.r2#12')[0].prompt, /--remove-label factory:build/)
+  for (const r of [3, 4]) assert.doesNotMatch(find(`ops:fix.r${r}#12`)[0].prompt, /--remove-label factory:fix/)
+})
+
 test('failed build fails the round and skips reviews', async () => {
   const { result, find } = await run({ override: l => l === 'build#12.r1' ? { ok: false, summary: 'x', failing_command: 'npm test' } : undefined })
   assert.equal(find('review-code#12.r1').length, 0)
