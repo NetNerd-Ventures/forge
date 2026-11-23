@@ -1,5 +1,5 @@
 export const meta = {
-  name: 'factory',
+  name: 'factory-run',
   description: 'Run GitHub issues through intake, design, build, five reviews, fix loop, PR, approver and merge',
   phases: [
     { title: 'Intake' }, { title: 'Design' }, { title: 'Build' }, { title: 'Review' },
@@ -8,6 +8,11 @@ export const meta = {
 }
 
 // args: { repo, base, pipeline, openPr: push|dispatch|gh, models, prompts: {<stage>: tpl}, items: [{issue, title, body, branch, worktree, force}] }
+// Called directly (e.g. its auto-registered slash command) with raw text instead of the skill's prepared object.
+if (!args || typeof args !== 'object' || !Array.isArray(args.items)) {
+  return [{ issue: null, label: 'factory:blocked', pr_url: null, rounds: 0,
+    reason: 'workflow needs the args the factory skill prepares; run /forge:factory <issues> instead' }]
+}
 const M = args.models
 const P = args.prompts
 const SKIP = 'not applicable (intake)'

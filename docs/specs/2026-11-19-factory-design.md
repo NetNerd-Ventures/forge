@@ -40,7 +40,7 @@ in one orchestrator.
 
 | | Approach | Trade-off | Outcome |
 |---|---|---|---|
-| A | Saved Claude Code workflow (`forge/workflows/factory.js`) started by a `/factory` skill | Least new code; deterministic loops, per-agent model, native parallel and `/workflows` progress. Lives only while a session is open; script has no filesystem/shell access, so side effects go through agents | **Chosen by Andy** |
+| A | Saved Claude Code workflow (`forge/workflows/factory-run.js`) started by a `/factory` skill | Least new code; deterministic loops, per-agent model, native parallel and `/workflows` progress. Lives only while a session is open; script has no filesystem/shell access, so side effects go through agents | **Chosen by Andy** |
 | B | TypeScript runner on the Claude Agent SDK, launched by `/factory` | Headless, own state store and dashboard, closest to Foundry's Temporal stack. 3–5× the code | Rejected for now; revisit if unattended runs are needed before Foundry adopts the model |
 | C | One subagent file per stage, orchestrated by the main session | Model decides when to loop and stop: weakest guarantee for "repeat until all reviews pass" | Dropped |
 
@@ -239,13 +239,13 @@ On `human`: label `factory:needs-human`, stop.
 forge/skills/factory/SKILL.md        /factory entry: parse args, set up items, call Workflow, status, cleanup
 forge/skills/factory/stages/*.md     one prompt per stage (intake, design, build, review-*, approver)
 forge/skills/factory/stages/models.json   stage → model map, incl. the risk upgrade rule
-forge/workflows/factory.js           orchestration only: pipeline over items, parallel reviews, loop, cap
+forge/workflows/factory-run.js           orchestration only: pipeline over items, parallel reviews, loop, cap
 forge/commands/factory.md            only if forge's command convention requires it alongside the skill
 ```
 
 - Plugins ship saved workflows from a root `workflows/` directory with no manifest key
   (precedent: the claude-security plugin's `workflows/scan.js`, invoked as
-  `Workflow(claude-security:scan)`). Ours is invoked as `forge:factory`.
+  `Workflow(claude-security:scan)`). Ours is invoked as `forge:factory-run`.
 - The skill reads `stages/*` and passes prompts + model map to the workflow via `args`, so the
   script holds control flow only. Foundry can later load the same files.
 - The workflow script has no filesystem, shell, or clock. All git/GitHub side effects

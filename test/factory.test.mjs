@@ -1,9 +1,9 @@
-// Offline scenario tests for forge/workflows/factory.js. Agents are stubbed by label.
+// Offline scenario tests for forge/workflows/factory-run.js. Agents are stubbed by label.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 
-const SCRIPT = 'forge/workflows/factory.js'
+const SCRIPT = 'forge/workflows/factory-run.js'
 const STAGES = 'forge/skills/factory/stages'
 const AsyncFunction = (async () => {}).constructor
 
@@ -32,7 +32,7 @@ function defaults(label) {
 }
 
 // override(label, prompt, opts, calls) returns a value, or undefined to use the default.
-async function run({ items = [item()], override = () => undefined, promptsOver = {}, openPr = 'gh', repo = 'o/r', base = 'main' } = {}) {
+async function run({ items = [item()], override = () => undefined, promptsOver = {}, openPr = 'gh', repo = 'o/r', base = 'main', rawArgs } = {}) {
   const body = readFileSync(SCRIPT, 'utf8').replace('export const meta', 'const meta')
   const calls = []
   const agent = async (prompt, opts = {}) => {
@@ -50,7 +50,7 @@ async function run({ items = [item()], override = () => undefined, promptsOver =
     }
     return out
   }
-  const args = { repo, base, pipeline: false, openPr, models,
+  const args = rawArgs !== undefined ? rawArgs : { repo, base, pipeline: false, openPr, models,
     prompts: { ...prompts, ...promptsOver }, items }
   const result = await new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', body)(
     agent, parallel, pipeline, () => {}, () => {}, args)
@@ -58,6 +58,16 @@ async function run({ items = [item()], override = () => undefined, promptsOver =
 }
 
 const blocking = issue => ({ pass: false, checked: 'diff', findings: [{ severity: 'blocking', file: 'a.js', line: 3, issue, fix: 'escape it' }] })
+
+test('0 raw slash-command args (not the skill-prepared object) block with a pointer to the skill', async () => {
+  for (const rawArgs of ['2 3', null, {}]) {
+    const { result, calls } = await run({ rawArgs })
+    assert.equal(calls.length, 0)
+    assert.equal(result.length, 1)
+    assert.equal(result[0].label, 'factory:blocked')
+    assert.match(result[0].reason, /\/forge:factory/)
+  }
+})
 
 test('1 happy path: low risk, touches UI, merged in one round on haiku code review', async () => {
   const { result, find } = await run()

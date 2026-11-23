@@ -49,7 +49,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 | plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.2.0), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
 | skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), vault-sync, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
-| workflows | `forge/workflows/*.js` | `factory.js`, invoked as `Workflow({name: "forge:factory", args})` by the factory skill |
+| workflows | `forge/workflows/*.js` | `factory-run.js`, invoked as `Workflow({name: "forge:factory-run", args})` by the factory skill |
 | agents | `forge/agents/*.md` | spec-interviewer, supabase-guardian, deploy-verifier, vault-librarian |
 | hooks | `forge/hooks/hooks.json` → `hooks/scripts/{guard,capture-prompt,session-start,post-edit}.sh` | PreToolUse / UserPromptSubmit / SessionStart / PostToolUse / Stop |
 | shared bash | `forge/lib/*.sh` | `config` (.forge JSON accessors), `guardrules` (pure matcher), `hookenv` (sources the rest), `project` (git/fs probes), `recall`, `secrets` (redaction), `stage` (pure stage ladder) |

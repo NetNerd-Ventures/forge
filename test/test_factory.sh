@@ -19,7 +19,7 @@ else
   assert_eq skip skip "factory: node absent, workflow tests skipped"
 fi
 S="$(cat forge/skills/factory/SKILL.md 2>/dev/null)"
-assert_contains "$S" "forge:factory" "factory skill calls the saved workflow"
+assert_contains "$S" "forge:factory-run" "factory skill calls the saved workflow"
 assert_contains "$S" "factory:approved-merge" "factory skill names the refused-merge label"
 assert_contains "$S" "open-pr.yml" "factory skill detects the pipeline the same way as the guard"
 assert_contains "$S" "cleanup" "factory skill documents cleanup"

@@ -58,7 +58,7 @@ If a branch or worktree already exists, stop that item and report it. Do not reu
 
 Use Read (not shell) on `stages/models.json` and each `stages/<stage>.md` in this skill's directory. Then call:
 
-`Workflow({name: "forge:factory", args})`
+`Workflow({name: "forge:factory-run", args})`
 
 ```
 args = { repo: nameWithOwner, base, pipeline: true|false, openPr: "push"|"dispatch"|"gh",

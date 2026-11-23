@@ -55,7 +55,7 @@ Upgrading has a **two-level cache** and it will catch you out — see
 | `vault-sync` | Turns a session into durable notes. |
 | `promote` | The staging→production gate. |
 | `catchup` | Answers "what was I doing, what did I plan next" from git, `brain/STATE.md` and the vault. |
-| `factory` | Prepares issues and worktrees, then calls the `forge:factory` workflow (`forge/workflows/factory.js`) with the stage prompts in `forge/skills/factory/stages/`. |
+| `factory` | Prepares issues and worktrees, then calls the `forge:factory-run` workflow (`forge/workflows/factory-run.js`) with the stage prompts in `forge/skills/factory/stages/`. |
 
 ## Agents
 

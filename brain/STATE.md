@@ -3,8 +3,8 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-11-19 by Claude Code (feat/factory docs sync)
-**Last pruned:** 2026-11-19
+**Last updated:** 2026-11-22 by Claude Code (feat/factory smoke run + command collision fix)
+**Last pruned:** 2026-11-22
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
@@ -20,34 +20,23 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `feat/factory` (draft PR pending; push and PR wait for the live smoke run).**
-  `/factory` is a skill plus saved Workflow (`forge/workflows/factory.js`, run as
-  `forge:factory`) plus stage prompts and `forge/skills/factory/stages/models.json`. It takes
+- **Branch `feat/factory` (draft PR pending; live smoke run passed 2026-11-22, push and draft PR await Andy's go).**
+  `/factory` is a skill plus saved Workflow (`forge/workflows/factory-run.js`, run as
+  `forge:factory-run`) plus stage prompts and `forge/skills/factory/stages/models.json`. It takes
   issues or feature text through intake, design, build, five parallel reviews with a capped
   fix loop, PR, approver and merge, one worktree per item. Design:
   `docs/specs/2026-11-19-factory-design.md`; plan: `docs/plans/2026-11-19-factory.md`; ADR:
   `brain/Decisions/2026-11-19-factory-auto-merge.md`; guard exception: rule 6 only
   (`_forge_is_factory_merge`, merge pinned with `--match-head-commit <sha>`).
-- **Status:** offline build and reviews complete (Tasks 0-5; whole-branch review fix wave and
-  follow-up re-reviews clean). Tasks 6-7 (sandbox repo `NetNerd-Ventures/factory-sandbox`
-  and the live smoke run) are blocked on Andy; Task 8 docs are done here, push and draft PR
-  follow the smoke run.
-- Andy's steps for the smoke run: set repo variable `PIPELINE_ENABLED=true` on the sandbox
-  repo; give the sandbox repo access to the org secrets `FORGE_CI_APP_ID` and
-  `FORGE_CI_APP_PRIVATE_KEY`; merge the sandbox scaffold PR (`chore/scaffold`) once
-  `open-pr.yml` opens it and gates pass; optionally apply single-tier rulesets (without them
-  `gh pr checks --required` reports none and the approver path ends `factory:needs-human`,
-  not a merge). Out-of-repo: apply the autonomy-guard SHA-pin patch so merges with
-  `--match-head-commit` are not denied (until then they end `factory:approved-merge`, which
-  is safe).
-- Prerequisites from the plan, current status: (1) `gh` in the Bash sandbox: resolved by
-  running `gh`, `git push` and `git fetch` as standalone, unpiped commands with session cwd =
-  the target repo main checkout. (2)/(3) autonomy guard and CLAUDE.md ship rule: Andy ran the
-  settings script on 2026-11-19; SHA-pin patch pending. (4) plugin release and install:
-  pending; the guard exception is only live after Andy releases and installs the version.
-- Earlier draft PR https://github.com/NetNerd-Ventures/forge/pull/2
-  (`cursor/agents-md-canonical-e90d`): AGENTS.md-canonical context, Cursor rules, gate
-  portability fixes. Auto-merge off; do not merge.
+- **Status:** Tasks 0-8 done. Live smoke run 2026-11-22 on `NetNerd-Ventures/factory-sandbox`:
+  issues #2 and #3 each merged in one round (PRs #4, #5) via the approver path, worktrees
+  removed, issues closed `factory:merged`; 46 agents, 0 errors. The run exposed a command
+  collision: the saved workflow auto-registered as `/forge:factory` and shadowed the skill's
+  command, passing raw text as `args`. Fixed by renaming it to `forge/workflows/factory-run.js`
+  (`forge:factory-run`) and making it return `factory:blocked` on unprepared args.
+- Installed plugin cache is still forge 1.3.0 without the factory skill; the smoke run used
+  this branch's prompts by hand. Re-check `/forge:factory` resolves to the skill once the
+  branch is installed.
 
 ## Open tasks
 

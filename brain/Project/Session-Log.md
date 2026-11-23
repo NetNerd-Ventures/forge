@@ -1,5 +1,12 @@
 # Session Log
 
+## 2026-11-22 — Claude Code — `feat/factory`
+
+- Live smoke run on `NetNerd-Ventures/factory-sandbox` (skill steps by hand, this branch's prompts): issues #2 and #3 merged in one round each (PRs #4, #5), 46 agents, 0 errors.
+- Fixed a slash-command collision: the saved workflow `factory.js` auto-registered as `/forge:factory` and shadowed the skill, so `/forge:factory 2 3` crashed on raw-string args. Renamed to `factory-run.js` (`forge:factory-run`) and added an args guard that returns `factory:blocked` with a pointer to the skill; test 0 in `test/factory.test.mjs`.
+- Fixed pre-existing `test/test_promote.sh` drift assertion failing on macOS (`TMPDIR` trailing slash gave `//` in the expected path). `make test`: 951 assertions, 0 failed.
+- Next: Andy's go to push `feat/factory` and open the draft PR; after install, confirm `/forge:factory` runs the skill.
+
 ## 2026-11-19 — Claude Code — `feat/factory`
 
 - Built `/factory` on `feat/factory` (Tasks 0-5, each reviewed): saved Workflow `forge:factory`, `/factory` skill (run, status, cleanup), stage prompts and `models.json`, and a narrow guard exception (rule 6 only, anchored whitelist, merge pinned with `--match-head-commit`). Offline scenario tests in `test/factory.test.mjs`; model probe passed for fable, opus, sonnet, haiku.
