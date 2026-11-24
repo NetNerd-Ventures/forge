@@ -63,9 +63,10 @@ _forge_is_factory_merge() {
   # Space and tab only: [[:space:]] would also admit \n \r \v \f, which bash treats as
   # separators or as part of a word, so the command would run differently than it reads.
   local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+factory/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*([ \t]+(--(squash|merge|rebase|delete-branch)|--match-head-commit[ \t]+[0-9a-f]{40}))*[ \t]*$'
-  # The pin is mandatory: an unpinned merge could land a head no review saw. $re already
-  # validates its 40-hex value, so presence is enough here.
-  [[ "$1" != *..* ]] && [[ "$1" == *--match-head-commit* ]] && [[ "$1" =~ $re ]]
+  # The pin is mandatory: an unpinned merge could land a head no review saw. Token-anchored
+  # (leading space/tab), so pin text inside the branch name does not count.
+  local pin=$'[ \t]--match-head-commit[ \t]+[0-9a-f]{40}([ \t]|$)'
+  [[ "$1" != *..* ]] && [[ "$1" =~ $re ]] && [[ "$1" =~ $pin ]]
 }
 
 # _forge_has_word <payload> <regex> — word-boundary containment check. The boundary

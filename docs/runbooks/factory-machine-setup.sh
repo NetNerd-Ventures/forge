@@ -50,11 +50,14 @@ p = sys.argv[1]; s = open(p).read()
 flags_old = 'r"([ \\t]+--(squash|merge|rebase|delete-branch))*[ \\t]*"'
 flags_new = 'r"([ \\t]+--(squash|merge|rebase|delete-branch|match-head-commit[ \\t]+[0-9a-f]{40}))*[ \\t]*"'
 # A merge must carry the pin (an unpinned merge could land a head no review saw); ready need not.
-pin_line = ('    factory_ok = factory_ok and ("--match-head-commit" in _raw or '
-            're.match(r"[ \\t]*gh[ \\t]+pr[ \\t]+ready[ \\t]", _raw) is not None)  # factory-pin-required\n')
+# Token-anchored, so pin text inside the branch name does not count.
+pin_line = ('    factory_ok = factory_ok and (re.search(r"[ \\t]--match-head-commit[ \\t]+[0-9a-f]{40}(?:[ \\t]|\\Z)", _raw) is not None or '
+            're.match(r"[ \\t]*gh[ \\t]+pr[ \\t]+ready[ \\t]", _raw) is not None)  # factory-pin-required-v2\n')
 def require_pin(s):
-    if "factory-pin-required" in s:
+    if "factory-pin-required-v2" in s:
         return s
+    # drop a v1 pin line (substring check) before adding v2
+    s = "".join(l for l in s.splitlines(keepends=True) if not l.rstrip().endswith("# factory-pin-required"))
     end = '_raw) is not None\n'
     assert s.count(end) == 1, "factory_ok line not found; patch by hand"
     return s.replace(end, end + pin_line, 1)
@@ -97,6 +100,7 @@ SHA=0123456789abcdef0123456789abcdef01234567
 check "gh pr merge factory/12-add-x --merge --delete-branch --match-head-commit $SHA" allow
 check 'gh pr ready factory/12-add-x' allow
 check 'gh pr merge factory/12-add-x --merge --delete-branch' deny
+check 'gh pr merge factory/x--match-head-commit --merge' deny
 check "gh pr merge factory/12-add-x --merge --match-head-commit ${SHA:0:39}" deny
 check 'gh pr merge factory/12-add-x --merge --match-head-commit' deny
 check "gh pr merge factory/12-add-x --match-head-commit $SHA; gh pr merge 99" deny

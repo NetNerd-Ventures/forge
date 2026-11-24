@@ -220,6 +220,7 @@ assert_eq "0" "$(forge_guard_check Bash "git commit -m 'never gh pr create here'
 fg() { forge_guard_check Bash "$1" prd "$2" main,staging staging 1 >/dev/null 2>&1; echo $?; }
 assert_eq "1" "$(fg 'gh pr merge factory/12-add-x --merge --delete-branch' feat/x)" "factory: unpinned merge of a factory branch blocked"
 assert_eq "1" "$(fg 'gh pr merge factory/x' feat/x)" "factory: bare unpinned merge of a factory branch blocked"
+assert_eq "1" "$(fg 'gh pr merge factory/x--match-head-commit --merge' feat/x)" "factory: pin text inside the branch name is not a pin"
 assert_eq "1" "$(fg 'gh pr create --draft --head factory/12-add-x --base main' feat/x)" "factory: create is never exempt"
 assert_eq "1" "$(fg 'gh pr create -H factory/12-add-x --draft' feat/x)" "factory: create with -H is never exempt"
 assert_eq "1" "$(fg 'gh pr merge 12 --squash' factory/12-add-x)" "factory: a factory session branch is not exempt"
