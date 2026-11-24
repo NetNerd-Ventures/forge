@@ -45,6 +45,11 @@ It is idempotent and backs up every file it touches. It:
 
 Restart Claude Code afterwards.
 
+**Second guard copy.** If the machine has `~/.config/agentic-guardrails/claude-forge`, sync it to
+the released forge guard (`forge/lib/guardrules.sh`, plugin ≥ 1.4.0). It is a separate copy of
+forge's guard: an older copy judges commits by the session-cwd branch (`main`) and has no factory
+merge exception, so it denies every factory commit and merge. The smoke run hit both.
+
 ## 3. Per-repo checks (each target repo)
 
 | Check | Why | How |
@@ -55,6 +60,7 @@ Restart Claude Code afterwards.
 | forge-ci ruleset on the base branch | Without required checks the item stops at `factory:needs-human` | `gh api repos/<owner>/<repo>/rulesets --jq '.[].name'`; else run forge-ci `scripts/apply-rulesets.sh` (private repos: `--no-merge-queue`) |
 | Ruleset allows the merge method | forge-ci rulesets allow only `merge`, so the factory merges with `--merge` | Nothing to do on forge-ci rulesets |
 | Non-Supabase repo | `gates.yml` fails migration drift without migrations | `has-migrations: false` in the `gates` caller |
+| Repo outside `~/Development` | The sandbox grant covers only `~/Development/**/.git/worktrees`; elsewhere `git worktree add` fails ("could not create directory of '.git/worktrees/...'") | Add `<repo>/.git/worktrees` to `sandbox.filesystem.allowWrite` in `~/.claude/settings.json` |
 | Labels | Factory stages are tracked as `factory:*` labels | None: the skill creates them on first run |
 
 Two-tier repos: the factory targets the integration branch, whose ruleset still requires an

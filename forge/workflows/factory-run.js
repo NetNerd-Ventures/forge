@@ -133,7 +133,7 @@ async function runItem(it) {
 
     const plan = reviewPlan(M, intake)
     const rounds = []
-    let findings = [], verdict
+    let findings = [], verdict, lastFail = null
     for (;;) {
       round++
       const fixing = round > 1
@@ -141,8 +141,12 @@ async function runItem(it) {
         `factory: ${fixing ? 'fix' : 'build'} round ${round} (model ${M.build})`, 'Build')
       const build = await agent(fill(P.build, { ...v, findings: JSON.stringify(findings) }),
         { label: `build#${it.issue}.r${round}`, phase: 'Build', schema: BUILD, model: M.build })
-      if (!build || !build.ok) {
-        verdict = { pass: false, advisory: [], blocking: [block(`build failed: ${build ? build.failing_command : 'build agent failed'}`)] }
+      const fail = !build || !build.ok ? (build ? build.failing_command : 'build agent failed') : null
+      // A deterministic failure (a hook denial, a broken toolchain) will not fix itself: stop on repeat.
+      const repeat = fail !== null && fail === lastFail
+      lastFail = fail
+      if (fail !== null) {
+        verdict = { pass: false, advisory: [], blocking: [block(`build failed: ${fail}`)] }
       } else {
         await setLabel(`review.r${round}`, 'factory:review', `factory: review round ${round}`, 'Review')
         const results = await parallel(plan.map(p => () => p.skip
@@ -152,12 +156,13 @@ async function runItem(it) {
         rounds.push({ round, results: byKind })
         verdict = roundVerdict(byKind)
       }
-      const step = nextStep(verdict.pass, round, M.maxFixRounds)
+      const step = repeat ? 'blocked' : nextStep(verdict.pass, round, M.maxFixRounds)
       log(`#${it.issue}: round ${round} ${verdict.pass ? 'passed' : `${verdict.blocking.length} blocking`} -> ${step}`)
       if (step === 'pr') break
       if (step === 'blocked') {
-        await setLabel('blocked', 'factory:blocked', `factory: blocked after ${round} rounds. Outstanding blocking findings: ${JSON.stringify(verdict.blocking)}`, 'Build')
-        return out('factory:blocked', `fix cap reached after ${round} rounds`)
+        const why = repeat ? `same build failure twice (round ${round})` : `fix cap reached after ${round} rounds`
+        await setLabel('blocked', 'factory:blocked', `factory: blocked: ${why}. Outstanding blocking findings: ${JSON.stringify(verdict.blocking)}`, 'Build')
+        return out('factory:blocked', why)
       }
       findings = verdict.blocking
     }

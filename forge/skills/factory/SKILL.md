@@ -50,7 +50,7 @@ Per item:
 - `slug`: lowercase the title, turn every run of non-`[a-z0-9]` into `-`, cut to 40 chars, trim leading/trailing `-`. If empty, use `item`.
 - `branch` = `factory/<issue>-<slug>`.
 - `worktree` = `$HOME/worktrees/<repo-name>-factory-<issue>`, expanded to an absolute path (no `~`, no `..`).
-- Run `git fetch origin <base>`, then `git worktree add -b <branch> <worktree> origin/<base>`.
+- Run `git fetch origin <base>`, then `git worktree add --no-track -b <branch> <worktree> origin/<base>` (`--no-track`: tracking would write `.git/config`, which the sandbox protects).
 
 If a branch or worktree already exists, stop that item and report it. Do not reuse or delete it.
 

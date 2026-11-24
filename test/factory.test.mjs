@@ -179,7 +179,8 @@ test('ops failure outside merge blocks the item', async () => {
 
 test('a repeated status label (fix round to fix round) is added but never removed', async () => {
   // Failed builds skip review, so fix rounds follow each other directly.
-  const { find } = await run({ override: l => l.startsWith('build#') ? { ok: false, summary: 'x', failing_command: 'git commit' } : undefined })
+  // Distinct failures, so the repeat-failure stop does not end the loop early.
+  const { find } = await run({ override: l => l.startsWith('build#') ? { ok: false, summary: 'x', failing_command: `git commit ${l}` } : undefined })
   assert.match(find('ops:fix.r2#12')[0].prompt, /--remove-label factory:build/)
   for (const r of [3, 4]) assert.doesNotMatch(find(`ops:fix.r${r}#12`)[0].prompt, /--remove-label factory:fix/)
 })
@@ -350,4 +351,21 @@ test('ops prompt guards the body file against symlinks and unread overwrites', (
   assert.match(prompts.ops, /body file is a symlink/)
   assert.match(prompts.ops, /mkdir -p/)
   assert.match(prompts.ops, /Read it first/)
+})
+
+test('S1 the same build failure twice blocks without burning the remaining rounds', async () => {
+  const { result, find } = await run({ override: l => l.startsWith('build#') ? { ok: false, summary: 's', failing_command: 'npm test' } : undefined })
+  assert.equal(result[0].label, 'factory:blocked')
+  assert.equal(find('build#').length, 2)
+  assert.match(result[0].reason, /same build failure twice/)
+})
+
+test('S1 a different build failure each round still gets the fix rounds', async () => {
+  const { result, find } = await run({ override: (l, _p, _o, calls) => l.startsWith('build#') ? { ok: false, summary: 's', failing_command: `cmd ${calls.length}` } : undefined })
+  assert.equal(result[0].label, 'factory:blocked')
+  assert.equal(find('build#').length, models.maxFixRounds + 1)
+})
+
+test('S2 ops prompt turns escaped angle brackets back before writing the body file', () => {
+  assert.match(prompts.ops, /&lt;.*<.*&gt;.*>/s)
 })
