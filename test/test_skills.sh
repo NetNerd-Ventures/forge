@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-for s in project-brain forge-init vault-sync; do
+for s in project-brain forge-init vault-sync factory; do
   f="forge/skills/$s/SKILL.md"
   assert_eq "1" "$([ -f "$f" ] && echo 1 || echo 0)" "$s SKILL.md exists"
   if head -1 "$f" 2>/dev/null | grep -q '^---$'; then
@@ -93,6 +93,6 @@ assert_eq "1" "$([ -f forge/commands/catchup.md ] && echo 1 || echo 0)" "/catchu
 assert_contains "$(cat forge/agents/vault-librarian.md)" "Right now" "the librarian maintains the Right now block"
 assert_contains "$(cat forge/agents/vault-librarian.md)" "rendered view, not a source" "the Right now block is not a second source of truth"
 
-assert_eq "1.3.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "plugin version is 1.3.0"
-assert_eq "1.3.0" "$(jq -r '.plugins[0].version // empty' .claude-plugin/marketplace.json)" "marketplace entry pins forge 1.3.0"
+assert_eq "1.4.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "plugin version is 1.4.0"
+assert_eq "1.4.0" "$(jq -r '.plugins[0].version // empty' .claude-plugin/marketplace.json)" "marketplace entry pins forge 1.4.0"
 assert_contains "$(cat README.md)" "NetNerd-Ventures/forge-ci" "README names the forge-ci repo"

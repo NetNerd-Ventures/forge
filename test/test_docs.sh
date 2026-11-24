@@ -12,7 +12,7 @@ for a in spec-interviewer supabase-guardian deploy-verifier vault-librarian; do
   assert_contains "$(cat "$R")" "$a" "README documents the $a agent"
 done
 assert_contains "$(cat "$R")" "free tier" "README carries the Supabase cost warning"
-assert_eq "1.3.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 1.3.0"
+assert_eq "1.4.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 1.4.0"
 
 # Every skill on disk must be documented
 for f in forge/skills/*/SKILL.md; do
@@ -28,6 +28,11 @@ M=docs/runbooks/forge-maintenance.md
 assert_eq "1" "$([ -f "$M" ] && echo 1 || echo 0)" "maintenance runbook exists"
 assert_contains "$(cat "$M")" "marketplace" "runbook covers the marketplace clone"
 assert_contains "$(cat "$M")" "install.sh" "runbook covers re-running the statusline installer"
+# The /factory rollout runbook names every per-repo prerequisite
+F=docs/runbooks/factory-rollout.md
+for k in factory-machine-setup.sh apply-rulesets.sh PIPELINE_ENABLED "--merge" "factory:approved-merge" "marketplace update"; do
+  assert_contains "$(cat "$F" 2>/dev/null)" "$k" "factory rollout runbook covers $k"
+done
 
 # AGENTS.md is canonical; CLAUDE.md is an @AGENTS.md pointer.
 AM=forge/templates/repo/AGENTS.md

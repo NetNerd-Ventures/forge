@@ -11,8 +11,10 @@ Execute in order with `/plan-execute`. Each phase ends with something runnable.
 | CI-1 | `completed/2026-09-18-forge-ci-phase-1-extraction.md` | `NetNerd-Ventures/forge-ci` v1.0.0: reusable pipeline workflows extracted from LolliForce (done 2026-09-19) |
 | CI-2 | `completed/2026-09-19-forge-ci-phase-2-plugin.md` | forge plugin: `pipeline` config, caller generation, guard rules, adopt/init/promote changes (done 2026-09-20) |
 | CI-3 | (not written) | retrofits: lolliforce, loom, council, tedx, AIPlatform, netnerd-revival |
+| Factory | `2026-11-19-factory.md` | `/factory`: issue-to-merge workflow with parallel reviews, fix loop and approver (Tasks 0-5 done; live smoke run pending) |
 
 Spec: `docs/specs/2026-09-05-forge-design.md`
 CI spec: `docs/specs/2026-09-18-forge-ci-pipeline-design.md`
+Factory spec: `docs/specs/2026-11-19-factory-design.md`
 
 Finished plans move to `docs/plans/completed/`.

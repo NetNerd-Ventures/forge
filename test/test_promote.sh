@@ -110,7 +110,7 @@ rm -rf "$D9"
 
 # --- rulesets have drifted from forge-ci ---------------------------------------
 _env
-D10="$(mktemp -d)"; _mk "$D10" staging main
+D10="$(cd "$(mktemp -d)" && pwd)"; _mk "$D10" staging main
 export FAKE_GH_LIVE_CONTEXTS="gates / typecheck,gates / unit tests,gates / migration drift,gates / gitleaks,gates / actionlint"
 OUT10="$(bash "$P" "$D10" 2>&1)"; RC10=$?
 assert_eq "1" "$RC10" "fails when rulesets.sh --check reports drift"

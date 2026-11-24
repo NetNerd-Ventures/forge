@@ -1,0 +1,83 @@
+# /factory rollout
+
+How `/factory` gets from this repo to every forge-ci repo. A human runs these steps.
+
+`/factory` ships with the **forge plugin**, not with forge-ci. forge-ci needs no change: the
+factory uses the `gates.yml` and `open-pr.yml` callers every pipeline repo already has. A repo
+can use `/factory` once three layers are in place: the plugin release, the machine setup, and
+the per-repo checks.
+
+## 1. Release the plugin (once)
+
+1. Smoke-test on `NetNerd-Ventures/factory-sandbox` first (plan
+   `docs/plans/2026-11-19-factory.md`, Task 7), from a session started in the sandbox's main
+   checkout.
+2. Release per `docs/runbooks/forge-maintenance.md`: bump `forge/.claude-plugin/plugin.json`,
+   `.claude-plugin/marketplace.json` and the version assertions in `test/test_manifests.sh`
+   and `test/test_docs.sh`; merge the PR.
+3. On each machine: `/plugin marketplace update andybass-forge`, **then** `/plugin update forge`,
+   then restart Claude Code. The marketplace update must come first.
+
+## 2. Machine setup (each machine that runs /factory)
+
+Run in your own terminal, not from an agent (it edits the agent's own settings and guard):
+
+```bash
+bash docs/runbooks/factory-machine-setup.sh
+```
+
+It is idempotent and backs up every file it touches. It:
+
+- narrows the `gh pr merge` / `gh pr ready` denies in `~/.claude/settings.json` and allows the
+  factory's own `gh` commands. `gh workflow run` stays denied outright: a permission glob
+  cannot pin the workflow name. There is deliberately **no** `git push` allow: a glob would also
+  admit `factory/x:main`, `--mirror` or `-uf`, so the factory's `git push -u origin factory/<name>`
+  goes through auto mode's normal judgment, the forge guard still blocks force pushes, and the
+  base branch's ruleset (deletion, non-fast-forward, PR required) is the server-side backstop.
+  If auto mode refuses the push, the item stops at `factory:blocked` with the denial;
+- adds `~/Development/**/.git/worktrees` to the sandbox's writable paths so the factory can
+  create item worktrees. Tradeoff: sandboxed commands can then write any repo's worktree
+  metadata (including per-worktree config) under `~/Development`; narrow the glob to the repos
+  you run `/factory` on if that matters on a machine;
+- adds the factory exception to the `autoMode.soft_deny` "never merge" rule;
+- patches the autonomy guard to allow only a standalone, unquoted
+  `gh pr merge factory/<name> --merge --delete-branch --match-head-commit <sha>` and
+  `gh pr ready factory/<name>`, with the SHA pin required on every merge, then self-tests that
+  everything else (an unpinned merge included) is still denied;
+- adds the `/factory exception` paragraph to `~/.claude/CLAUDE.md`, or rewrites an older
+  `--squash` form to `--merge`.
+
+Restart Claude Code afterwards.
+
+**Second guard copy.** If the machine has `~/.config/agentic-guardrails/claude-forge`, sync it to
+the released forge guard (`forge/lib/guardrules.sh`, plugin ≥ 1.4.0). It is a separate copy of
+forge's guard: an older copy judges commits by the session-cwd branch (`main`) and has no factory
+merge exception, so it denies every factory commit and merge. The smoke run hit both.
+
+## 3. Per-repo checks (each target repo)
+
+| Check | Why | How |
+|---|---|---|
+| NetNerd-Ventures repo on forge-ci `gates.yml` + `open-pr.yml` `@v1` | CI and PR opening | Already true for pipeline repos |
+| `open-pr.yml` triggers on `push` | forge-ci `open-pr.yml` opens PRs only on push events; dispatch-only repos are unsupported (the skill stops before any item runs) | `on:` block of `.github/workflows/open-pr.yml` |
+| Repo variable `PIPELINE_ENABLED=true` | `open-pr.yml` opens the factory PR; pipeline repos cannot `gh pr create` (guard rule 5) | `gh variable list` |
+| forge-ci ruleset on the base branch | Without required checks the item stops at `factory:needs-human` | `gh api repos/<owner>/<repo>/rulesets --jq '.[].name'`; else run forge-ci `scripts/apply-rulesets.sh` (private repos: `--no-merge-queue`) |
+| Ruleset allows the merge method | forge-ci rulesets allow only `merge`, so the factory merges with `--merge` | Nothing to do on forge-ci rulesets |
+| Non-Supabase repo | `gates.yml` fails migration drift without migrations | `has-migrations: false` in the `gates` caller |
+| Repo outside `~/Development` | The sandbox grant covers only `~/Development/**/.git/worktrees`; elsewhere `git worktree add` fails ("could not create directory of '.git/worktrees/...'") | Add `<repo>/.git/worktrees` to `sandbox.filesystem.allowWrite` in `~/.claude/settings.json` |
+| `~/worktrees` writable from the repo's session | Item checkouts and `.factory-bodies/` live under `~/worktrees/`; a session started in the repo's main checkout may not be allowed to write there | `~/worktrees` in `sandbox.filesystem.allowWrite` or `permissions.additionalDirectories`; check with a test write to a new file under `~/worktrees` before the first run |
+| Labels | Factory stages are tracked as `factory:*` labels | None: the skill creates them on first run |
+
+Two-tier repos: the factory targets the integration branch, whose ruleset still requires an
+approval, so the factory's merge is refused and the item ends at `factory:approved-merge` for a
+human to merge. Single-tier repos without a merge queue merge automatically.
+
+Run `/factory` from the target repo's **main checkout**, with the session's cwd left there: only
+a standalone `git push` from the cwd and `gh` (which infers the repo from the cwd) run outside the
+Bash sandbox.
+
+## Rollback
+
+Remove the plugin version (`docs/runbooks/forge-maintenance.md`, "Rolling back a bad version"), and restore the
+`*.bak.<timestamp>` files the setup script wrote next to `settings.json`, `autonomy_guard.py` and
+`CLAUDE.md`.

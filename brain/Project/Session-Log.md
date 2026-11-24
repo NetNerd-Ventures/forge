@@ -1,5 +1,28 @@
 # Session Log
 
+## 2026-11-24 — Claude Code — `feat/factory` (forge 1.4.0)
+
+- Re-smoke: #6 reached PR #8 with CI green and approver auto-merge, but the merge was denied by the installed 1.3.0 guard (no factory exception yet); #7 rejected as a duplicate.
+- Security-review fixes: SHA pin now mandatory and token-anchored in the forge guard and the autonomy-guard patch; `gh workflow run` stays denied.
+- Smoke fixes: an identical build failure twice blocks the item (was 4 Opus builds); body files unescape `&lt;`/`&gt;`; `git worktree add --no-track`.
+- Added `docs/runbooks/factory-rollout.md` and `docs/runbooks/factory-machine-setup.sh`; bumped forge to 1.4.0. `make verify`: 958 assertions, 0 failed.
+- Next: Andy merges the draft PR, installs 1.4.0 per the rollout runbook, syncs the `claude-forge` guard copy; then one fresh sandbox item proves auto-merge.
+
+## 2026-11-22 — Claude Code — `feat/factory`
+
+- Live smoke run on `NetNerd-Ventures/factory-sandbox` (skill steps by hand, this branch's prompts): issues #2 and #3 merged in one round each (PRs #4, #5), 46 agents, 0 errors.
+- Fixed a slash-command collision: the saved workflow `factory.js` auto-registered as `/forge:factory` and shadowed the skill, so `/forge:factory 2 3` crashed on raw-string args. Renamed to `factory-run.js` (`forge:factory-run`) and added an args guard that returns `factory:blocked` with a pointer to the skill; test 0 in `test/factory.test.mjs`.
+- Fixed pre-existing `test/test_promote.sh` drift assertion failing on macOS (`TMPDIR` trailing slash gave `//` in the expected path). `make test`: 951 assertions, 0 failed.
+- Next: Andy's go to push `feat/factory` and open the draft PR; after install, confirm `/forge:factory` runs the skill.
+
+## 2026-11-19 — Claude Code — `feat/factory`
+
+- Built `/factory` on `feat/factory` (Tasks 0-5, each reviewed): saved Workflow `forge:factory`, `/factory` skill (run, status, cleanup), stage prompts and `models.json`, and a narrow guard exception (rule 6 only, anchored whitelist, merge pinned with `--match-head-commit`). Offline scenario tests in `test/factory.test.mjs`; model probe passed for fable, opus, sonnet, haiku.
+- Whole-branch review fix wave: worktree removed before merge then state verified, issue-author permission check, body files in `<worktrees>/.factory-bodies/`, untrusted text fenced and kept out of ops actions, reviewers diff against `origin/<base>`, cleanup never runs `git branch -D`.
+- Incident: in the sandbox a failing `mktemp` made `make test` run fixture git in the real worktree (stray "init" and empty commits plus four test branches). Repaired with a soft reset and recommit; the branches were deleted. `test/run.sh` now wraps `mktemp`, which cut sandbox failures from 379 to 98 (the rest are environmental).
+- Sandbox repo `NetNerd-Ventures/factory-sandbox` created with scaffold on `chore/scaffold`; live smoke run not done.
+- Next: Andy does the sandbox steps listed in `brain/STATE.md` (PIPELINE_ENABLED, org-secret access, merge the scaffold PR, optional rulesets, SHA-pin patch), then Tasks 6-7, push and draft PR, `/second-opinion`.
+
 ## 2026-10-18 — Codex — PR #2 (`cursor/agents-md-canonical-e90d`)
 
 - Fixed Forge CI gates on Ubuntu and stock macOS Bash without weakening guard rails.

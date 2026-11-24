@@ -3,8 +3,8 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-10-18 by Codex (PR #2 gate fixes)
-**Last pruned:** 2026-10-18 (created; no prior STATE.md)
+**Last updated:** 2026-11-24 by Claude Code (feat/factory smoke fixes, 1.4.0 release prep)
+**Last pruned:** 2026-11-24
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
@@ -14,26 +14,58 @@ Plugin `forge` **v1.2.0** on `main` (`aae9ee0`, pre-commit protected-branch guar
 `andybass/forge` URLs redirect). Marketplace name stays `andybass-forge`. This is the plugin
 source, not a generated forge project: no `.forge/config.json`, hooks no-op. **Forge CI is
 wired**: `gates.yml` + dispatch-only `open-pr.yml` calling `NetNerd-Ventures/forge-ci@v1`,
-`auto-merge: false`, no cross-model-review. One ADR in
-`brain/Decisions/` (statusline installed to a stable path). `AGENTS.md` is now the
-canonical agent context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
+`auto-merge: false`, no cross-model-review. ADRs in `brain/Decisions/` (statusline installed
+to a stable path; factory auto-merge guard exception). `AGENTS.md` is the canonical agent
+context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- Draft PR https://github.com/NetNerd-Ventures/forge/pull/2 (`cursor/agents-md-canonical-e90d`)
-  — AGENTS.md-canonical, committed `brain/STATE.md`, Cursor rules, Claude/Codex plugin
-  enablement, same pattern in `forge/templates/repo/`, and Linux/macOS gate portability
-  fixes. Auto-merge off; do not merge.
-  GitHub had **no other open PRs** (checked 2026-10-18).
+- **Branch `feat/factory` → forge 1.4.0 (draft PR open; Andy merges, then installs per `docs/runbooks/factory-rollout.md`).**
+  `/factory` is a skill plus saved Workflow (`forge/workflows/factory-run.js`, run as
+  `forge:factory-run`) plus stage prompts and `forge/skills/factory/stages/models.json`. It takes
+  issues or feature text through intake, design, build, five parallel reviews with a capped
+  fix loop, PR, approver and merge, one worktree per item. Design:
+  `docs/specs/2026-11-19-factory-design.md`; plan: `docs/plans/2026-11-19-factory.md`; ADR:
+  `brain/Decisions/2026-11-19-factory-auto-merge.md`; guard exception: rule 6 only
+  (`_forge_is_factory_merge`, merge pinned with `--match-head-commit <sha>`).
+- **Status:** Tasks 0-8 done. Live smoke run 2026-11-22 on `NetNerd-Ventures/factory-sandbox`:
+  issues #2 and #3 each merged in one round (PRs #4, #5) via the approver path, worktrees
+  removed, issues closed `factory:merged`; 46 agents, 0 errors. The run exposed a command
+  collision: the saved workflow auto-registered as `/forge:factory` and shadowed the skill's
+  command, passing raw text as `args`. Fixed by renaming it to `forge/workflows/factory-run.js`
+  (`forge:factory-run`) and making it return `factory:blocked` on unprepared args.
+- Re-smoke 2026-11-24: #6 reached PR #8 (CI green, approver auto-merge) but the SHA-pinned
+  merge was denied by the installed forge 1.3.0 guard (no factory exception); #7 correctly
+  rejected as a duplicate. Fixed since: repeat build failure stops the item, body-file
+  unescape, `--no-track` worktrees, mandatory token-anchored SHA pin, rollout runbook +
+  `docs/runbooks/factory-machine-setup.sh`.
+- After install: sync `~/.config/agentic-guardrails/claude-forge` to the 1.4.0 guard, then one
+  fresh sandbox item to prove auto-merge end to end; re-check `/forge:factory` resolves to the
+  skill. Sandbox PR #8 is still open for a human.
 
 ## Open tasks
 
 - None from a committed `.cleo/todo.json` (this repo has none).
 
+## Follow-ups
+
+- Forge guard rule 6 misses a backslash-newline continuation (`gh pr \<NL>merge 12`);
+  pre-existing, not introduced by `/factory`.
+- 98 test failures in the Bash sandbox are environmental (`mktemp` inside scripts under test,
+  hard-coded `/tmp` paths); `test/run.sh` wraps its own `mktemp`. CI is the real gate. Never
+  source fixture-using test files outside `test/run.sh` (a failing `mktemp` once ran fixture
+  git in the real repo).
+- Deferred minors worth acting on after the smoke run: cleanup does not remove an item's
+  `<worktrees>/.factory-bodies/` files; merge the five review prompts into one `review.md` plus `{{focus}}` to cut drift;
+  test gaps (failed ready, null approver, null build, whole-file `models.json` compare).
+
 ## Next steps
 
 - Andy reviews https://github.com/NetNerd-Ventures/forge/pull/2. Do not merge, do not bump
   plugin version, do not edit `marketplace.json`.
+- Run the sandbox steps above, then Tasks 6-7 (live smoke run), record the result here,
+  push `feat/factory`, open a draft PR (dispatch `open-pr.yml`), `/second-opinion` before it
+  leaves draft.
 - **Forge CI follow-up:** the PR #2 gate fixes are committed locally; the operator must
   push them and confirm the reusable-workflow run is green. Consumers'
   `.claude/settings.json` still point the `andybass-forge` marketplace at
