@@ -59,7 +59,7 @@ merge exception, so it denies every factory commit and merge. The smoke run hit 
 | Check | Why | How |
 |---|---|---|
 | NetNerd-Ventures repo on forge-ci `gates.yml` + `open-pr.yml` `@v1` | CI and PR opening | Already true for pipeline repos |
-| `open-pr.yml` triggers on `push` | The factory opens PRs by pushing; `gh workflow run` (dispatch-only repos) is denied | `on:` block of `.github/workflows/open-pr.yml` |
+| `open-pr.yml` triggers on `push` | forge-ci `open-pr.yml` opens PRs only on push events; dispatch-only repos are unsupported (the skill stops before any item runs) | `on:` block of `.github/workflows/open-pr.yml` |
 | Repo variable `PIPELINE_ENABLED=true` | `open-pr.yml` opens the factory PR; pipeline repos cannot `gh pr create` (guard rule 5) | `gh variable list` |
 | forge-ci ruleset on the base branch | Without required checks the item stops at `factory:needs-human` | `gh api repos/<owner>/<repo>/rulesets --jq '.[].name'`; else run forge-ci `scripts/apply-rulesets.sh` (private repos: `--no-merge-queue`) |
 | Ruleset allows the merge method | forge-ci rulesets allow only `merge`, so the factory merges with `--merge` | Nothing to do on forge-ci rulesets |

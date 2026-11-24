@@ -7,7 +7,7 @@ export const meta = {
   ],
 }
 
-// args: { repo, base, pipeline, openPr: push|dispatch|gh, models, prompts: {<stage>: tpl}, items: [{issue, title, body, branch, worktree, force}] }
+// args: { repo, base, pipeline, openPr: push|gh, models, prompts: {<stage>: tpl}, items: [{issue, title, body, branch, worktree, force}] }
 // Called directly (e.g. its auto-registered slash command) with raw text instead of the skill's prepared object.
 if (!args || typeof args !== 'object' || !Array.isArray(args.items)) {
   return [{ issue: null, label: 'factory:blocked', pr_url: null, rounds: 0,
@@ -83,6 +83,8 @@ async function runItem(it) {
   let round = 0, pr_url = null
   const out = (label, reason, extra = {}) => ({ issue: it.issue, label, pr_url, rounds: round, reason, ...extra })
   if (!argsOk) return out('factory:blocked', 'invalid repo/base')
+  // forge-ci open-pr.yml opens PRs only on push events, so a dispatch-only repo cannot get one.
+  if (!['push', 'gh'].includes(args.openPr)) return out('factory:blocked', `unsupported openPr mode ${args.openPr}: needs an open-pr.yml with a push trigger`)
   // Branch and worktree are interpolated into ops commands, so they must be inert tokens.
   if (!Number.isInteger(it.issue) || !BRANCH_RE.test(it.branch) || !WORKTREE_RE.test(it.worktree) || it.worktree.includes('..')) {
     return out('factory:blocked', 'invalid branch/worktree')
@@ -103,7 +105,8 @@ async function runItem(it) {
   }
   // Per item and step, so parallel items never share a body file; beside the (validated) worktree,
   // not in shared /tmp, so another user cannot pre-create or symlink the path.
-  const file = step => `${it.worktree.replace(/\/[^/]*$/, '')}/.factory-bodies/factory-${it.issue}-${step}.md`
+  // Named after the worktree (<repo>-factory-<N>), so two repos' issue #12 never share a file.
+  const file = step => `${it.worktree.replace(/\/[^/]*$/, '')}/.factory-bodies/${it.worktree.split('/').pop()}-${step}.md`
   // Labels are one at a time: add the new one, remove the previous one, post a stage comment.
   const labelAction = (step, label) => [
     `set the issue's factory status label to ${label}. Run gh issue edit ${it.issue} --add-label ${label} ${STANDALONE}`,
@@ -179,10 +182,8 @@ async function runItem(it) {
     const find = `then find the PR URL with gh pr list --head ${it.branch} --json url ${STANDALONE} (if it lists no PR, run that same command again about 30 seconds later, at most 10 attempts in all; if the PR still has not appeared, return ok=false with detail PR did not appear), then run gh pr comment ${it.branch} --body-file ${file('pr')} ${STANDALONE}`
     const openAction = {
       gh: `run gh pr create --draft --base ${args.base} --head ${it.branch} --title ${slug} --body-file ${file('pr')} ${STANDALONE}`,
-      dispatch: `run gh workflow run open-pr.yml --ref ${it.branch} ${STANDALONE}; ${find}`,
       push: `the branch is pushed and repo automation opens the PR; do not create one. ${find}`,
     }[args.openPr]
-    if (!openAction) throw new Stop(`unknown openPr mode: ${args.openPr}`)
     const pr = await must('pr', `${openAction}. Return the PR URL in url`, 'PR', prText)
     pr_url = pr.url || null
     const ci = (await must('ci', `first run gh pr view ${it.branch} --json headRefOid ${STANDALONE}; if headRefOid is not exactly ${sha}, stop and return ok=false with detail head mismatch. Otherwise wait for the PR's required checks on ${it.branch} to finish: run gh pr checks ${it.branch} --required --watch ${STANDALONE}, calling the Bash tool with timeout 600000. If that call times out, run the same command again, for at most 30 minutes of waiting in all. If it reports no checks yet, wait and run the same command again, for at most 10 minutes, then report none. Failing checks are still ok=true; set detail to exactly pass, fail, or none (no required checks)`, 'PR')).detail.trim()
@@ -207,16 +208,18 @@ async function runItem(it) {
       return r
     }
     const ready = await ops('ready', run1(`gh pr ready ${it.branch}`), 'Close')
-    let merge = null
+    let merge = null, denied = null
     if (ready && ready.ok) {
       // --delete-branch also deletes the local branch, which fails while this worktree has it checked out.
-      await tryOps('worktree', run1(`git worktree remove ${it.worktree}`))
-      merge = await ops('merge', run1(`gh pr merge ${it.branch} --merge --delete-branch --match-head-commit ${sha}`), 'Close')
+      const wt = await tryOps('worktree', run1(`git worktree remove ${it.worktree}`))
+      // A plain failure is recorded and the merge goes ahead; a denial is a boundary: stop.
+      if (wt && !wt.ok && /denied/i.test(wt.detail)) denied = `worktree removal denied: ${wt.detail}`
+      else merge = await ops('merge', run1(`gh pr merge ${it.branch} --merge --delete-branch --match-head-commit ${sha}`), 'Close')
     }
     // The PR state is the truth: the merge step can exit non-zero after the PR merged.
     const state = await ops('verify', run1(`gh pr view ${it.branch} --json state --jq .state`) + ', and return the state it prints, alone, in detail', 'Close')
     if (!state || !state.ok || state.detail.trim() !== 'MERGED') {
-      const why = merge ? merge.detail : ready && ready.ok ? 'merge agent failed' : `ready failed: ${ready ? ready.detail : 'ops agent failed'}`
+      const why = denied || (merge ? merge.detail : ready && ready.ok ? 'merge agent failed' : `ready failed: ${ready ? ready.detail : 'ops agent failed'}`)
       await setLabel('approved-merge', 'factory:approved-merge', `factory: approved for merge but the merge was refused (${why}). Approver: ${reasoning}`, 'Close')
       return out('factory:approved-merge', [`merge refused: ${why}`, ...cleanup].join('; '))
     }

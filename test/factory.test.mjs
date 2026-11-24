@@ -251,9 +251,11 @@ test('C merge is pinned to the reviewed sha', async () => {
   assert.equal(bad.find('ops:push#').length, 0)
 })
 
-test('dispatch mode runs open-pr.yml for the branch', async () => {
-  const { find } = await run({ openPr: 'dispatch' })
-  assert.match(find('ops:pr#12')[0].prompt, /gh workflow run open-pr\.yml --ref factory\/12-add-widget/)
+test('dispatch mode is rejected before any agent call (forge-ci open-pr runs only on push)', async () => {
+  const { result, calls } = await run({ openPr: 'dispatch' })
+  assert.equal(result[0].label, 'factory:blocked')
+  assert.match(result[0].reason, /openPr/)
+  assert.equal(calls.length, 0)
 })
 
 test('A1 merge step failing after the PR merged still labels merged', async () => {
@@ -301,9 +303,9 @@ test('B2 PR lookup retry is bounded', async () => {
 test('B3 comment body files are per item and per step', async () => {
   const { find } = await run({ items: [item(12), item(13)] })
   const path = c => c.prompt.match(/--body-file (\S+)/)[1]
-  assert.equal(path(find('ops:intake#12')[0]), '/wt/.factory-bodies/factory-12-intake.md')
-  assert.equal(path(find('ops:intake#13')[0]), '/wt/.factory-bodies/factory-13-intake.md')
-  assert.equal(path(find('ops:pr#12')[0]), '/wt/.factory-bodies/factory-12-pr.md')
+  assert.equal(path(find('ops:intake#12')[0]), '/wt/.factory-bodies/r-factory-12-intake.md')
+  assert.equal(path(find('ops:intake#13')[0]), '/wt/.factory-bodies/r-factory-13-intake.md')
+  assert.equal(path(find('ops:pr#12')[0]), '/wt/.factory-bodies/r-factory-12-pr.md')
   assert.doesNotMatch(find('ops:intake#12')[0].prompt, /\/tmp\//)
 })
 
@@ -368,4 +370,24 @@ test('S1 a different build failure each round still gets the fix rounds', async 
 
 test('S2 ops prompt turns escaped angle brackets back before writing the body file', () => {
   assert.match(prompts.ops, /&lt;.*<.*&gt;.*>/s)
+})
+
+test('SO1 same issue number in two repos gets distinct body files', async () => {
+  const a = await run({ items: [item(12)] })
+  const b = await run({ items: [item(12, { worktree: '/wt/other-factory-12' })] })
+  const path = r => r.find('ops:intake#12')[0].prompt.match(/--body-file (\S+)/)[1]
+  assert.notEqual(path(a), path(b))
+})
+
+test('SO2 a denied worktree removal stops before the merge', async () => {
+  const { result, find } = await run({ override: l => l.startsWith('ops:worktree#') ? { ok: false, detail: 'PreToolUse:Bash hook error: denied' }
+    : l.startsWith('ops:verify#') ? { ok: true, detail: 'OPEN', url: '' } : undefined })
+  assert.equal(find('ops:merge#').length, 0)
+  assert.equal(result[0].label, 'factory:approved-merge')
+  assert.match(result[0].reason, /denied/)
+})
+
+test('SO3 status query fetches state and closedAt past the default 30 results', () => {
+  const skill = readFileSync('forge/skills/factory/SKILL.md', 'utf8')
+  assert.match(skill, /gh issue list --label <label> --state all --limit \d+ --json [^ ]*state,closedAt/)
 })

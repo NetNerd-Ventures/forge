@@ -136,11 +136,13 @@ Common result schema:
   (`forge/hooks/scripts/guard.sh:56`): `.forge/config.json` has `.pipeline.mode`, or
   `.github/workflows/open-pr.yml` exists. In a pipeline repo the guard denies `gh pr create`
   (`forge/lib/guardrules.sh` rule 5), so the PR comes from `open-pr.yml`: if its `on:` has a
-  push trigger, wait for the PR to appear; if it is `workflow_dispatch`-only (as in forge
-  itself), run `gh workflow run open-pr.yml --ref <branch>`. Outside the pipeline, the factory
+  push trigger, wait for the PR to appear; a `workflow_dispatch`-only repo (as in forge
+  itself) is unsupported, because forge-ci `open-pr.yml` opens PRs only on push events. Outside the pipeline, the factory
   opens it with `gh pr create --draft`. Any denial → stop the item and report, never work
   around it.
-- PR body: link to issue (`Closes #N`), spec path, review summary, advisory findings.
+- PR text: link to issue (`Closes #N`), spec path, review summary, advisory findings. When
+  the factory opens the PR itself this is the PR body; in pipeline repos `open-pr.yml` writes the
+  body, so the factory posts this text as a PR comment (and closes the issue itself).
   Multi-line text (comments, PR body) is written verbatim to a body file under
   `<worktrees>/.factory-bodies/` and passed with `--body-file`; untrusted text appears only
   in the fenced `{{comment}}` payload, never in the ops action instruction.
@@ -197,7 +199,7 @@ lifts them. Recorded as ADR `brain/Decisions/2026-11-19-factory-auto-merge.md`.
 
 **Remote authorization:** invoking `/factory` authorizes, for its own items only: creating
 issues, labels and comments; pushing `factory/*` branches; opening, readying and merging
-their PRs; dispatching `open-pr.yml`; closing the issue; deleting the merged branch.
+their PRs; closing the issue; deleting the merged branch.
 Nothing else remote (no ruleset, secret, release, deploy or migration actions).
 
 On `human`: label `factory:needs-human`, stop.

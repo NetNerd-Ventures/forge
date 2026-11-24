@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 You prepare items and call the saved workflow; the workflow does the pipeline. Spec: `docs/specs/2026-11-19-factory-design.md`.
 
-Invoking `/factory` authorizes only: creating issues, labels and comments; pushing `factory/*` branches; opening, readying and merging their PRs; dispatching `open-pr.yml`; closing the issue; deleting the merged branch. Nothing else remote. If any action is denied, stop that item and report the denial verbatim. Never work around it.
+Invoking `/factory` authorizes only: creating issues, labels and comments; pushing `factory/*` branches; opening, readying and merging their PRs; closing the issue; deleting the merged branch. Nothing else remote. If any action is denied, stop that item and report the denial verbatim. Never work around it.
 
 **Command form.** Run every `gh`, `git push` and `git fetch` command as a single standalone command: no pipes, no `&&`/`;` chaining, no `$(...)`, no redirects. The sandbox only runs these outside itself in that form. Use `gh ... --json f --jq expr` instead of `| jq`.
 
@@ -17,7 +17,7 @@ Invoking `/factory` authorizes only: creating issues, labels and comments; pushi
 **Prerequisites.**
 - Run `/factory` from the target repo's main checkout, and keep the session cwd there. Only a bare `git push` from the session cwd, and `gh`, escape the Bash sandbox (`git -C X push` and `cd X && git push` fail), and `gh` infers the repo from cwd. Item branches push fine from the main checkout because branches are shared across worktrees.
 - If you ever need a clone, use `gh repo clone`; plain `git clone` has no credentials in the sandbox.
-- Pipeline repos (guard rule 5) cannot `gh pr create`: the `push` and `dispatch` modes rely on `open-pr.yml`, which needs the repo variable `PIPELINE_ENABLED=true`. If a pipeline repo's PR never appears, check that variable.
+- Pipeline repos (guard rule 5) cannot `gh pr create`: the `push` mode relies on `open-pr.yml`, which needs the repo variable `PIPELINE_ENABLED=true`. If a pipeline repo's PR never appears, check that variable.
 
 ## 1. Parse `$ARGUMENTS`
 
@@ -33,7 +33,7 @@ Invoking `/factory` authorizes only: creating issues, labels and comments; pushi
 
 Same test as `forge/hooks/scripts/guard.sh`: pipeline if `.forge/config.json` `.pipeline.mode` is set or `.github/workflows/open-pr.yml` exists.
 
-- `openPr` = `push` if the `on:` block of `open-pr.yml` has `push`; `dispatch` if it has only `workflow_dispatch`; `gh` if not a pipeline repo.
+- `openPr` = `push` if the `on:` block of `open-pr.yml` has `push`; `gh` if not a pipeline repo. If `open-pr.yml` has no `push` trigger (dispatch-only), stop: forge-ci `open-pr.yml` opens PRs only on push events, so the factory cannot get a PR there. Report the repo as unsupported before any item runs.
 
 ## 4. Labels
 
@@ -61,7 +61,7 @@ Use Read (not shell) on `stages/models.json` and each `stages/<stage>.md` in thi
 `Workflow({name: "forge:factory-run", args})`
 
 ```
-args = { repo: nameWithOwner, base, pipeline: true|false, openPr: "push"|"dispatch"|"gh",
+args = { repo: nameWithOwner, base, pipeline: true|false, openPr: "push"|"gh",
          models: <models.json parsed>,
          prompts: { intake, design, build, review-code, review-ux, review-ui,
                     review-security, review-scalability, approver, ops },   // file contents, verbatim
@@ -76,7 +76,7 @@ Relay the returned per-item table (issue, final label, PR URL, rounds, reason) u
 
 ## `status`
 
-Run steps 1–2, then: for each of the 12 `factory:*` labels run `gh issue list --label <label> --state all --json number,title,labels,updatedAt,url --jq <filter>`. Keep open issues and those closed in the last 7 days. Build a private Artifact dashboard (item, label, PR link, updated) with the Artifact tool. Write the HTML to the same file in the session scratchpad every time (`factory-status.html`) so later calls update the same page in place. Also print a short text table.
+Run steps 1–2, then: for each of the 12 `factory:*` labels run `gh issue list --label <label> --state all --limit 200 --json number,title,labels,updatedAt,url,state,closedAt`. Keep open issues and those closed in the last 7 days. Build a private Artifact dashboard (item, label, PR link, updated) with the Artifact tool. Write the HTML to the same file in the session scratchpad every time (`factory-status.html`) so later calls update the same page in place. Also print a short text table.
 
 ## `cleanup`
 
