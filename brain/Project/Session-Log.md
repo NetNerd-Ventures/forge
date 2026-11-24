@@ -1,5 +1,13 @@
 # Session Log
 
+## 2026-11-24 — Claude Code — `feat/factory` (forge 1.4.0)
+
+- Re-smoke: #6 reached PR #8 with CI green and approver auto-merge, but the merge was denied by the installed 1.3.0 guard (no factory exception yet); #7 rejected as a duplicate.
+- Security-review fixes: SHA pin now mandatory and token-anchored in the forge guard and the autonomy-guard patch; `gh workflow run` stays denied.
+- Smoke fixes: an identical build failure twice blocks the item (was 4 Opus builds); body files unescape `&lt;`/`&gt;`; `git worktree add --no-track`.
+- Added `docs/runbooks/factory-rollout.md` and `docs/runbooks/factory-machine-setup.sh`; bumped forge to 1.4.0. `make verify`: 958 assertions, 0 failed.
+- Next: Andy merges the draft PR, installs 1.4.0 per the rollout runbook, syncs the `claude-forge` guard copy; then one fresh sandbox item proves auto-merge.
+
 ## 2026-11-22 — Claude Code — `feat/factory`
 
 - Live smoke run on `NetNerd-Ventures/factory-sandbox` (skill steps by hand, this branch's prompts): issues #2 and #3 merged in one round each (PRs #4, #5), 46 agents, 0 errors.

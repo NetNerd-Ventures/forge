@@ -3,8 +3,8 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-11-22 by Claude Code (feat/factory smoke run + command collision fix)
-**Last pruned:** 2026-11-22
+**Last updated:** 2026-11-24 by Claude Code (feat/factory smoke fixes, 1.4.0 release prep)
+**Last pruned:** 2026-11-24
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
@@ -20,7 +20,7 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `feat/factory` (draft PR pending; live smoke run passed 2026-11-22, push and draft PR await Andy's go).**
+- **Branch `feat/factory` → forge 1.4.0 (draft PR open; Andy merges, then installs per `docs/runbooks/factory-rollout.md`).**
   `/factory` is a skill plus saved Workflow (`forge/workflows/factory-run.js`, run as
   `forge:factory-run`) plus stage prompts and `forge/skills/factory/stages/models.json`. It takes
   issues or feature text through intake, design, build, five parallel reviews with a capped
@@ -34,9 +34,14 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
   collision: the saved workflow auto-registered as `/forge:factory` and shadowed the skill's
   command, passing raw text as `args`. Fixed by renaming it to `forge/workflows/factory-run.js`
   (`forge:factory-run`) and making it return `factory:blocked` on unprepared args.
-- Installed plugin cache is still forge 1.3.0 without the factory skill; the smoke run used
-  this branch's prompts by hand. Re-check `/forge:factory` resolves to the skill once the
-  branch is installed.
+- Re-smoke 2026-11-24: #6 reached PR #8 (CI green, approver auto-merge) but the SHA-pinned
+  merge was denied by the installed forge 1.3.0 guard (no factory exception); #7 correctly
+  rejected as a duplicate. Fixed since: repeat build failure stops the item, body-file
+  unescape, `--no-track` worktrees, mandatory token-anchored SHA pin, rollout runbook +
+  `docs/runbooks/factory-machine-setup.sh`.
+- After install: sync `~/.config/agentic-guardrails/claude-forge` to the 1.4.0 guard, then one
+  fresh sandbox item to prove auto-merge end to end; re-check `/forge:factory` resolves to the
+  skill. Sandbox PR #8 is still open for a human.
 
 ## Open tasks
 
