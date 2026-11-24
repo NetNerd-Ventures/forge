@@ -31,9 +31,12 @@ jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" '
   # gh workflow run stays denied outright (an earlier version narrowed it; restore it): a glob
   # cannot pin the workflow name, so dispatch-only repos need a push trigger on open-pr.yml.
   .permissions.deny |= (map(select(. != "Bash(gh pr merge*)" and . != "Bash(gh pr ready*)"))
-    # deny beats allow: no refspec (factory/x:main) or force (+factory/x) can ride the push allow
+    # deny beats allow, and a glob * crosses spaces: the factory push uses only -u, so deny any
+    # refspec (factory/x:main), force (+ref, -f), delete (-d) and every long option
+    # (--force, --delete, --mirror, --all, --tags, --prune ...) so none can ride the push allow.
     + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)",
-       "Bash(git push*:*)", "Bash(git push*+*)"] | unique)
+       "Bash(git push*:*)", "Bash(git push*+*)", "Bash(git push* --*)", "Bash(git push* -f*)",
+       "Bash(git push* -d*)"] | unique)
   | .permissions.allow |= (map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)"
                                       and . != "Bash(gh pr comment *)" and . != "Bash(gh pr edit *)")) + [
        "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)",
