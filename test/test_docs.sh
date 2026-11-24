@@ -28,6 +28,11 @@ M=docs/runbooks/forge-maintenance.md
 assert_eq "1" "$([ -f "$M" ] && echo 1 || echo 0)" "maintenance runbook exists"
 assert_contains "$(cat "$M")" "marketplace" "runbook covers the marketplace clone"
 assert_contains "$(cat "$M")" "install.sh" "runbook covers re-running the statusline installer"
+# The /factory rollout runbook names every per-repo prerequisite
+F=docs/runbooks/factory-rollout.md
+for k in factory-machine-setup.sh apply-rulesets.sh PIPELINE_ENABLED "--merge" "factory:approved-merge" "marketplace update"; do
+  assert_contains "$(cat "$F" 2>/dev/null)" "$k" "factory rollout runbook covers $k"
+done
 
 # AGENTS.md is canonical; CLAUDE.md is an @AGENTS.md pointer.
 AM=forge/templates/repo/AGENTS.md

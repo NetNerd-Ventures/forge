@@ -1,0 +1,65 @@
+# /factory rollout
+
+How `/factory` gets from this repo to every forge-ci repo. A human runs these steps.
+
+`/factory` ships with the **forge plugin**, not with forge-ci. forge-ci needs no change: the
+factory uses the `gates.yml` and `open-pr.yml` callers every pipeline repo already has. A repo
+can use `/factory` once three layers are in place: the plugin release, the machine setup, and
+the per-repo checks.
+
+## 1. Release the plugin (once)
+
+1. Smoke-test on `NetNerd-Ventures/factory-sandbox` first (plan
+   `docs/plans/2026-11-19-factory.md`, Task 7), from a session started in the sandbox's main
+   checkout.
+2. Release per `docs/runbooks/forge-maintenance.md`: bump `forge/.claude-plugin/plugin.json`,
+   `.claude-plugin/marketplace.json` and the version assertions in `test/test_manifests.sh`
+   and `test/test_docs.sh`; merge the PR.
+3. On each machine: `/plugin marketplace update andybass-forge`, **then** `/plugin update forge`,
+   then restart Claude Code. The marketplace update must come first.
+
+## 2. Machine setup (each machine that runs /factory)
+
+Run in your own terminal, not from an agent (it edits the agent's own settings and guard):
+
+```bash
+bash docs/runbooks/factory-machine-setup.sh
+```
+
+It is idempotent and backs up every file it touches. It:
+
+- narrows the `gh pr merge` / `gh pr ready` / `gh workflow run` denies in
+  `~/.claude/settings.json` and allows the factory's own `gh` and `git push` commands;
+- adds the factory exception to the `autoMode.soft_deny` "never merge" rule;
+- patches the autonomy guard to allow only a standalone, unquoted
+  `gh pr merge factory/<name> --merge --delete-branch --match-head-commit <sha>` and
+  `gh pr ready factory/<name>`, then self-tests that everything else is still denied;
+- adds the `/factory exception` paragraph to `~/.claude/CLAUDE.md`, or rewrites an older
+  `--squash` form to `--merge`.
+
+Restart Claude Code afterwards.
+
+## 3. Per-repo checks (each target repo)
+
+| Check | Why | How |
+|---|---|---|
+| NetNerd-Ventures repo on forge-ci `gates.yml` + `open-pr.yml` `@v1` | CI and PR opening | Already true for pipeline repos |
+| Repo variable `PIPELINE_ENABLED=true` | `open-pr.yml` opens the factory PR; pipeline repos cannot `gh pr create` (guard rule 5) | `gh variable list` |
+| forge-ci ruleset on the base branch | Without required checks the item stops at `factory:needs-human` | `gh api repos/<owner>/<repo>/rulesets --jq '.[].name'`; else run forge-ci `scripts/apply-rulesets.sh` (private repos: `--no-merge-queue`) |
+| Ruleset allows the merge method | forge-ci rulesets allow only `merge`, so the factory merges with `--merge` | Nothing to do on forge-ci rulesets |
+| Non-Supabase repo | `gates.yml` fails migration drift without migrations | `has-migrations: false` in the `gates` caller |
+| Labels | Factory stages are tracked as `factory:*` labels | None: the skill creates them on first run |
+
+Two-tier repos: the factory targets the integration branch, whose ruleset still requires an
+approval, so the factory's merge is refused and the item ends at `factory:approved-merge` for a
+human to merge. Single-tier repos without a merge queue merge automatically.
+
+Run `/factory` from the target repo's **main checkout**, with the session's cwd left there: only
+a standalone `git push` from the cwd and `gh` (which infers the repo from the cwd) run outside the
+Bash sandbox.
+
+## Rollback
+
+Remove the plugin version (`docs/runbooks/forge-maintenance.md`, "Rolling back a bad version"), and restore the
+`*.bak.<timestamp>` files the setup script wrote next to `settings.json`, `autonomy_guard.py` and
+`CLAUDE.md`.

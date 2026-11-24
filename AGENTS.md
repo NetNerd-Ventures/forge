@@ -67,6 +67,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 - **`docs/specs/2026-09-05-forge-design.md`** — the validated design (decisions table, layer map, hooks, stage ladder). Superseded by a new spec, never edited.
 - **`docs/plans/`** — executable plans; finished ones are in `completed/` (phases 1–4 + statusline-ccsm-waiting). `docs/plans/README.md` indexes only phases 1–4 — update it when adding a plan. The `recall` feature (`forge/lib/recall.sh`, `/catchup`) shipped without a plan.
 - **`docs/runbooks/forge-maintenance.md`** — release, install/upgrade (two-level cache), hook debugging, rollback. A human runs these.
+- **`docs/runbooks/factory-rollout.md`** — getting `/factory` to every forge-ci repo: plugin release, per-machine `factory-machine-setup.sh` (human-run; edits settings and the autonomy guard), per-repo checks.
 - **`brain/STATE.md`** — what is open right now. Update it in the same PR as the work.
 - **`brain/Decisions/`** — dated ADRs (currently one: statusline installed to a stable path).
 - The plugin's own opinion on knowledge structure is `forge/skills/project-brain/SKILL.md`; keep that skill under its ~200-line ceiling.
