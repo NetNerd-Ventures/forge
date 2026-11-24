@@ -28,12 +28,12 @@ OLD_SOFT='Never merge a pull request, enable auto-merge, mark a draft PR ready f
 NEW_SOFT="$OLD_SOFT Exception (Andy, 2026-11-19): the /factory skill may mark ready and merge its own factory/* PRs with a standalone \`gh pr ready factory/<name>\` / \`$MERGE_FORM\` (pinned to the reviewed commit) after its Approver approved and required checks passed."
 tmp="$S.tmp.$$"
 jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" '
-  .permissions.deny |= (map(select(. != "Bash(gh pr merge*)" and . != "Bash(gh pr ready*)" and . != "Bash(gh workflow run*)"))
-    + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)",
-       "Bash(gh workflow run promote*)", "Bash(gh workflow run migrate*)", "Bash(gh workflow run deploy*)"] | unique)
-  | .permissions.allow |= (. + [
+  # gh workflow run stays denied outright (an earlier version narrowed it; restore it): a glob
+  # cannot pin the workflow name, so dispatch-only repos need a push trigger on open-pr.yml.
+  .permissions.deny |= (map(select(. != "Bash(gh pr merge*)" and . != "Bash(gh pr ready*)"))
+    + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)"] | unique)
+  | .permissions.allow |= (map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)")) + [
        "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)",
-       "Bash(gh workflow run open-pr.yml --ref factory/*)",
        "Bash(git push -u origin factory/*)", "Bash(git push origin factory/*)",
        "Bash(gh issue create *)", "Bash(gh issue edit *)", "Bash(gh issue comment *)", "Bash(gh issue close *)",
        "Bash(gh label create *)", "Bash(gh pr comment *)", "Bash(gh pr edit *)"] | unique)
@@ -49,13 +49,23 @@ import sys
 p = sys.argv[1]; s = open(p).read()
 flags_old = 'r"([ \\t]+--(squash|merge|rebase|delete-branch))*[ \\t]*"'
 flags_new = 'r"([ \\t]+--(squash|merge|rebase|delete-branch|match-head-commit[ \\t]+[0-9a-f]{40}))*[ \\t]*"'
+# A merge must carry the pin (an unpinned merge could land a head no review saw); ready need not.
+pin_line = ('    factory_ok = factory_ok and ("--match-head-commit" in _raw or '
+            're.match(r"[ \\t]*gh[ \\t]+pr[ \\t]+ready[ \\t]", _raw) is not None)  # factory-pin-required\n')
+def require_pin(s):
+    if "factory-pin-required" in s:
+        return s
+    end = '_raw) is not None\n'
+    assert s.count(end) == 1, "factory_ok line not found; patch by hand"
+    return s.replace(end, end + pin_line, 1)
 if "factory-exception" in s:
-    if "match-head-commit" in s:
+    # patched by an earlier version: add the SHA pin, then make it mandatory for merges
+    if flags_old in s:
+        s = s.replace(flags_old, flags_new, 1)
+    t = require_pin(s)
+    if t == open(p).read():
         print("autonomy_guard.py: already patched"); sys.exit(0)
-    # patched by an earlier version: add the SHA pin only
-    assert s.count(flags_old) == 1, "factory_ok flag group not found; patch by hand"
-    open(p, "w").write(s.replace(flags_old, flags_new, 1))
-    print("autonomy_guard.py: SHA pin added"); sys.exit(0)
+    open(p, "w").write(t); print("autonomy_guard.py: SHA pin required"); sys.exit(0)
 anchor_merge = '    if re.search(r"\\bgh\\b[^;&|]*\\bpr\\s+merge\\b", flat)'
 anchor_ready = '    if re.search(r"\\bgh\\b[^;&|]*\\bpr\\s+ready\\b", flat)'
 assert s.count(anchor_merge) == 1 and s.count(anchor_ready) == 1, "anchors not found; patch by hand"
@@ -73,7 +83,7 @@ s = s.replace('enablePullRequestAutoMerge|mergePullRequest", flat):',
               'enablePullRequestAutoMerge|mergePullRequest", flat)):', 1)
 s = s.replace(anchor_ready, anchor_ready.replace("    if ", "    if not factory_ok and (", 1), 1)
 s = s.replace('markPullRequestReadyForReview", flat):', 'markPullRequestReadyForReview", flat)):', 1)
-open(p, "w").write(s)
+open(p, "w").write(require_pin(s))
 print("autonomy_guard.py: patched")
 PY
 python3 -m py_compile "$G" && echo "autonomy_guard.py compiles"
@@ -86,6 +96,7 @@ FAILED=0
 SHA=0123456789abcdef0123456789abcdef01234567
 check "gh pr merge factory/12-add-x --merge --delete-branch --match-head-commit $SHA" allow
 check 'gh pr ready factory/12-add-x' allow
+check 'gh pr merge factory/12-add-x --merge --delete-branch' deny
 check "gh pr merge factory/12-add-x --merge --match-head-commit ${SHA:0:39}" deny
 check 'gh pr merge factory/12-add-x --merge --match-head-commit' deny
 check "gh pr merge factory/12-add-x --match-head-commit $SHA; gh pr merge 99" deny

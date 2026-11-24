@@ -218,8 +218,8 @@ assert_eq "0" "$(forge_guard_check Bash "git commit -m 'never gh pr create here'
 
 # factory/* exception to rule 6 only (docs/specs/2026-11-19-factory-design.md). 7th arg 1 = pipeline repo.
 fg() { forge_guard_check Bash "$1" prd "$2" main,staging staging 1 >/dev/null 2>&1; echo $?; }
-assert_eq "0" "$(fg 'gh pr merge factory/12-add-x --squash --delete-branch' feat/x)" "factory: merge naming a factory branch allowed"
-assert_eq "0" "$(fg 'gh pr merge factory/x' feat/x)" "factory: bare merge of a factory branch allowed"
+assert_eq "1" "$(fg 'gh pr merge factory/12-add-x --merge --delete-branch' feat/x)" "factory: unpinned merge of a factory branch blocked"
+assert_eq "1" "$(fg 'gh pr merge factory/x' feat/x)" "factory: bare unpinned merge of a factory branch blocked"
 assert_eq "1" "$(fg 'gh pr create --draft --head factory/12-add-x --base main' feat/x)" "factory: create is never exempt"
 assert_eq "1" "$(fg 'gh pr create -H factory/12-add-x --draft' feat/x)" "factory: create with -H is never exempt"
 assert_eq "1" "$(fg 'gh pr merge 12 --squash' factory/12-add-x)" "factory: a factory session branch is not exempt"
@@ -260,9 +260,9 @@ assert_eq "1" "$(_forge_is_factory_merge $'gh pr\nmerge factory/x'; echo $?)" "f
 assert_eq "1" "$(fg $'gh pr merge factory/x --squash\n--delete-branch' feat/x)" "factory: newline between flags does not match"
 assert_eq "1" "$(fg $'gh pr merge\rfactory/x' feat/x)" "factory: CR separator does not match"
 assert_eq "1" "$(fg $'gh pr merge\ffactory/x' feat/x)" "factory: FF separator does not match"
-assert_eq "0" "$(fg $'gh pr merge\tfactory/x\t--squash' feat/x)" "factory: tab separators still allowed"
-assert_eq "1" "$(fg 'gh pr create --head=factory/x --draft' feat/x)" "factory: create --head=factory/x is never exempt"
 SHA40=0123456789abcdef0123456789abcdef01234567
+assert_eq "0" "$(fg $'gh pr merge\tfactory/x\t--merge\t--match-head-commit\t'"$SHA40" feat/x)" "factory: tab separators still allowed"
+assert_eq "1" "$(fg 'gh pr create --head=factory/x --draft' feat/x)" "factory: create --head=factory/x is never exempt"
 assert_eq "0" "$(fg "gh pr merge factory/12-x --squash --delete-branch --match-head-commit $SHA40" feat/x)" "factory: merge pinned to a 40-hex sha allowed"
 assert_eq "0" "$(fg "gh pr merge factory/12-x --match-head-commit $SHA40 --squash" feat/x)" "factory: --match-head-commit allowed among other flags"
 assert_eq "1" "$(fg "gh pr merge factory/12-x --squash --match-head-commit ${SHA40:0:39}" feat/x)" "factory: 39-char sha rejected"

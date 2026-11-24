@@ -167,7 +167,7 @@ standalone command in its own ops call, and every ops agent returns `{ok, detail
 `forge/lib/guardrules.sh` gains an exception (`_forge_is_factory_merge`). It is an anchored
 whitelist matched against the raw payload (no quote stripping): one standalone, unquoted
 `gh pr merge factory/<name>` whose only flags are `--squash`, `--merge`, `--rebase`,
-`--delete-branch` and `--match-head-commit <40-hex sha>`. Separators, `$`, backticks,
+`--delete-branch`, plus a required `--match-head-commit <40-hex sha>`. Separators, `$`, backticks,
 quotes, `..` and any other flag fall through to the normal block. There is no exemption for
 rule 5 (`gh pr create`; pipeline repos open PRs through `open-pr.yml`) and no
 session-branch exemption (subagents share the main session's cwd, so the session branch is

@@ -28,12 +28,18 @@ bash docs/runbooks/factory-machine-setup.sh
 
 It is idempotent and backs up every file it touches. It:
 
-- narrows the `gh pr merge` / `gh pr ready` / `gh workflow run` denies in
-  `~/.claude/settings.json` and allows the factory's own `gh` and `git push` commands;
+- narrows the `gh pr merge` / `gh pr ready` denies in `~/.claude/settings.json` and allows the
+  factory's own `gh` and `git push` commands. `gh workflow run` stays denied outright: a
+  permission glob cannot pin the workflow name;
+- adds `~/Development/**/.git/worktrees` to the sandbox's writable paths so the factory can
+  create item worktrees. Tradeoff: sandboxed commands can then write any repo's worktree
+  metadata (including per-worktree config) under `~/Development`; narrow the glob to the repos
+  you run `/factory` on if that matters on a machine;
 - adds the factory exception to the `autoMode.soft_deny` "never merge" rule;
 - patches the autonomy guard to allow only a standalone, unquoted
   `gh pr merge factory/<name> --merge --delete-branch --match-head-commit <sha>` and
-  `gh pr ready factory/<name>`, then self-tests that everything else is still denied;
+  `gh pr ready factory/<name>`, with the SHA pin required on every merge, then self-tests that
+  everything else (an unpinned merge included) is still denied;
 - adds the `/factory exception` paragraph to `~/.claude/CLAUDE.md`, or rewrites an older
   `--squash` form to `--merge`.
 
@@ -44,6 +50,7 @@ Restart Claude Code afterwards.
 | Check | Why | How |
 |---|---|---|
 | NetNerd-Ventures repo on forge-ci `gates.yml` + `open-pr.yml` `@v1` | CI and PR opening | Already true for pipeline repos |
+| `open-pr.yml` triggers on `push` | The factory opens PRs by pushing; `gh workflow run` (dispatch-only repos) is denied | `on:` block of `.github/workflows/open-pr.yml` |
 | Repo variable `PIPELINE_ENABLED=true` | `open-pr.yml` opens the factory PR; pipeline repos cannot `gh pr create` (guard rule 5) | `gh variable list` |
 | forge-ci ruleset on the base branch | Without required checks the item stops at `factory:needs-human` | `gh api repos/<owner>/<repo>/rulesets --jq '.[].name'`; else run forge-ci `scripts/apply-rulesets.sh` (private repos: `--no-merge-queue`) |
 | Ruleset allows the merge method | forge-ci rulesets allow only `merge`, so the factory merges with `--merge` | Nothing to do on forge-ci rulesets |
