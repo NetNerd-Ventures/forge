@@ -31,12 +31,15 @@ jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" '
   # gh workflow run stays denied outright (an earlier version narrowed it; restore it): a glob
   # cannot pin the workflow name, so dispatch-only repos need a push trigger on open-pr.yml.
   .permissions.deny |= (map(select(. != "Bash(gh pr merge*)" and . != "Bash(gh pr ready*)"))
-    + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)"] | unique)
-  | .permissions.allow |= (map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)")) + [
+    # deny beats allow: no refspec (factory/x:main) or force (+factory/x) can ride the push allow
+    + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)",
+       "Bash(git push*:*)", "Bash(git push*+*)"] | unique)
+  | .permissions.allow |= (map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)"
+                                      and . != "Bash(gh pr comment *)" and . != "Bash(gh pr edit *)")) + [
        "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)",
        "Bash(git push -u origin factory/*)", "Bash(git push origin factory/*)",
        "Bash(gh issue create *)", "Bash(gh issue edit *)", "Bash(gh issue comment *)", "Bash(gh issue close *)",
-       "Bash(gh label create *)", "Bash(gh pr comment *)", "Bash(gh pr edit *)"] | unique)
+       "Bash(gh label create *)", "Bash(gh pr comment factory/*)"] | unique)
   # an earlier version wrote the exception sentence with --squash; replace it as well
   | .autoMode.soft_deny |= map(if . == $old or (startswith($old) and test("Exception \\(Andy, 2026-11-19\\)")) then $new else . end)
   | .sandbox.filesystem.allowWrite |= (. + ["~/Development/**/.git/worktrees"] | unique)

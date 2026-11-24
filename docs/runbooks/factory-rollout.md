@@ -30,7 +30,9 @@ It is idempotent and backs up every file it touches. It:
 
 - narrows the `gh pr merge` / `gh pr ready` denies in `~/.claude/settings.json` and allows the
   factory's own `gh` and `git push` commands. `gh workflow run` stays denied outright: a
-  permission glob cannot pin the workflow name;
+  permission glob cannot pin the workflow name. `git push` with a refspec (`:`) or a force `+`
+  is denied, so `factory/x:main` cannot ride the push allow; side effect: pushing to a URL remote
+  (`https://...`) is denied too, so push to named remotes;
 - adds `~/Development/**/.git/worktrees` to the sandbox's writable paths so the factory can
   create item worktrees. Tradeoff: sandboxed commands can then write any repo's worktree
   metadata (including per-worktree config) under `~/Development`; narrow the glob to the repos
