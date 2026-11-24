@@ -65,6 +65,7 @@ merge exception, so it denies every factory commit and merge. The smoke run hit 
 | Ruleset allows the merge method | forge-ci rulesets allow only `merge`, so the factory merges with `--merge` | Nothing to do on forge-ci rulesets |
 | Non-Supabase repo | `gates.yml` fails migration drift without migrations | `has-migrations: false` in the `gates` caller |
 | Repo outside `~/Development` | The sandbox grant covers only `~/Development/**/.git/worktrees`; elsewhere `git worktree add` fails ("could not create directory of '.git/worktrees/...'") | Add `<repo>/.git/worktrees` to `sandbox.filesystem.allowWrite` in `~/.claude/settings.json` |
+| `~/worktrees` writable from the repo's session | Item checkouts and `.factory-bodies/` live under `~/worktrees/`; a session started in the repo's main checkout may not be allowed to write there | `~/worktrees` in `sandbox.filesystem.allowWrite` or `permissions.additionalDirectories`; check with a test write to a new file under `~/worktrees` before the first run |
 | Labels | Factory stages are tracked as `factory:*` labels | None: the skill creates them on first run |
 
 Two-tier repos: the factory targets the integration branch, whose ruleset still requires an

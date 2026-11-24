@@ -136,7 +136,7 @@ async function runItem(it) {
 
     const plan = reviewPlan(M, intake)
     const rounds = []
-    let findings = [], verdict, lastFail = null
+    let findings = [], verdict, lastFail = null, reviewedHead = null
     for (;;) {
       round++
       const fixing = round > 1
@@ -152,6 +152,8 @@ async function runItem(it) {
         verdict = { pass: false, advisory: [], blocking: [block(`build failed: ${fail}`)] }
       } else {
         await setLabel(`review.r${round}`, 'factory:review', `factory: review round ${round}`, 'Review')
+        // The commit the reviewers see; the merge pin must equal it (a reviewer must not commit).
+        reviewedHead = (await must(`head.r${round}`, `run git -C ${it.worktree} rev-parse HEAD ${STANDALONE} and return the 40-character SHA it prints, alone, in detail`, 'Review')).detail.trim()
         const results = await parallel(plan.map(p => () => p.skip
           ? Promise.resolve({ pass: true, checked: SKIP, findings: [] })
           : agent(fill(P[`review-${p.kind}`], v), { label: `review-${p.kind}#${it.issue}.r${round}`, phase: 'Review', schema: REVIEW, model: p.model })))
@@ -173,6 +175,7 @@ async function runItem(it) {
     // Pin the merge to the commit the final review round passed on (TOCTOU guard).
     const sha = (await must('sha', `run git -C ${it.worktree} rev-parse HEAD ${STANDALONE} and return the 40-character SHA it prints, alone, in detail`, 'PR')).detail.trim()
     if (!SHA_RE.test(sha)) throw new Stop('ops sha returned an invalid commit SHA')
+    if (sha !== reviewedHead) throw new Stop(`HEAD moved after review: reviewed ${reviewedHead}, now ${sha}`)
 
     await setLabel('pr-label', 'factory:pr', `factory: opening PR after ${round} round(s)`, 'PR')
     await must('push', `run git push -u origin ${it.branch} ${STANDALONE}`, 'PR')

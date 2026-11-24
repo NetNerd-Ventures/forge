@@ -88,9 +88,9 @@ Run steps 1–2, then run `git worktree list --porcelain`. Each entry is a `work
 
 If the issue is labelled `factory:rejected`: `git worktree remove <path>`; leave the label.
 
-Otherwise, if the PR is `MERGED` or the issue is `CLOSED`:
+Otherwise, if the PR is `MERGED`:
 
 1. `git worktree remove <path>`.
 2. `gh issue edit <N> --add-label factory:merged`, then, in a separate command, `gh issue edit <N> --remove-label <previous>` for the other `factory:*` label it carried (skip if it already had `factory:merged`).
 
-Do not run `git branch -D`. The merge's `--delete-branch` already removed the remote branch; leave any local branch for the user. Leave worktrees whose PR is still open.
+Do not run `git branch -D`. The merge's `--delete-branch` already removed the remote branch; leave any local branch for the user. Leave every other worktree (PR open, closed unmerged, or missing, even when the issue is closed) for the user.

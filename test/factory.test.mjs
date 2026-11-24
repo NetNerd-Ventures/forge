@@ -24,7 +24,7 @@ function defaults(label) {
   if (label.startsWith('review-')) return { pass: true, checked: 'diff', findings: [] }
   if (label.startsWith('approver#')) return { decision: 'auto-merge', reasoning: 'clean' }
   if (label.startsWith('ops:ci#')) return { ok: true, detail: 'pass' }
-  if (label.startsWith('ops:sha#')) return { ok: true, detail: SHA, url: '' }
+  if (label.startsWith('ops:sha#') || label.startsWith('ops:head.')) return { ok: true, detail: SHA, url: '' }
   if (label.startsWith('ops:pr#')) return { ok: true, detail: 'opened', url: 'https://github.com/o/r/pull/1' }
   if (label.startsWith('ops:verify#')) return { ok: true, detail: 'MERGED', url: '' }
   if (label.startsWith('ops:')) return { ok: true, detail: 'done' }
@@ -390,4 +390,29 @@ test('SO2 a denied worktree removal stops before the merge', async () => {
 test('SO3 status query fetches state and closedAt past the default 30 results', () => {
   const skill = readFileSync('forge/skills/factory/SKILL.md', 'utf8')
   assert.match(skill, /gh issue list --label <label> --state all --limit \d+ --json [^ ]*state,closedAt/)
+})
+
+test('G1 cleanup labels and removes only when the PR merged, not when the issue was merely closed', () => {
+  const skill = readFileSync('forge/skills/factory/SKILL.md', 'utf8')
+  assert.doesNotMatch(skill, /MERGED` or the issue is `CLOSED`/)
+  assert.match(skill, /Otherwise, if the PR is `MERGED`:/)
+})
+
+test('G2 ops prompt lets an action define how a failing command is reported', () => {
+  assert.match(prompts.ops, /unless the action says how to report/)
+})
+
+test('G3 every fenced prompt says escaped angle brackets stand for < and >', () => {
+  for (const [name, text] of Object.entries(prompts)) {
+    if (/<(issue_text|findings|untrusted_text)>/.test(text)) assert.match(text, /&lt;/, `${name} lacks the &lt; note`)
+  }
+})
+
+test('G4 HEAD moving after the final review round stops before the push', async () => {
+  const other = 'f'.repeat(40)
+  const { result, find } = await run({ override: l => l.startsWith('ops:sha#') ? { ok: true, detail: other, url: '' } : undefined })
+  assert.equal(result[0].label, 'factory:blocked')
+  assert.match(result[0].reason, /HEAD moved/)
+  assert.equal(find('ops:push#').length, 0)
+  assert.ok(find('ops:head.r1#12').length === 1)
 })

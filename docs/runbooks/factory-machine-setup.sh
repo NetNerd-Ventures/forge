@@ -23,33 +23,7 @@ for f in "$S" "$G" "$C"; do [ -f "$f" ] || { echo "missing $f"; exit 1; }; cp "$
 
 MERGE_FORM='gh pr merge factory/<name> --merge --delete-branch --match-head-commit <sha>'
 
-# 1-3. settings.json
-OLD_SOFT='Never merge a pull request, enable auto-merge, mark a draft PR ready for review, or approve a PR; PRs stay draft until Andy says ship for that PR.'
-NEW_SOFT="$OLD_SOFT Exception (Andy, 2026-11-19): the /factory skill may mark ready and merge its own factory/* PRs with a standalone \`gh pr ready factory/<name>\` / \`$MERGE_FORM\` (pinned to the reviewed commit) after its Approver approved and required checks passed."
-tmp="$S.tmp.$$"
-jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" '
-  # gh workflow run stays denied outright (an earlier version narrowed it; restore it): a glob
-  # cannot pin the workflow name, so dispatch-only repos need a push trigger on open-pr.yml.
-  # No git push allow: a glob * crosses spaces and flags, so `git push -u origin factory/*` would
-  # also admit `factory/x:main`, `--mirror`, `-uf` ...; the push goes through the auto-mode
-  # judgment instead. gh pr merge/ready factory/* are safe as allows because the autonomy guard
-  # fullmatches them. Push allows and push denies written by earlier versions are removed.
-  .permissions.deny |= (map(select(. as $r | ["Bash(gh pr merge*)", "Bash(gh pr ready*)",
-       "Bash(git push*:*)", "Bash(git push*+*)", "Bash(git push* --*)", "Bash(git push* -f*)",
-       "Bash(git push* -d*)"] | index($r) | not))
-    + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)"] | unique)
-  | .permissions.allow |= (map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)"
-                                      and . != "Bash(gh pr comment *)" and . != "Bash(gh pr edit *)"
-                                      and . != "Bash(git push -u origin factory/*)" and . != "Bash(git push origin factory/*)")) + [
-       "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)",
-       "Bash(gh issue create *)", "Bash(gh issue edit *)", "Bash(gh issue comment *)", "Bash(gh issue close *)",
-       "Bash(gh label create *)", "Bash(gh pr comment factory/*)"] | unique)
-  # an earlier version wrote the exception sentence with --squash; replace it as well
-  | .autoMode.soft_deny |= map(if . == $old or (startswith($old) and test("Exception \\(Andy, 2026-11-19\\)")) then $new else . end)
-  | .sandbox.filesystem.allowWrite |= (. + ["~/Development/**/.git/worktrees"] | unique)
-' "$S" > "$tmp" && mv "$tmp" "$S"
-echo "settings.json updated; factory soft_deny sentences: $(jq '[.autoMode.soft_deny[] | select(test("factory"))] | length' "$S")"
-
+# Guard first: settings.json is narrowed only after the patched guard passes its self-test.
 # 4. autonomy_guard.py
 python3 - "$G" <<'PY'
 import sys
@@ -119,6 +93,33 @@ check $'gh pr merge\nfactory/x' deny
 check 'gh pr merge factory/x --auto' deny
 check 'gh pr merge factory/../x' deny
 [ "$FAILED" = 0 ] || { echo "guard self-test failed: restore $G.bak.$ts"; exit 1; }
+
+# 1-3. settings.json
+OLD_SOFT='Never merge a pull request, enable auto-merge, mark a draft PR ready for review, or approve a PR; PRs stay draft until Andy says ship for that PR.'
+NEW_SOFT="$OLD_SOFT Exception (Andy, 2026-11-19): the /factory skill may mark ready and merge its own factory/* PRs with a standalone \`gh pr ready factory/<name>\` / \`$MERGE_FORM\` (pinned to the reviewed commit) after its Approver approved and required checks passed."
+tmp="$S.tmp.$$"
+jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" '
+  # gh workflow run stays denied outright (an earlier version narrowed it; restore it): a glob
+  # cannot pin the workflow name, so dispatch-only repos need a push trigger on open-pr.yml.
+  # No git push allow: a glob * crosses spaces and flags, so `git push -u origin factory/*` would
+  # also admit `factory/x:main`, `--mirror`, `-uf` ...; the push goes through the auto-mode
+  # judgment instead. gh pr merge/ready factory/* are safe as allows because the autonomy guard
+  # fullmatches them. Push allows and push denies written by earlier versions are removed.
+  .permissions.deny |= (map(select(. as $r | ["Bash(gh pr merge*)", "Bash(gh pr ready*)",
+       "Bash(git push*:*)", "Bash(git push*+*)", "Bash(git push* --*)", "Bash(git push* -f*)",
+       "Bash(git push* -d*)"] | index($r) | not))
+    + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)"] | unique)
+  | .permissions.allow |= (map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)"
+                                      and . != "Bash(gh pr comment *)" and . != "Bash(gh pr edit *)"
+                                      and . != "Bash(git push -u origin factory/*)" and . != "Bash(git push origin factory/*)")) + [
+       "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)",
+       "Bash(gh issue create *)", "Bash(gh issue edit *)", "Bash(gh issue comment *)", "Bash(gh issue close *)",
+       "Bash(gh label create *)", "Bash(gh pr comment factory/*)"] | unique)
+  # an earlier version wrote the exception sentence with --squash; replace it as well
+  | .autoMode.soft_deny |= map(if . == $old or (startswith($old) and test("Exception \\(Andy, 2026-11-19\\)")) then $new else . end)
+  | .sandbox.filesystem.allowWrite |= (. + ["~/Development/**/.git/worktrees"] | unique)
+' "$S" > "$tmp" && mv "$tmp" "$S"
+echo "settings.json updated; factory soft_deny sentences: $(jq '[.autoMode.soft_deny[] | select(test("factory"))] | length' "$S")"
 
 # 5. CLAUDE.md ship-rule exception
 python3 - "$C" "$MERGE_FORM" <<'PY'
