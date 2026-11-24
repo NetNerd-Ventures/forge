@@ -5,7 +5,7 @@
 # file it touches as <file>.bak.<timestamp>.
 #
 #   1. settings.json  permissions: swap the blanket gh pr merge/ready + workflow-run denies for
-#                     narrow ones; allow the factory's own gh/git commands.
+#                     narrow ones; allow the factory's own gh commands (no git push allow).
 #   2. settings.json  autoMode.soft_deny: carve the factory out of the "never merge" rule.
 #   3. settings.json  sandbox.filesystem.allowWrite: git worktree metadata under ~/Development.
 #   4. autonomy_guard.py: exempt ONLY a standalone, unquoted `gh pr merge|ready factory/<name>`
@@ -30,17 +30,18 @@ tmp="$S.tmp.$$"
 jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" '
   # gh workflow run stays denied outright (an earlier version narrowed it; restore it): a glob
   # cannot pin the workflow name, so dispatch-only repos need a push trigger on open-pr.yml.
-  .permissions.deny |= (map(select(. != "Bash(gh pr merge*)" and . != "Bash(gh pr ready*)"))
-    # deny beats allow, and a glob * crosses spaces: the factory push uses only -u, so deny any
-    # refspec (factory/x:main), force (+ref, -f), delete (-d) and every long option
-    # (--force, --delete, --mirror, --all, --tags, --prune ...) so none can ride the push allow.
-    + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)",
+  # No git push allow: a glob * crosses spaces and flags, so `git push -u origin factory/*` would
+  # also admit `factory/x:main`, `--mirror`, `-uf` ...; the push goes through the auto-mode
+  # judgment instead. gh pr merge/ready factory/* are safe as allows because the autonomy guard
+  # fullmatches them. Push allows and push denies written by earlier versions are removed.
+  .permissions.deny |= (map(select(. as $r | ["Bash(gh pr merge*)", "Bash(gh pr ready*)",
        "Bash(git push*:*)", "Bash(git push*+*)", "Bash(git push* --*)", "Bash(git push* -f*)",
-       "Bash(git push* -d*)"] | unique)
+       "Bash(git push* -d*)"] | index($r) | not))
+    + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)"] | unique)
   | .permissions.allow |= (map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)"
-                                      and . != "Bash(gh pr comment *)" and . != "Bash(gh pr edit *)")) + [
+                                      and . != "Bash(gh pr comment *)" and . != "Bash(gh pr edit *)"
+                                      and . != "Bash(git push -u origin factory/*)" and . != "Bash(git push origin factory/*)")) + [
        "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)",
-       "Bash(git push -u origin factory/*)", "Bash(git push origin factory/*)",
        "Bash(gh issue create *)", "Bash(gh issue edit *)", "Bash(gh issue comment *)", "Bash(gh issue close *)",
        "Bash(gh label create *)", "Bash(gh pr comment factory/*)"] | unique)
   # an earlier version wrote the exception sentence with --squash; replace it as well

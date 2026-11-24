@@ -29,13 +29,12 @@ bash docs/runbooks/factory-machine-setup.sh
 It is idempotent and backs up every file it touches. It:
 
 - narrows the `gh pr merge` / `gh pr ready` denies in `~/.claude/settings.json` and allows the
-  factory's own `gh` and `git push` commands. `gh workflow run` stays denied outright: a
-  permission glob cannot pin the workflow name. `git push` with a refspec (`:`), `+`, `-f`, `-d`
-  or any long option (`--force`, `--delete`, `--mirror`, `--all`, `--tags`, ...) is denied, so
-  nothing can ride the `git push -u origin factory/*` allow. Side effects on that machine: a
-  URL remote (`https://...`) and long-option pushes (`--set-upstream`, `--force-with-lease`)
-  are denied for every session; use `-u` and named remotes. The server-side ruleset on the base
-  branch (deletion, non-fast-forward, PR required) is the backstop for an extra refspec;
+  factory's own `gh` commands. `gh workflow run` stays denied outright: a permission glob
+  cannot pin the workflow name. There is deliberately **no** `git push` allow: a glob would also
+  admit `factory/x:main`, `--mirror` or `-uf`, so the factory's `git push -u origin factory/<name>`
+  goes through auto mode's normal judgment, the forge guard still blocks force pushes, and the
+  base branch's ruleset (deletion, non-fast-forward, PR required) is the server-side backstop.
+  If auto mode refuses the push, the item stops at `factory:blocked` with the denial;
 - adds `~/Development/**/.git/worktrees` to the sandbox's writable paths so the factory can
   create item worktrees. Tradeoff: sandboxed commands can then write any repo's worktree
   metadata (including per-worktree config) under `~/Development`; narrow the glob to the repos
