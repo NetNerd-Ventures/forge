@@ -3,7 +3,7 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-11-24 by Claude Code (feat/factory smoke fixes, 1.4.0 release prep)
+**Last updated:** 2026-11-26 by Claude Code (docs/factory-pipeline-enabled)
 **Last pruned:** 2026-11-24
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
@@ -20,7 +20,11 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `feat/factory` → forge 1.4.0 (draft PR open; Andy merges, then installs per `docs/runbooks/factory-rollout.md`).**
+- **Draft branch `docs/factory-pipeline-enabled`:** the factory skill and rollout runbook said push
+  mode needs `PIPELINE_ENABLED=true`. forge-ci `open-pr.yml` @v1 opens the PR on push whenever the
+  `forge-ci-app` secrets are present; `PIPELINE_ENABLED` only gates its auto-merge step, which the
+  factory does not use. Docs only, no version bump.
+- **`feat/factory` → forge 1.4.0, merged as PR #5 (`c72161a`); install per `docs/runbooks/factory-rollout.md`.**
   `/factory` is a skill plus saved Workflow (`forge/workflows/factory-run.js`, run as
   `forge:factory-run`) plus stage prompts and `forge/skills/factory/stages/models.json`. It takes
   issues or feature text through intake, design, build, five parallel reviews with a capped
