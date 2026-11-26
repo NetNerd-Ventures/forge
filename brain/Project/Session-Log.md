@@ -1,5 +1,14 @@
 # Session Log
 
+## 2026-11-26 — Claude Code — `docs/factory-pipeline-enabled`
+
+- Corrected the `PIPELINE_ENABLED` prerequisite in `forge/skills/factory/SKILL.md` and
+  `docs/runbooks/factory-rollout.md`: forge-ci `open-pr.yml` @v1 gates only auto-merge on it
+  (PR step conditions on the app secrets). Found while checking netnerd-revival
+  (`PIPELINE_ENABLED=false`, PR opening unaffected).
+- STATE.md: `feat/factory` marked merged (#5).
+- Next: Andy reviews the draft PR; no release needed (docs only).
+
 ## 2026-11-24 — Claude Code — `feat/factory` (forge 1.4.0)
 
 - Re-smoke: #6 reached PR #8 with CI green and approver auto-merge, but the merge was denied by the installed 1.3.0 guard (no factory exception yet); #7 rejected as a duplicate.
