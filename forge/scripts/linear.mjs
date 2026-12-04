@@ -21,6 +21,7 @@
 //                  integration or external user, and every description or title edit in its history
 //                  was made by a present, active, non-guest actor (null actor = untrusted). Grouped
 //                  entries must also list editors (descriptionUpdatedBy), all active non-guest.
+//                  App accounts (User.app) never count as members; an edit with a botActor is untrusted.
 //                  Also untrusted: integration source, Asks requester, or created from a comment.
 //                  Limits: deleted users may be absent from descriptionUpdatedBy, and the check is
 //                  only as complete as the history Linear keeps.
@@ -53,7 +54,12 @@ async function gql(operationName, query, variables = {}) {
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
   const body = await res.json().catch(() => { throw new Error('invalid JSON response') })
-  if (body.errors?.length) throw new Error(body.errors.map(e => e.message).join('; '))
+  if (body.errors?.length) {
+    const msg = body.errors.map(e => String(e.message)).join('; ').replace(/\s+/g, ' ')
+    throw new Error(key ? msg.replaceAll(key, '[redacted]') : msg)
+  }
+  // every mutation selects `success`; false means the write did not happen
+  for (const [field, v] of Object.entries(body.data ?? {})) if (v?.success === false) throw new Error(`${field} failed`)
   return body.data
 }
 
@@ -65,7 +71,7 @@ async function fetchIssue(id) {
   assertId(id)
   const { issue } = await gql('Issue', `query Issue($id: String!) { issue(id: $id) {
     id identifier title description url completedAt canceledAt team { id }
-    state { type } labels { nodes { id name } } creator { active guest } botActor { id } externalUserCreator { id }
+    state { type } labels { nodes { id name } } creator { active guest app } botActor { id } externalUserCreator { id }
     integrationSourceType asksExternalUserRequester { id } sourceComment { id } } }`, { id })
   if (!issue) throw new Error(`issue not found: ${id}`)
   return issue
@@ -130,15 +136,15 @@ const commands = {
   },
   async trusted(_, id) {
     const i = await fetchIssue(id)
-    const ok = u => u && u.active && !u.guest
+    const ok = u => u && u.active && !u.guest && !u.app
     if (!ok(i.creator) || i.botActor || i.externalUserCreator || i.integrationSourceType
       || i.asksExternalUserRequester || i.sourceComment) return 'untrusted'
     const history = await pages('IssueHistory', `query IssueHistory($id: String!, $after: String) {
       issue(id: $id) { history(first: 100, after: $after, includeArchived: true) {
-        nodes { updatedDescription fromTitle toTitle actor { active guest } descriptionUpdatedBy { active guest } } pageInfo { hasNextPage endCursor } } } }`,
+        nodes { updatedDescription fromTitle toTitle actor { active guest app } botActor { id } descriptionUpdatedBy { active guest app } } pageInfo { hasNextPage endCursor } } } }`,
     { id }, d => d.issue.history)
     const titled = h => h.fromTitle != null || h.toTitle != null
-    return history.every(h => (!h.updatedDescription && !titled(h)) || (ok(h.actor)
+    return history.every(h => (!h.updatedDescription && !titled(h)) || (ok(h.actor) && !h.botActor
       && (!h.updatedDescription || (h.descriptionUpdatedBy?.length > 0 && h.descriptionUpdatedBy.every(ok))))) ? 'trusted' : 'untrusted'
   },
   async create(o) {
@@ -146,7 +152,7 @@ const commands = {
     const description = await bodyFile(o['body-file'])
     const input = { teamId: await teamId(key), title, description }
     const { issueCreate } = await gql('IssueCreate', `mutation IssueCreate($input: IssueCreateInput!) {
-      issueCreate(input: $input) { issue { identifier url } } }`, { input })
+      issueCreate(input: $input) { success issue { identifier url } } }`, { input })
     return { id: issueCreate.issue.identifier, url: issueCreate.issue.url }
   },
   async 'ensure-labels'(o, ...names) {

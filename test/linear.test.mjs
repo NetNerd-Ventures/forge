@@ -439,3 +439,44 @@ test('label applies the add before the remove', () => withStub({
   const ops = s.requests.map(q => q.body.operationName).filter(o => o.startsWith('IssueAdd') || o.startsWith('IssueRemove'))
   assert.deepEqual(ops, ['IssueAddLabel', 'IssueRemoveLabel'])
 }))
+
+// ---- second-opinion hardening ----
+test('trusted: app accounts are never trusted creators or editors', async () => {
+  const APP = { active: true, guest: false, app: true }
+  assert.equal((await verdict({ creator: APP })).out, 'untrusted')
+  const { out, s } = await verdict({}, () => histPage([edit(MEMBER, [MEMBER, APP])]))
+  assert.equal(out, 'untrusted')
+  const q = s.requests.find(r => r.body.operationName === 'IssueHistory').body.query
+  assert.match(q, /actor \{ active guest app \}/)
+  assert.match(q, /descriptionUpdatedBy \{ active guest app \}/)
+  assert.equal((await verdict({}, () => histPage([edit(APP)]))).out, 'untrusted')
+  assert.equal((await verdict({}, () => histPage([{ updatedDescription: false, fromTitle: 'a', toTitle: 'b', actor: APP }]))).out, 'untrusted')
+})
+
+test('trusted: bot-performed title or description edits are untrusted', async () => {
+  const bot = { botActor: { id: 'b1' } }
+  assert.equal((await verdict({}, () => histPage([{ ...edit(MEMBER), ...bot }]))).out, 'untrusted')
+  assert.equal((await verdict({}, () => histPage([{ updatedDescription: false, fromTitle: 'a', toTitle: 'b', actor: MEMBER, ...bot }]))).out, 'untrusted')
+  assert.equal((await verdict({}, () => histPage([{ updatedDescription: false, actor: MEMBER, ...bot }]))).out, 'trusted')
+})
+
+test('a mutation reporting success:false fails and stops the label swap', () => withStub({
+  ...labelIssue(['factory:intake']),
+  TeamLabels: () => labelPage([L('factory:design'), L('factory:intake')]),
+  IssueAddLabel: () => ({ data: { issueAddLabel: { success: false } } }),
+  IssueRemoveLabel: () => ({ data: { issueRemoveLabel: { success: true } } }),
+}, ['label', 'ENG-123', '--add', 'factory:design', '--remove', 'factory:intake'], (r, s) => {
+  assert.equal(r.code, 1)
+  assert.equal(r.stderr, 'linear: issueAddLabel failed\n')
+  assert.equal(s.requests.filter(q => q.body.operationName === 'IssueRemoveLabel').length, 0)
+}))
+
+test('GraphQL error text is single-line and never echoes the key', async () => {
+  const s = await stub({ Viewer: () => ({ errors: [{ message: `bad\nkey ${KEY}` }, { message: 'two' }] }) })
+  try {
+    const r = await cli(['whoami'], { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: s.url } })
+    assert.equal(r.code, 1)
+    assert.equal(r.stderr, 'linear: bad key [redacted]; two\n')
+    noLeak(r)
+  } finally { s.close() }
+})

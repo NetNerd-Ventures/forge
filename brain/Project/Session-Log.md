@@ -1,5 +1,12 @@
 # Session Log
 
+## 2026-12-04 — Claude Code (Opus 5.5) — `feat/factory-linear` (forge 1.5.0)
+
+- Final whole-branch review fixes: title edits checked by `trusted`, cleanup closes the Linear issue after a human merge, workflow rejects ids outside the configured team, skill relies on `whoami` exit 2 for a missing key.
+- `/second-opinion` (Codex; Grok clean on `linear.mjs`): `trusted` now rejects app accounts (`User.app`) and bot-performed edits (`IssueHistory.botActor`); mutations that return `success:false` fail; GraphQL error text is single-line with the key redacted.
+- Andy said ship: PR to `main`, merge, tag `v1.5.0`.
+- Next: `/plugin marketplace update andybass-forge`, `/plugin update forge`, then the live Linear smoke in the plan's post-merge section.
+
 ## 2026-12-03 — Claude Code (Opus 5.5 controller, subagent-driven development) — `feat/factory-linear` (forge 1.5.0)
 
 - Added Linear as an optional `/factory` issue provider: `forge/scripts/linear.mjs` CLI, provider-aware `factory-run.js`, Linear branches in the factory skill; GitHub stays the default.

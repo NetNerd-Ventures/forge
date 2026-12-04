@@ -117,7 +117,7 @@ the raw response body if it could echo the request) and exits non-zero.
 | `comment <ID> --body-file <path>` | `commentCreate` with the file's markdown | `{ok:true}` |
 | `close <ID>` | move to the team's first workflow state of type `completed` | `{state}` |
 | `list --team <KEY> --label <name>` | issues with that label | array shaped like the `gh issue list --json` output the status dashboard already uses (`number`→`id`, plus `title,labels,updatedAt,url,state,closedAt`) |
-| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null); every description or title edit in the issue history (`actor` and all `descriptionUpdatedBy`) made by an active, non-guest member (title edits have `actor` only) | prints `trusted` or `untrusted`, exit 0 either way |
+| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null); every description or title edit in the issue history (`actor` and all `descriptionUpdatedBy`) made by an active, non-guest member, not an app account (`User.app`), with no edit `botActor` (title edits have `actor` only) | prints `trusted` or `untrusted`, exit 0 either way |
 
 - Free text (title for `create`, all bodies) arrives only via `--title` from the skill
   (not from an ops agent) or `--body-file`; ops agents never put issue text on a command line.
@@ -201,7 +201,8 @@ the raw response body if it could echo the request) and exits non-zero.
   `trusted` also fails when `botActor`, `externalUserCreator`, `integrationSourceType`,
   `asksExternalUserRequester` or `sourceComment` is set, or on any description or title edit (archived
   history included, plus every user in `descriptionUpdatedBy`) by someone who is not an
-  active, non-guest member. The skill runs `view` before `trusted`, so the text used is the
+  active, non-guest member, by an app account (`User.app`), or with a `botActor` on the edit
+  (added 2026-12-04 from /second-opinion). The skill runs `view` before `trusted`, so the text used is the
   text checked.
 
 ## Calls I made (Andy to check)
