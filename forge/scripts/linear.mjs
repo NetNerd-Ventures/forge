@@ -16,7 +16,10 @@
 //   whoami         verify the key works (query Viewer); prints {"ok":true}, nothing about the user.
 //   view <ID>      issue as {id,title,body,url,state:OPEN|CLOSED,closedAt,labels:[name],
 //                  creator:{active,guest}|null}. CLOSED = workflow state completed/canceled.
-//   trusted <ID>   prints `trusted` (creator active and not guest) or `untrusted`; exit 0 either way.
+//   trusted <ID>   prints `trusted` or `untrusted`; exit 0 either way. Trusted only when the
+//                  creator is present, active and not guest, the issue was not created by an
+//                  integration or external user, and every description edit in its history was
+//                  made by a present, active, non-guest actor (null actor = untrusted).
 //
 //   create --team <KEY> --title <t> --body-file <path>   -> {id,url}
 //   ensure-labels --team <KEY> <name>...   create missing team labels (workspace labels count as present) -> {created:[name]}
@@ -58,7 +61,7 @@ async function fetchIssue(id) {
   assertId(id)
   const { issue } = await gql('Issue', `query Issue($id: String!) { issue(id: $id) {
     id identifier title description url completedAt canceledAt team { id }
-    state { type } labels { nodes { id name } } creator { active guest } } }`, { id })
+    state { type } labels { nodes { id name } } creator { active guest } botActor { id } externalUserCreator { id } } }`, { id })
   if (!issue) throw new Error(`issue not found: ${id}`)
   return issue
 }
@@ -121,8 +124,14 @@ const commands = {
     }
   },
   async trusted(_, id) {
-    const c = (await fetchIssue(id)).creator
-    return c && c.active && !c.guest ? 'trusted' : 'untrusted'
+    const i = await fetchIssue(id)
+    const ok = u => u && u.active && !u.guest
+    if (!ok(i.creator) || i.botActor || i.externalUserCreator) return 'untrusted'
+    const history = await pages('IssueHistory', `query IssueHistory($id: String!, $after: String) {
+      issue(id: $id) { history(first: 100, after: $after) {
+        nodes { updatedDescription actor { active guest } } pageInfo { hasNextPage endCursor } } } }`,
+    { id }, d => d.issue.history)
+    return history.every(h => !h.updatedDescription || ok(h.actor)) ? 'trusted' : 'untrusted'
   },
   async create(o) {
     const key = teamKey(o.team), title = need(o.title, 'title')
@@ -148,8 +157,9 @@ const commands = {
     return { created }
   },
   async label(o, id) {
-    const i = await fetchIssue(id)
     const add = labelName(need(o.add, 'add')), remove = o.remove && labelName(o.remove)
+    if (add === remove) throw new UsageError('--add and --remove name the same label')
+    const i = await fetchIssue(id)
     const mut = (op, field, labelId) => gql(op, `mutation ${op}($id: String!, $labelId: String!) {
       ${field}(id: $id, labelId: $labelId) { success } }`, { id: i.id, labelId })
     let labels = i.labels.nodes
@@ -159,8 +169,9 @@ const commands = {
       inn = (await teamLabels(i.team.id)).find(l => l.name === add)
       if (!inn) throw new Error(`label not found: ${add}`)
     }
-    if (out) { await mut('IssueRemoveLabel', 'issueRemoveLabel', out.id); labels = labels.filter(l => l !== out) }
+    // add first: a crash between the two never leaves the issue with neither label
     if (inn) { await mut('IssueAddLabel', 'issueAddLabel', inn.id); labels = [...labels, inn] }
+    if (out) { await mut('IssueRemoveLabel', 'issueRemoveLabel', out.id); labels = labels.filter(l => l !== out) }
     return { labels: labels.map(l => l.name) }
   },
   async comment(o, id) {

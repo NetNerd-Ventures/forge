@@ -150,6 +150,20 @@ test('view rejects a malformed id before any request', async () => {
   }
 })
 
+const histPage = (nodes, next) => ({ data: { issue: { history: { nodes, pageInfo: { hasNextPage: !!next, endCursor: next ?? null } } } } })
+const edit = actor => ({ updatedDescription: true, actor })
+const MEMBER = { active: true, guest: false }
+// Runs `trusted` with the given issue overrides and IssueHistory handler; returns the verdict and stub.
+const verdict = async (o, history = () => histPage([])) => {
+  const s = await stub({ Issue: () => ({ data: { issue: issue(o) } }), IssueHistory: history })
+  try {
+    const r = await cli(['trusted', 'ENG-123'], { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: s.url } })
+    noLeak(r)
+    assert.equal(r.code, 0, r.stderr)
+    return { out: r.stdout.trim(), s }
+  } finally { s.close() }
+}
+
 test('trusted: active non-guest creator only', async () => {
   const cases = [
     [{ active: true, guest: false }, 'trusted'],
@@ -157,12 +171,36 @@ test('trusted: active non-guest creator only', async () => {
     [{ active: false, guest: false }, 'untrusted'],
     [null, 'untrusted'],
   ]
-  for (const [creator, want] of cases) {
-    await withIssue({ creator }, ['trusted', 'ENG-123'], r => {
-      assert.equal(r.code, 0)
-      assert.equal(r.stdout.trim(), want)
-    })
+  for (const [creator, want] of cases) assert.equal((await verdict({ creator })).out, want)
+})
+
+test('trusted: integration or external-user creation is untrusted without a history query', async () => {
+  for (const o of [{ botActor: { id: 'b1' } }, { externalUserCreator: { id: 'e1' } }]) {
+    const { out, s } = await verdict(o)
+    assert.equal(out, 'untrusted')
+    assert.equal(s.requests.filter(q => q.body.operationName === 'IssueHistory').length, 0)
   }
+})
+
+test('trusted: description edits need an active non-guest actor', async () => {
+  const cases = [
+    [edit(MEMBER), 'trusted'],
+    [edit({ active: true, guest: true }), 'untrusted'],
+    [edit({ active: false, guest: false }), 'untrusted'],
+    [edit(null), 'untrusted'],
+    [{ updatedDescription: false, actor: { active: true, guest: true } }, 'trusted'],
+    [{ updatedDescription: false, actor: null }, 'trusted'],
+  ]
+  for (const [entry, want] of cases) assert.equal((await verdict({}, () => histPage([entry]))).out, want)
+})
+
+test('trusted: pages history to the end and sees a bad edit on page 2', async () => {
+  const { out, s } = await verdict({}, v => v.after ? histPage([edit({ active: true, guest: true })]) : histPage([edit(MEMBER)], 'c1'))
+  assert.equal(out, 'untrusted')
+  const h = s.requests.filter(q => q.body.operationName === 'IssueHistory')
+  assert.equal(h.length, 2)
+  assert.equal(h[0].body.variables.id, 'ENG-123')
+  assert.equal(h[1].body.variables.after, 'c1')
 })
 
 // ---- Task 3: write and list commands ----
@@ -359,4 +397,29 @@ test('list pages and maps state', () => {
 test('view of a missing issue says issue not found', () => withStub({ Issue: () => ({ data: { issue: null } }) }, ['view', 'ENG-404'], r => {
   assert.equal(r.code, 1)
   assert.equal(r.stderr, 'linear: issue not found: ENG-404\n')
+}))
+
+test('label usage errors send zero requests', async () => {
+  for (const [args, msg] of [
+    [['label', 'ENG-123'], 'linear: missing --add\n'],
+    [['label', 'ENG-123', '--add', 'Bad Name'], 'linear: invalid label name: Bad Name\n'],
+    [['label', 'ENG-123', '--add', 'ok', '--remove', 'Bad Name'], 'linear: invalid label name: Bad Name\n'],
+    [['label', 'ENG-123', '--add', 'same', '--remove', 'same'], 'linear: --add and --remove name the same label\n'],
+  ]) {
+    await withStub(labelIssue([]), args, (r, s) => {
+      assert.equal(r.code, 1)
+      assert.equal(r.stderr, msg)
+      assert.equal(s.requests.length, 0)
+    })
+  }
+})
+
+test('label applies the add before the remove', () => withStub({
+  ...labelIssue(['factory:intake']),
+  TeamLabels: () => labelPage([L('factory:design')]),
+  IssueAddLabel: () => ({ data: { issueAddLabel: { success: true } } }),
+  IssueRemoveLabel: () => ({ data: { issueRemoveLabel: { success: true } } }),
+}, ['label', 'ENG-123', '--add', 'factory:design', '--remove', 'factory:intake'], (r, s) => {
+  const ops = s.requests.map(q => q.body.operationName).filter(o => o.startsWith('IssueAdd') || o.startsWith('IssueRemove'))
+  assert.deepEqual(ops, ['IssueAddLabel', 'IssueRemoveLabel'])
 }))
