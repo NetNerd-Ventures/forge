@@ -21,7 +21,7 @@
 - Branch regex `^factory\/([0-9]+|[a-z][a-z0-9]*-[0-9]+)-[a-z0-9-]+$`; Linear branch `factory/eng-123-<slug>`, worktree `$HOME/worktrees/<repo-name>-factory-eng-123`.
 - PR body opener: GitHub `Closes #12`, Linear `Fixes ENG-123`.
 - State mapping: `CLOSED` when Linear state type is `completed` or `canceled`, else `OPEN`; `closedAt = completedAt ?? canceledAt`.
-- Trust: creator present, `active`, not `guest` → `trusted`; anything else → `untrusted`.
+- Trust: creator present, `active`, not `guest`, no integration/external-user creator, and every description edit in history by an active non-guest actor → `trusted`; anything else → `untrusted` (hardened in Task 3b).
 - Linear labels: exact-name match on labels visible to the team (team or workspace) counts as present; create missing ones at team level.
 - Labels (exact, 12): `factory:intake`, `factory:design`, `factory:build`, `factory:review`, `factory:fix`, `factory:pr`, `factory:approval`, `factory:merged`, `factory:rejected`, `factory:blocked`, `factory:needs-human`, `factory:approved-merge`.
 - GitHub mode stays behaviourally identical; all 44 existing `test/factory.test.mjs` tests keep passing.
@@ -120,6 +120,26 @@
 - [ ] **Step 4: Run** `node --test test/linear.test.mjs`. Expected: PASS.
 - [ ] **Step 5: Gate** `make verify` → `0 failed`.
 - [ ] **Step 6: Commit** `feat(factory): linear.mjs create, labels, comment, close, list`.
+
+### Task 3b: Harden `trusted` against description edits and integration creators
+
+Added 2026-12-03 after a security review of Task 2; Andy chose to harden.
+
+**Files:**
+- Modify: `forge/scripts/linear.mjs`
+- Test: `test/linear.test.mjs`
+
+**Interfaces:**
+- Consumes: Task 2 `trusted`, `fetchIssue`; Task 1 `stub`, `cli`.
+- Produces: `trusted <ID>` keeps its output contract (`trusted`/`untrusted`, exit 0 either way) with the stricter rule from Global Constraints. The history check uses its own named operation, `IssueHistory`, paged to the end.
+
+- [ ] **Step 1: Verify the schema** by read-only introspection: the issue fields that mark an integration or external-user creator, the issue-history connection, and the history-entry fields that flag a description change and name its actor. Record the names in the task report.
+- [ ] **Step 2: Write failing tests:** an integration-created issue → `untrusted`. An external-user-created issue → `untrusted`. A description edit by a guest, by an inactive user, or with a null actor → `untrusted`. A description edit by an active member → `trusted`. A non-description history entry by a guest → `trusted`. A history list spanning two pages with the bad edit on page 2 → `untrusted`. The fake key never appears in stdout or stderr.
+- [ ] **Step 3: Run** `node --test test/linear.test.mjs`. Expected: new tests FAIL.
+- [ ] **Step 4: Implement.**
+- [ ] **Step 5: Run** `node --test test/linear.test.mjs`. Expected: PASS.
+- [ ] **Step 6: Gate** `make verify` → `0 failed`.
+- [ ] **Step 7: Commit** `fix(factory): linear trusted checks description editors and integrations`.
 
 ### Task 4: Workflow and stage prompts are provider-aware
 

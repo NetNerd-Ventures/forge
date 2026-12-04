@@ -117,7 +117,7 @@ the raw response body if it could echo the request) and exits non-zero.
 | `comment <ID> --body-file <path>` | `commentCreate` with the file's markdown | `{ok:true}` |
 | `close <ID>` | move to the team's first workflow state of type `completed` | `{state}` |
 | `list --team <KEY> --label <name>` | issues with that label | array shaped like the `gh issue list --json` output the status dashboard already uses (`number`→`id`, plus `title,labels,updatedAt,url,state,closedAt`) |
-| `trusted <ID>` | creator exists, `active`, not `guest` | prints `trusted` or `untrusted`, exit 0 either way |
+| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user; every description edit in the issue history made by an active, non-guest member | prints `trusted` or `untrusted`, exit 0 either way |
 
 - Free text (title for `create`, all bodies) arrives only via `--title` from the skill
   (not from an ops agent) or `--body-file`; ops agents never put issue text on a command line.
@@ -194,14 +194,18 @@ the raw response body if it could echo the request) and exits non-zero.
   existing callers and fixtures stay valid.
 - **State mapping** for `view` and `list`: `state` is `CLOSED` when the Linear state type
   is `completed` or `canceled`, else `OPEN`; `closedAt` is `completedAt ?? canceledAt`.
-- **Trust check scope:** creator only, mirroring the GitHub check (which also ignores later
-  edits by others).
+- **Trust check scope:** creator plus description editors. Amended 2026-12-03 (Andy, after a
+  security review): GitHub's creator-only check is safe because only write-access users can
+  edit someone else's issue body, but Linear lets guests and other members edit any
+  description, and integration-created issues can show an active member as creator. So
+  `trusted` also fails on an integration/external-user creator or on any description edit
+  by an actor who is not an active, non-guest member.
 
 ## Calls I made (Andy to check)
 
 - Config location and shape (`factory.issues.provider/team`).
 - `LINEAR_API_KEY` personal key as the auth mechanism.
-- Trust = creator is an active, non-guest workspace member; no creator = untrusted.
+- Trust = creator is an active, non-guest workspace member, the issue was not created by an integration or external user, and every description edit was made by such a member; no creator = untrusted (amended 2026-12-03).
 - Labels are created at team level, not workspace level.
 - `issue` becomes a string id in the workflow args (mechanical change to GitHub mode too).
 
