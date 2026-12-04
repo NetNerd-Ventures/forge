@@ -13,7 +13,12 @@
 // Exit codes: 0 ok, 1 API or usage error, 2 LINEAR_API_KEY not set.
 //
 // Commands:
-//   whoami   verify the key works (query Viewer); prints {"ok":true}, nothing about the user.
+//   whoami         verify the key works (query Viewer); prints {"ok":true}, nothing about the user.
+//   view <ID>      issue as {id,title,body,url,state:OPEN|CLOSED,closedAt,labels:[name],
+//                  creator:{active,guest}|null}. CLOSED = workflow state completed/canceled.
+//   trusted <ID>   prints `trusted` (creator active and not guest) or `untrusted`; exit 0 either way.
+//
+// <ID> is a Linear identifier such as ENG-123 (validated before any request).
 //
 // Every request carries a named GraphQL operation (operationName) so the test
 // stub can route on it.
@@ -28,11 +33,24 @@ async function gql(operationName, query, variables = {}) {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: key },
     body: JSON.stringify({ query, variables, operationName }),
+    signal: AbortSignal.timeout(30000),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  const body = await res.json()
+  const body = await res.json().catch(() => { throw new Error('invalid JSON response') })
   if (body.errors?.length) throw new Error(body.errors.map(e => e.message).join('; '))
   return body.data
+}
+
+function assertId(id) {
+  if (!/^[A-Z][A-Z0-9]*-[0-9]+$/.test(id ?? '')) throw new UsageError(`invalid issue id: ${id}`)
+}
+
+async function fetchIssue(id) {
+  assertId(id)
+  const { issue } = await gql('Issue', `query Issue($id: String!) { issue(id: $id) {
+    identifier title description url completedAt canceledAt
+    state { type } labels { nodes { name } } creator { active guest } } }`, { id })
+  return issue
 }
 
 // Dispatch table: later tasks add subcommands here.
@@ -41,17 +59,33 @@ const commands = {
     await gql('Viewer', 'query Viewer { viewer { id } }')
     return { ok: true }
   },
+  async view(id) {
+    const i = await fetchIssue(id)
+    const closed = ['completed', 'canceled'].includes(i.state.type)
+    return {
+      id: i.identifier, title: i.title, body: i.description ?? '', url: i.url,
+      state: closed ? 'CLOSED' : 'OPEN',
+      closedAt: closed ? (i.completedAt ?? i.canceledAt ?? null) : null,
+      labels: i.labels.nodes.map(l => l.name),
+      creator: i.creator ? { active: i.creator.active, guest: i.creator.guest } : null,
+    }
+  },
+  async trusted(id) {
+    const c = (await fetchIssue(id)).creator
+    return c && c.active && !c.guest ? 'trusted' : 'untrusted'
+  },
 }
 
 async function main() {
   const { positionals } = parseArgs({ allowPositionals: true, strict: false })
-  const [cmd] = positionals
+  const [cmd, ...args] = positionals
   if (!Object.hasOwn(commands, cmd ?? '')) throw new UsageError(`unknown command${cmd ? `: ${cmd}` : ''}`)
   if (!process.env.LINEAR_API_KEY) {
     process.stderr.write('linear: LINEAR_API_KEY is not set\n')
     process.exit(2)
   }
-  console.log(JSON.stringify(await commands[cmd]()))
+  const out = await commands[cmd](...args)
+  console.log(typeof out === 'string' ? out : JSON.stringify(out))
 }
 
 main().catch(e => {

@@ -68,7 +68,7 @@ test('HTTP 500 and 429 fail cleanly', async () => {
     try {
       const r = await cli(['whoami'], { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: s.url } })
       assert.equal(r.code, 1)
-      assert.match(r.stderr, /^linear: HTTP (500|429)/)
+      assert.match(r.stderr, new RegExp(`^linear: HTTP ${status}`))
       noLeak(r)
     } finally { s.close() }
   }
@@ -89,4 +89,78 @@ test('unknown command', async () => {
   assert.equal(r.code, 1)
   assert.match(r.stderr, /^linear: unknown command/)
   noLeak(r)
+})
+
+test('non-JSON 200 body fails cleanly', async () => {
+  const server = http.createServer((req, res) => { req.resume(); res.end('<html>nope') })
+  await new Promise(r => server.listen(0, '127.0.0.1', r))
+  try {
+    const r = await cli(['whoami'], { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: `http://127.0.0.1:${server.address().port}/graphql` } })
+    assert.equal(r.code, 1)
+    assert.equal(r.stderr, 'linear: invalid JSON response\n')
+    noLeak(r)
+  } finally { server.close() }
+})
+
+const issue = (o = {}) => ({
+  identifier: 'ENG-123', title: 'T', description: 'D', url: 'https://linear.app/x/issue/ENG-123',
+  state: { type: 'started' }, completedAt: null, canceledAt: null,
+  labels: { nodes: [{ name: 'factory:build' }, { name: 'bug' }] },
+  creator: { active: true, guest: false }, ...o,
+})
+const withIssue = async (o, args, fn) => {
+  const s = await stub({ Issue: () => ({ data: { issue: issue(o) } }) })
+  try {
+    const r = await cli(args, { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: s.url } })
+    noLeak(r)
+    await fn(r, s)
+  } finally { s.close() }
+}
+
+test('view maps an issue', () => withIssue({}, ['view', 'ENG-123'], r => {
+  assert.equal(r.code, 0)
+  assert.deepEqual(JSON.parse(r.stdout), {
+    id: 'ENG-123', title: 'T', body: 'D', url: 'https://linear.app/x/issue/ENG-123', state: 'OPEN', closedAt: null,
+    labels: ['factory:build', 'bug'], creator: { active: true, guest: false },
+  })
+}))
+
+test('view with null description returns empty body', () => withIssue({ description: null }, ['view', 'ENG-123'], r => {
+  assert.equal(JSON.parse(r.stdout).body, '')
+}))
+
+test('view maps completed and canceled to CLOSED', async () => {
+  await withIssue({ state: { type: 'completed' }, completedAt: 'X' }, ['view', 'ENG-123'], r => {
+    const v = JSON.parse(r.stdout)
+    assert.equal(v.state, 'CLOSED'); assert.equal(v.closedAt, 'X')
+  })
+  await withIssue({ state: { type: 'canceled' }, canceledAt: 'Y' }, ['view', 'ENG-123'], r => {
+    const v = JSON.parse(r.stdout)
+    assert.equal(v.state, 'CLOSED'); assert.equal(v.closedAt, 'Y')
+  })
+})
+
+test('view rejects a malformed id before any request', async () => {
+  for (const id of ['eng-123', '123', 'ENG-12a']) {
+    await withIssue({}, ['view', id], (r, s) => {
+      assert.equal(r.code, 1)
+      assert.equal(r.stderr, `linear: invalid issue id: ${id}\n`)
+      assert.equal(s.requests.length, 0)
+    })
+  }
+})
+
+test('trusted: active non-guest creator only', async () => {
+  const cases = [
+    [{ active: true, guest: false }, 'trusted'],
+    [{ active: true, guest: true }, 'untrusted'],
+    [{ active: false, guest: false }, 'untrusted'],
+    [null, 'untrusted'],
+  ]
+  for (const [creator, want] of cases) {
+    await withIssue({ creator }, ['trusted', 'ENG-123'], r => {
+      assert.equal(r.code, 0)
+      assert.equal(r.stdout.trim(), want)
+    })
+  }
 })
