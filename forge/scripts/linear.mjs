@@ -21,7 +21,8 @@
 //                  integration or external user, and every description or title edit in its history
 //                  was made by a present, active, non-guest actor (null actor = untrusted). Grouped
 //                  entries must also list editors (descriptionUpdatedBy), all active non-guest.
-//                  App accounts (User.app) never count as members; an edit with a botActor is untrusted.
+//                  Creator and every editor must also be members of the issue's team (Team.members);
+//                  app accounts (User.app) never count; an edit with a botActor is untrusted.
 //                  Also untrusted: integration source, Asks requester, or created from a comment.
 //                  Limits: deleted users may be absent from descriptionUpdatedBy, and the check is
 //                  only as complete as the history Linear keeps.
@@ -71,7 +72,7 @@ async function fetchIssue(id) {
   assertId(id)
   const { issue } = await gql('Issue', `query Issue($id: String!) { issue(id: $id) {
     id identifier title description url completedAt canceledAt team { id }
-    state { type } labels { nodes { id name } } creator { active guest app } botActor { id } externalUserCreator { id }
+    state { type } labels { nodes { id name } } creator { id active guest app } botActor { id } externalUserCreator { id }
     integrationSourceType asksExternalUserRequester { id } sourceComment { id } } }`, { id })
   if (!issue) throw new Error(`issue not found: ${id}`)
   return issue
@@ -136,12 +137,17 @@ const commands = {
   },
   async trusted(_, id) {
     const i = await fetchIssue(id)
-    const ok = u => u && u.active && !u.guest && !u.app
-    if (!ok(i.creator) || i.botActor || i.externalUserCreator || i.integrationSourceType
+    if (!i.creator || i.botActor || i.externalUserCreator || i.integrationSourceType
       || i.asksExternalUserRequester || i.sourceComment) return 'untrusted'
+    // members of the issue's team stand in for GitHub's write-access check
+    const team = new Set((await pages('TeamMembers', `query TeamMembers($teamId: String!, $after: String) {
+      team(id: $teamId) { members(first: 100, after: $after) { nodes { id } pageInfo { hasNextPage endCursor } } } }`,
+    { teamId: i.team.id }, d => d.team.members)).map(u => u.id))
+    const ok = u => u && u.active && !u.guest && !u.app && team.has(u.id)
+    if (!ok(i.creator)) return 'untrusted'
     const history = await pages('IssueHistory', `query IssueHistory($id: String!, $after: String) {
       issue(id: $id) { history(first: 100, after: $after, includeArchived: true) {
-        nodes { updatedDescription fromTitle toTitle actor { active guest app } botActor { id } descriptionUpdatedBy { active guest app } } pageInfo { hasNextPage endCursor } } } }`,
+        nodes { updatedDescription fromTitle toTitle actor { id active guest app } botActor { id } descriptionUpdatedBy { id active guest app } } pageInfo { hasNextPage endCursor } } } }`,
     { id }, d => d.issue.history)
     const titled = h => h.fromTitle != null || h.toTitle != null
     return history.every(h => (!h.updatedDescription && !titled(h)) || (ok(h.actor) && !h.botActor

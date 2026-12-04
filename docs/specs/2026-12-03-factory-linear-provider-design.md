@@ -117,7 +117,7 @@ the raw response body if it could echo the request) and exits non-zero.
 | `comment <ID> --body-file <path>` | `commentCreate` with the file's markdown | `{ok:true}` |
 | `close <ID>` | move to the team's first workflow state of type `completed` | `{state}` |
 | `list --team <KEY> --label <name>` | issues with that label | array shaped like the `gh issue list --json` output the status dashboard already uses (`number`→`id`, plus `title,labels,updatedAt,url,state,closedAt`) |
-| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null); every description or title edit in the issue history (`actor` and all `descriptionUpdatedBy`) made by an active, non-guest member, not an app account (`User.app`), with no edit `botActor` (title edits have `actor` only) | prints `trusted` or `untrusted`, exit 0 either way |
+| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null); every description or title edit in the issue history (`actor` and all `descriptionUpdatedBy`) made by an active, non-guest member of the issue's team (`Team.members`), not an app account (`User.app`), with no edit `botActor` (title edits have `actor` only) | prints `trusted` or `untrusted`, exit 0 either way |
 
 - Free text (title for `create`, all bodies) arrives only via `--title` from the skill
   (not from an ops agent) or `--body-file`; ops agents never put issue text on a command line.
@@ -202,14 +202,16 @@ the raw response body if it could echo the request) and exits non-zero.
   `asksExternalUserRequester` or `sourceComment` is set, or on any description or title edit (archived
   history included, plus every user in `descriptionUpdatedBy`) by someone who is not an
   active, non-guest member, by an app account (`User.app`), or with a `botActor` on the edit
-  (added 2026-12-04 from /second-opinion). The skill runs `view` before `trusted`, so the text used is the
+  (added 2026-12-04 from /second-opinion), or by anyone, creator included, who is not a member
+  of the issue's team: team membership stands in for GitHub's write-access check (added
+  2026-12-04 after the PR #7 security review; Andy's call). The skill runs `view` before `trusted`, so the text used is the
   text checked.
 
 ## Calls I made (Andy to check)
 
 - Config location and shape (`factory.issues.provider/team`).
 - `LINEAR_API_KEY` personal key as the auth mechanism.
-- Trust = creator is an active, non-guest workspace member, the issue was not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null), and every description or title edit (`actor` and every `descriptionUpdatedBy` user) was made by such a member; deleted users may be absent from grouped entries; no creator = untrusted (amended 2026-12-03).
+- Trust = creator is an active, non-guest, non-app member of the issue's team (team scope added 2026-12-04), the issue was not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null), and every description or title edit (`actor` and every `descriptionUpdatedBy` user) was made by such a member; deleted users may be absent from grouped entries; no creator = untrusted (amended 2026-12-03).
 - Labels are created at team level, not workspace level.
 - `issue` becomes a string id in the workflow args (mechanical change to GitHub mode too).
 

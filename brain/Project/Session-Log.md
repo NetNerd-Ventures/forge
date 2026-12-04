@@ -4,6 +4,7 @@
 
 - Final whole-branch review fixes: title edits checked by `trusted`, cleanup closes the Linear issue after a human merge, workflow rejects ids outside the configured team, skill relies on `whoami` exit 2 for a missing key.
 - `/second-opinion` (Codex; Grok clean on `linear.mjs`): `trusted` now rejects app accounts (`User.app`) and bot-performed edits (`IssueHistory.botActor`); mutations that return `success:false` fail; GraphQL error text is single-line with the key redacted.
+- PR #7 security review: `trusted` now also requires the creator and every editor to be members of the issue's team (`Team.members`), the Linear stand-in for GitHub's write-access check (Andy chose this).
 - Andy said ship: PR to `main`, merge, tag `v1.5.0`.
 - Next: `/plugin marketplace update andybass-forge`, `/plugin update forge`, then the live Linear smoke in the plan's post-merge section.
 

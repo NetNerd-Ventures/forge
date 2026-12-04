@@ -106,7 +106,7 @@ const issue = (o = {}) => ({
   identifier: 'ENG-123', title: 'T', description: 'D', url: 'https://linear.app/x/issue/ENG-123',
   state: { type: 'started' }, completedAt: null, canceledAt: null,
   labels: { nodes: [{ name: 'factory:build' }, { name: 'bug' }] },
-  creator: { active: true, guest: false }, ...o,
+  creator: { id: 'u1', active: true, guest: false }, team: { id: 'team-1' }, ...o,
 })
 const withIssue = async (o, args, fn) => {
   const s = await stub({ Issue: () => ({ data: { issue: issue(o) } }) })
@@ -152,10 +152,11 @@ test('view rejects a malformed id before any request', async () => {
 
 const histPage = (nodes, next) => ({ data: { issue: { history: { nodes, pageInfo: { hasNextPage: !!next, endCursor: next ?? null } } } } })
 const edit = (actor, by = actor ? [actor] : []) => ({ updatedDescription: true, actor, descriptionUpdatedBy: by })
-const MEMBER = { active: true, guest: false }
+const MEMBER = { id: 'u1', active: true, guest: false }
+const memberPage = (ids, next) => ({ data: { team: { members: { nodes: ids.map(id => ({ id })), pageInfo: { hasNextPage: !!next, endCursor: next ?? null } } } } })
 // Runs `trusted` with the given issue overrides and IssueHistory handler; returns the verdict and stub.
-const verdict = async (o, history = () => histPage([])) => {
-  const s = await stub({ Issue: () => ({ data: { issue: issue(o) } }), IssueHistory: history })
+const verdict = async (o, history = () => histPage([]), members = () => memberPage(['u1'])) => {
+  const s = await stub({ Issue: () => ({ data: { issue: issue(o) } }), IssueHistory: history, TeamMembers: members })
   try {
     const r = await cli(['trusted', 'ENG-123'], { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: s.url } })
     noLeak(r)
@@ -166,7 +167,7 @@ const verdict = async (o, history = () => histPage([])) => {
 
 test('trusted: active non-guest creator only', async () => {
   const cases = [
-    [{ active: true, guest: false }, 'trusted'],
+    [MEMBER, 'trusted'],
     [{ active: true, guest: true }, 'untrusted'],
     [{ active: false, guest: false }, 'untrusted'],
     [null, 'untrusted'],
@@ -442,13 +443,13 @@ test('label applies the add before the remove', () => withStub({
 
 // ---- second-opinion hardening ----
 test('trusted: app accounts are never trusted creators or editors', async () => {
-  const APP = { active: true, guest: false, app: true }
+  const APP = { id: 'u1', active: true, guest: false, app: true }
   assert.equal((await verdict({ creator: APP })).out, 'untrusted')
   const { out, s } = await verdict({}, () => histPage([edit(MEMBER, [MEMBER, APP])]))
   assert.equal(out, 'untrusted')
   const q = s.requests.find(r => r.body.operationName === 'IssueHistory').body.query
-  assert.match(q, /actor \{ active guest app \}/)
-  assert.match(q, /descriptionUpdatedBy \{ active guest app \}/)
+  assert.match(q, /actor \{ id active guest app \}/)
+  assert.match(q, /descriptionUpdatedBy \{ id active guest app \}/)
   assert.equal((await verdict({}, () => histPage([edit(APP)]))).out, 'untrusted')
   assert.equal((await verdict({}, () => histPage([{ updatedDescription: false, fromTitle: 'a', toTitle: 'b', actor: APP }]))).out, 'untrusted')
 })
@@ -479,4 +480,18 @@ test('GraphQL error text is single-line and never echoes the key', async () => {
     assert.equal(r.stderr, 'linear: bad key [redacted]; two\n')
     noLeak(r)
   } finally { s.close() }
+})
+
+test('trusted: creator and every editor must be members of the issue team', async () => {
+  const OUT = { id: 'u9', active: true, guest: false }
+  assert.equal((await verdict({ creator: OUT })).out, 'untrusted')
+  assert.equal((await verdict({}, () => histPage([edit(MEMBER, [MEMBER, OUT])]))).out, 'untrusted')
+  assert.equal((await verdict({}, () => histPage([edit(OUT)]))).out, 'untrusted')
+  assert.equal((await verdict({}, () => histPage([{ updatedDescription: false, fromTitle: 'a', toTitle: 'b', actor: OUT }]))).out, 'untrusted')
+  const { out, s } = await verdict({ creator: OUT }, undefined, v => v.after ? memberPage(['u9']) : memberPage(['u1'], 'm1'))
+  assert.equal(out, 'trusted')
+  const m = s.requests.filter(q => q.body.operationName === 'TeamMembers')
+  assert.equal(m.length, 2)
+  assert.equal(m[0].body.variables.teamId, 'team-1')
+  assert.equal(m[1].body.variables.after, 'm1')
 })

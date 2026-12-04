@@ -23,7 +23,7 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 - **`feat/factory-linear` -> forge 1.5.0 (shipping: PR to `main`, tag `v1.5.0`):** Linear as an optional `/factory` issue
   provider (`.forge/config.json` `factory.issues`; GitHub stays default). `forge/scripts/linear.mjs`,
   provider-aware `factory-run.js` and skill; trust check hardened (creator, bot/integration markers,
-  all description and title editors must be active non-guest, non-app members; bot-performed edits fail). Spec
+  all description and title editors must be active non-guest, non-app members of the team; bot-performed edits fail). Spec
   `docs/specs/2026-12-03-factory-linear-provider-design.md`; plan
   `docs/plans/2026-12-03-factory-linear-provider.md` (Tasks 1-6 done, final review and `/second-opinion` fixes in). **Open:** plugin install on each
   machine, then Andy's live smoke on `NetNerd-Ventures/factory-sandbox` with `LINEAR_API_KEY` set
