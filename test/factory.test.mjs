@@ -11,6 +11,12 @@ const models = JSON.parse(readFileSync(`${STAGES}/models.json`, 'utf8'))
 const prompts = Object.fromEntries(readdirSync(STAGES).filter(f => f.endsWith('.md'))
   .map(f => [f.slice(0, -3), readFileSync(`${STAGES}/${f}`, 'utf8')]))
 
+const litem = (id = 'ENG-123', extra = {}) => ({
+  issue: id, title: 'Add widget', body: 'Make a widget', branch: `factory/${id.toLowerCase()}-add-widget`,
+  worktree: `/wt/r-factory-${id.toLowerCase()}`, force: false, ...extra,
+})
+const LIN = { provider: 'linear', team: 'ENG', cli: '/p/linear.mjs' }
+
 const SHA = '0123456789abcdef0123456789abcdef01234567'
 const item = (n = 12, extra = {}) => ({
   issue: n, title: `Add widget ${n}`, body: 'Make a widget', branch: `factory/${n}-add-widget`,
@@ -32,7 +38,7 @@ function defaults(label) {
 }
 
 // override(label, prompt, opts, calls) returns a value, or undefined to use the default.
-async function run({ items = [item()], override = () => undefined, promptsOver = {}, openPr = 'gh', repo = 'o/r', base = 'main', rawArgs } = {}) {
+async function run({ items = [item()], override = () => undefined, promptsOver = {}, openPr = 'gh', repo = 'o/r', base = 'main', rawArgs, issues } = {}) {
   const body = readFileSync(SCRIPT, 'utf8').replace('export const meta', 'const meta')
   const calls = []
   const agent = async (prompt, opts = {}) => {
@@ -51,7 +57,7 @@ async function run({ items = [item()], override = () => undefined, promptsOver =
     return out
   }
   const args = rawArgs !== undefined ? rawArgs : { repo, base, pipeline: false, openPr, models,
-    prompts: { ...prompts, ...promptsOver }, items }
+    prompts: { ...prompts, ...promptsOver }, items, ...(issues ? { issues } : {}) }
   const result = await new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', body)(
     agent, parallel, pipeline, () => {}, () => {}, args)
   return { result, calls, find: p => calls.filter(c => c.label.startsWith(p)) }
@@ -415,4 +421,56 @@ test('G4 HEAD moving after the final review round stops before the push', async 
   assert.match(result[0].reason, /HEAD moved/)
   assert.equal(find('ops:push#').length, 0)
   assert.ok(find('ops:head.r1#12').length === 1)
+})
+
+test('L1 linear item runs end to end with linear commands only', async () => {
+  const { result, find, calls } = await run({ items: [litem()], issues: LIN })
+  assert.equal(result[0].label, 'factory:merged')
+  assert.equal(result[0].issue, 'ENG-123')
+  const intake = find('ops:intake#ENG-123')[0].prompt
+  assert.match(intake, /node \/p\/linear\.mjs label ENG-123 --add factory:intake/)
+  assert.match(intake, /node \/p\/linear\.mjs comment ENG-123 --body-file /)
+  assert.doesNotMatch(intake, /label ENG-123 --add factory:intake[^\n]*--remove/)
+  for (const c of calls.filter(c => c.label.startsWith('ops:'))) assert.doesNotMatch(c.prompt, /gh issue/)
+  assert.match(find('ops:close#ENG-123')[0].prompt, /node \/p\/linear\.mjs close ENG-123/)
+  assert.match(find('ops:pr#ENG-123')[0].prompt, /Fixes ENG-123\./)
+  const ip = find('intake#ENG-123')[0].prompt
+  assert.match(ip, /ENG-123/)
+  assert.doesNotMatch(ip, /#ENG-123/)
+})
+
+test('L2 linear label swap removes the previous label in one command', async () => {
+  const { find } = await run({ items: [litem()], issues: LIN })
+  assert.match(find('ops:design#ENG-123')[0].prompt, /--add factory:design --remove factory:intake/)
+})
+
+test('L3 linear item with empty or missing body runs', async () => {
+  for (const body of ['', undefined, null]) {
+    const { result } = await run({ items: [litem('ENG-123', { body })], issues: LIN })
+    assert.equal(result[0].label, 'factory:merged')
+  }
+})
+
+test('L4 invalid issues args block before any agent runs', async () => {
+  const bad = [
+    [item(), { provider: 'jira' }],
+    [litem(), { provider: 'linear', cli: '/p/linear.mjs' }],
+    [litem(), { ...LIN, team: 'eng' }],
+    [litem(), { ...LIN, cli: 'relative/linear.mjs' }],
+    [litem(), { ...LIN, cli: '/p/../linear.mjs' }],
+    [litem('eng-123'), LIN],
+    [litem('OPS-1'), LIN],
+    [item(12, { issue: 'ENG-1' }), undefined],
+  ]
+  for (const [it, issues] of bad) {
+    const { result, calls } = await run({ items: [it], issues })
+    assert.equal(result[0].label, 'factory:blocked')
+    assert.equal(calls.length, 0)
+  }
+})
+
+test('L5 github string id is accepted and keeps gh commands', async () => {
+  const { result, find } = await run({ items: [item('12', { issue: '12' })] })
+  assert.equal(result[0].label, 'factory:merged')
+  assert.match(find('ops:intake#12')[0].prompt, /gh issue edit 12 --add-label factory:intake/)
 })

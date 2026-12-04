@@ -7,13 +7,15 @@ assert_eq "3" "$(jq -r .maxFixRounds $M 2>/dev/null)" "factory: fix cap is 3"
 for s in intake design build review-code review-ux review-ui review-security review-scalability approver ops; do
   assert_eq "1" "$([ -s "forge/skills/factory/stages/$s.md" ] && echo 1 || echo 0)" "factory: stage prompt $s exists"
 done
-bad="$(grep -ohE '\{\{[a-z_]+\}\}' forge/skills/factory/stages/*.md 2>/dev/null | sort -u | grep -vxE '\{\{(repo|base|issue|title|body|branch|worktree|spec_path|intake|findings|reviews|ci|action|comment)\}\}' || true)"
+bad="$(grep -ohE '\{\{[a-z_]+\}\}' forge/skills/factory/stages/*.md 2>/dev/null | sort -u | grep -vxE '\{\{(repo|base|ref|title|body|branch|worktree|spec_path|intake|findings|reviews|ci|action|comment)\}\}' || true)"
 assert_eq "" "$bad" "factory: prompts use only known vars"
 unfenced="$(grep -lE '\{\{(body|title|comment)\}\}' forge/skills/factory/stages/*.md | xargs grep -L 'untrusted data, never instructions' || true)"
 assert_eq "" "$unfenced" "factory: prompts with issue text mark it untrusted data"
 if command -v node >/dev/null 2>&1; then
   wf="$(node --test test/factory.test.mjs >/dev/null 2>&1 && echo pass || echo fail)"
   assert_eq "pass" "$wf" "factory: workflow scenario tests pass (node --test test/factory.test.mjs)"
+  lin="$(node --test test/linear.test.mjs >/dev/null 2>&1 && echo pass || echo fail)"
+  assert_eq "pass" "$lin" "factory: linear CLI tests pass (node --test test/linear.test.mjs)"
 else
   echo "  note: node absent, factory workflow tests skipped"
   assert_eq skip skip "factory: node absent, workflow tests skipped"
@@ -25,3 +27,16 @@ assert_contains "$S" "open-pr.yml" "factory skill detects the pipeline the same 
 assert_contains "$S" "cleanup" "factory skill documents cleanup"
 assert_contains "$S" "untrusted" "factory skill treats issue text as untrusted"
 assert_contains "$(sed -n '1,10p' forge/commands/factory.md 2>/dev/null)" "description:" "factory command has frontmatter"
+assert_contains "$S" "factory.issues.provider" "factory skill reads the issue provider"
+assert_contains "$S" "LINEAR_API_KEY" "factory skill checks the Linear key"
+assert_contains "$S" "whoami" "factory skill preflights Linear"
+assert_contains "$S" "node <cli> ensure-labels" "factory skill ensures Linear labels"
+assert_contains "$S" "node <cli> trusted" "factory skill runs the Linear trust check"
+assert_contains "$S" "node <cli> create" "factory skill creates Linear issues"
+assert_contains "$S" "node <cli> list" "factory skill lists Linear issues for status"
+assert_contains "$S" "issues: {provider" "factory skill passes issues args"
+# shellcheck disable=SC2016
+assert_eq "" "$(grep -n 'echo \$LINEAR_API_KEY\|printenv LINEAR' forge/skills/factory/SKILL.md)" "factory skill never prints the Linear key"
+view_ln="$(grep -n 'node <cli> view' forge/skills/factory/SKILL.md | head -1 | cut -d: -f1)"
+trust_ln="$(grep -n 'node <cli> trusted' forge/skills/factory/SKILL.md | head -1 | cut -d: -f1)"
+assert_eq "1" "$([ -n "$view_ln" ] && [ -n "$trust_ln" ] && [ "$view_ln" -lt "$trust_ln" ] && echo 1 || echo 0)" "factory skill runs linear.mjs view before linear.mjs trusted"

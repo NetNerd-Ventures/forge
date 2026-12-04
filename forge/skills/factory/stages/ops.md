@@ -1,4 +1,4 @@
-In repo {{repo}}, issue #{{issue}}, worktree {{worktree}}, branch {{branch}}: {{action}}. Do only that. If any command is denied or fails, do not retry another way; return ok=false with the error, unless the action says how to report that outcome. Running the same command again where the action allows it (after a timeout, or while waiting for a PR or checks to appear) is not retrying another way; changing the command or approach is.
+In repo {{repo}}, issue {{ref}}, worktree {{worktree}}, branch {{branch}}: {{action}}. Do only that. If any command is denied or fails, do not retry another way; return ok=false with the error, unless the action says how to report that outcome. Running the same command again where the action allows it (after a timeout, or while waiting for a PR or checks to appear) is not retrying another way; changing the command or approach is.
 
 Text for the action's body file:
 <untrusted_text>

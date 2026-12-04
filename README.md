@@ -45,6 +45,25 @@ Upgrading has a **two-level cache** and it will catch you out — see
 | `/catchup` | What you were last doing, what you planned next, and one concrete next action. Works in any git repo, not just forge projects. |
 | `/factory <items> [--force]` | Runs GitHub issues (or quoted feature text) through intake, design, build, five reviews, a fix loop, PR, approver and merge, one worktree per item. `/factory status` shows a dashboard; `/factory cleanup` removes finished worktrees. |
 
+### Factory issue provider
+
+GitHub issues are the default. To track `/factory` work in Linear, add this to the target repo's
+`.forge/config.json` (`provider` defaults to `github`; `team` is the Linear team key and is required in
+Linear mode):
+
+```json
+{ "factory": { "issues": { "provider": "linear", "team": "ENG" } } }
+```
+
+Then `/factory ENG-123`, `/factory 123`, a Linear issue URL or quoted feature text (which creates the
+issue first) all work, with the same `factory:*` labels and stage comments, and `Fixes ENG-123` in the
+PR body. The machine needs the `LINEAR_API_KEY` environment variable (a Linear personal API key; set
+it in your shell profile, never in a repo). `forge/scripts/linear.mjs` is the client; if the Bash
+sandbox is turned back on, allow `api.linear.app`. An issue is trusted only if its creator is an
+active, non-guest member of the configured team (not an app account), it was not created by a bot,
+integration or external user, and every description or title edit was made by such a member and not
+by a bot; otherwise the item is skipped (`--force` overrides the skip).
+
 ## Skills
 
 | Skill | Role |

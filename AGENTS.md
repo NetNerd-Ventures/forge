@@ -46,14 +46,14 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 | Part | Path | Purpose |
 |------|------|---------|
 | marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `andybass-forge` → plugin source `./forge` |
-| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.2.0), author |
+| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.5.0), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
 | skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), vault-sync, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
 | workflows | `forge/workflows/*.js` | `factory-run.js`, invoked as `Workflow({name: "forge:factory-run", args})` by the factory skill |
 | agents | `forge/agents/*.md` | spec-interviewer, supabase-guardian, deploy-verifier, vault-librarian |
 | hooks | `forge/hooks/hooks.json` → `hooks/scripts/{guard,capture-prompt,session-start,post-edit}.sh` | PreToolUse / UserPromptSubmit / SessionStart / PostToolUse / Stop |
 | shared bash | `forge/lib/*.sh` | `config` (.forge JSON accessors), `guardrules` (pure matcher), `hookenv` (sources the rest), `project` (git/fs probes), `recall`, `secrets` (redaction), `stage` (pure stage ladder) |
-| provisioning | `forge/scripts/*.sh` | scaffold, provision-{github,supabase,vercel,common}, adopt-audit, deploy-facts, migration-facts, promote-preflight, vault-bootstrap |
+| provisioning | `forge/scripts/*.sh` | scaffold, provision-{github,supabase,vercel,common}, adopt-audit, deploy-facts, migration-facts, promote-preflight, vault-bootstrap, `linear.mjs` (Node CLI for the factory Linear provider; needs `LINEAR_API_KEY`) |
 | status line | `forge/statusline/` | `forge-statusline.sh` + `install.sh` (copies to `~/.claude/statusline/`) |
 | templates | `forge/templates/repo/` (overlay incl. generated-project `AGENTS.md` + thin `CLAUDE.md`), `forge/templates/vault/` | What `/forge-init` and `/forge-adopt` copy into *target* projects — not this repo's own config |
 | tests | `test/run.sh`, `test/lib.sh`, `test/test_*.sh`, `test/fixtures/` | Dependency-free bash harness |

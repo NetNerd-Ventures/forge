@@ -12,9 +12,11 @@ Execute in order with `/plan-execute`. Each phase ends with something runnable.
 | CI-2 | `completed/2026-09-19-forge-ci-phase-2-plugin.md` | forge plugin: `pipeline` config, caller generation, guard rules, adopt/init/promote changes (done 2026-09-20) |
 | CI-3 | (not written) | retrofits: lolliforce, loom, council, tedx, AIPlatform, netnerd-revival |
 | Factory | `2026-11-19-factory.md` | `/factory`: issue-to-merge workflow with parallel reviews, fix loop and approver (Tasks 0-5 done; live smoke run pending) |
+| Factory-Linear | `2026-12-03-factory-linear-provider.md` | `/factory` Linear issue provider, forge 1.5.0 (Tasks 1-6 done; live Linear smoke pending) |
 
 Spec: `docs/specs/2026-09-05-forge-design.md`
 CI spec: `docs/specs/2026-09-18-forge-ci-pipeline-design.md`
 Factory spec: `docs/specs/2026-11-19-factory-design.md`
+Factory Linear spec: `docs/specs/2026-12-03-factory-linear-provider-design.md`
 
 Finished plans move to `docs/plans/completed/`.

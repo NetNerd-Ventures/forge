@@ -3,7 +3,7 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-11-26 by Claude Code (docs/factory-pipeline-enabled)
+**Last updated:** 2026-12-04 by Claude Code (feat/factory-linear)
 **Last pruned:** 2026-11-24
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
@@ -19,6 +19,15 @@ to a stable path; factory auto-merge guard exception). `AGENTS.md` is the canoni
 context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
+
+- **`feat/factory-linear` -> forge 1.5.0 (shipping: PR to `main`, tag `v1.5.0`):** Linear as an optional `/factory` issue
+  provider (`.forge/config.json` `factory.issues`; GitHub stays default). `forge/scripts/linear.mjs`,
+  provider-aware `factory-run.js` and skill; trust check hardened (creator, bot/integration markers,
+  all description and title editors must be active non-guest, non-app members of the team; bot-performed edits fail). Spec
+  `docs/specs/2026-12-03-factory-linear-provider-design.md`; plan
+  `docs/plans/2026-12-03-factory-linear-provider.md` (Tasks 1-6 done, final review and `/second-opinion` fixes in). **Open:** plugin install on each
+  machine, then Andy's live smoke on `NetNerd-Ventures/factory-sandbox` with `LINEAR_API_KEY` set
+  (post-merge verification in the plan). Feasibility spike passed 2026-12-03 (`whoami` returned `{"ok":true}`).
 
 - **Draft branch `docs/factory-pipeline-enabled`:** the factory skill and rollout runbook said push
   mode needs `PIPELINE_ENABLED=true`. forge-ci `open-pr.yml` @v1 opens the PR on push whenever the
