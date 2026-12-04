@@ -117,7 +117,7 @@ the raw response body if it could echo the request) and exits non-zero.
 | `comment <ID> --body-file <path>` | `commentCreate` with the file's markdown | `{ok:true}` |
 | `close <ID>` | move to the team's first workflow state of type `completed` | `{state}` |
 | `list --team <KEY> --label <name>` | issues with that label | array shaped like the `gh issue list --json` output the status dashboard already uses (`number`→`id`, plus `title,labels,updatedAt,url,state,closedAt`) |
-| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user; every description edit in the issue history made by an active, non-guest member | prints `trusted` or `untrusted`, exit 0 either way |
+| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null); every description edit in the issue history (`actor` and all `descriptionUpdatedBy`) made by an active, non-guest member | prints `trusted` or `untrusted`, exit 0 either way |
 
 - Free text (title for `create`, all bodies) arrives only via `--title` from the skill
   (not from an ops agent) or `--body-file`; ops agents never put issue text on a command line.
@@ -205,7 +205,7 @@ the raw response body if it could echo the request) and exits non-zero.
 
 - Config location and shape (`factory.issues.provider/team`).
 - `LINEAR_API_KEY` personal key as the auth mechanism.
-- Trust = creator is an active, non-guest workspace member, the issue was not created by an integration or external user, and every description edit was made by such a member; no creator = untrusted (amended 2026-12-03).
+- Trust = creator is an active, non-guest workspace member, the issue was not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null), and every description edit (`actor` and every `descriptionUpdatedBy` user) was made by such a member; deleted users may be absent from grouped entries; no creator = untrusted (amended 2026-12-03).
 - Labels are created at team level, not workspace level.
 - `issue` becomes a string id in the workflow args (mechanical change to GitHub mode too).
 

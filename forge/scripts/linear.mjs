@@ -19,7 +19,11 @@
 //   trusted <ID>   prints `trusted` or `untrusted`; exit 0 either way. Trusted only when the
 //                  creator is present, active and not guest, the issue was not created by an
 //                  integration or external user, and every description edit in its history was
-//                  made by a present, active, non-guest actor (null actor = untrusted).
+//                  made by a present, active, non-guest actor (null actor = untrusted). Grouped
+//                  entries must also list editors (descriptionUpdatedBy), all active non-guest.
+//                  Also untrusted: integration source, Asks requester, or created from a comment.
+//                  Limits: deleted users may be absent from descriptionUpdatedBy, and the check is
+//                  only as complete as the history Linear keeps.
 //
 //   create --team <KEY> --title <t> --body-file <path>   -> {id,url}
 //   ensure-labels --team <KEY> <name>...   create missing team labels (workspace labels count as present) -> {created:[name]}
@@ -61,7 +65,8 @@ async function fetchIssue(id) {
   assertId(id)
   const { issue } = await gql('Issue', `query Issue($id: String!) { issue(id: $id) {
     id identifier title description url completedAt canceledAt team { id }
-    state { type } labels { nodes { id name } } creator { active guest } botActor { id } externalUserCreator { id } } }`, { id })
+    state { type } labels { nodes { id name } } creator { active guest } botActor { id } externalUserCreator { id }
+    integrationSourceType asksExternalUserRequester { id } sourceComment { id } } }`, { id })
   if (!issue) throw new Error(`issue not found: ${id}`)
   return issue
 }
@@ -126,12 +131,14 @@ const commands = {
   async trusted(_, id) {
     const i = await fetchIssue(id)
     const ok = u => u && u.active && !u.guest
-    if (!ok(i.creator) || i.botActor || i.externalUserCreator) return 'untrusted'
+    if (!ok(i.creator) || i.botActor || i.externalUserCreator || i.integrationSourceType
+      || i.asksExternalUserRequester || i.sourceComment) return 'untrusted'
     const history = await pages('IssueHistory', `query IssueHistory($id: String!, $after: String) {
-      issue(id: $id) { history(first: 100, after: $after) {
-        nodes { updatedDescription actor { active guest } } pageInfo { hasNextPage endCursor } } } }`,
+      issue(id: $id) { history(first: 100, after: $after, includeArchived: true) {
+        nodes { updatedDescription actor { active guest } descriptionUpdatedBy { active guest } } pageInfo { hasNextPage endCursor } } } }`,
     { id }, d => d.issue.history)
-    return history.every(h => !h.updatedDescription || ok(h.actor)) ? 'trusted' : 'untrusted'
+    return history.every(h => !h.updatedDescription || (ok(h.actor)
+      && h.descriptionUpdatedBy?.length > 0 && h.descriptionUpdatedBy.every(ok))) ? 'trusted' : 'untrusted'
   },
   async create(o) {
     const key = teamKey(o.team), title = need(o.title, 'title')

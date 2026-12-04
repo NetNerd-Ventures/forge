@@ -151,7 +151,7 @@ test('view rejects a malformed id before any request', async () => {
 })
 
 const histPage = (nodes, next) => ({ data: { issue: { history: { nodes, pageInfo: { hasNextPage: !!next, endCursor: next ?? null } } } } })
-const edit = actor => ({ updatedDescription: true, actor })
+const edit = (actor, by = actor ? [actor] : []) => ({ updatedDescription: true, actor, descriptionUpdatedBy: by })
 const MEMBER = { active: true, guest: false }
 // Runs `trusted` with the given issue overrides and IssueHistory handler; returns the verdict and stub.
 const verdict = async (o, history = () => histPage([])) => {
@@ -175,7 +175,8 @@ test('trusted: active non-guest creator only', async () => {
 })
 
 test('trusted: integration or external-user creation is untrusted without a history query', async () => {
-  for (const o of [{ botActor: { id: 'b1' } }, { externalUserCreator: { id: 'e1' } }]) {
+  for (const o of [{ botActor: { id: 'b1' } }, { externalUserCreator: { id: 'e1' } }, { integrationSourceType: 'slack' },
+    { asksExternalUserRequester: { id: 'e2' } }, { sourceComment: { id: 'c1' } }]) {
     const { out, s } = await verdict(o)
     assert.equal(out, 'untrusted')
     assert.equal(s.requests.filter(q => q.body.operationName === 'IssueHistory').length, 0)
@@ -188,6 +189,9 @@ test('trusted: description edits need an active non-guest actor', async () => {
     [edit({ active: true, guest: true }), 'untrusted'],
     [edit({ active: false, guest: false }), 'untrusted'],
     [edit(null), 'untrusted'],
+    [edit(MEMBER, []), 'untrusted'],
+    [edit(MEMBER, [MEMBER, { active: true, guest: true }]), 'untrusted'],
+    [edit(MEMBER, [MEMBER, MEMBER]), 'trusted'],
     [{ updatedDescription: false, actor: { active: true, guest: true } }, 'trusted'],
     [{ updatedDescription: false, actor: null }, 'trusted'],
   ]
@@ -201,6 +205,7 @@ test('trusted: pages history to the end and sees a bad edit on page 2', async ()
   assert.equal(h.length, 2)
   assert.equal(h[0].body.variables.id, 'ENG-123')
   assert.equal(h[1].body.variables.after, 'c1')
+  assert.match(h[0].body.query, /includeArchived: true/)
 })
 
 // ---- Task 3: write and list commands ----
