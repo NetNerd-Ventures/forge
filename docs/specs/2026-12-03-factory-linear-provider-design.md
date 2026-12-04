@@ -198,8 +198,11 @@ the raw response body if it could echo the request) and exits non-zero.
   security review): GitHub's creator-only check is safe because only write-access users can
   edit someone else's issue body, but Linear lets guests and other members edit any
   description, and integration-created issues can show an active member as creator. So
-  `trusted` also fails on an integration/external-user creator or on any description edit
-  by an actor who is not an active, non-guest member.
+  `trusted` also fails when `botActor`, `externalUserCreator`, `integrationSourceType`,
+  `asksExternalUserRequester` or `sourceComment` is set, or on any description edit (archived
+  history included, plus every user in `descriptionUpdatedBy`) by someone who is not an
+  active, non-guest member. The skill runs `view` before `trusted`, so the text used is the
+  text checked.
 
 ## Calls I made (Andy to check)
 

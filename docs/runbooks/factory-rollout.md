@@ -67,6 +67,7 @@ merge exception, so it denies every factory commit and merge. The smoke run hit 
 | Repo outside `~/Development` | The sandbox grant covers only `~/Development/**/.git/worktrees`; elsewhere `git worktree add` fails ("could not create directory of '.git/worktrees/...'") | Add `<repo>/.git/worktrees` to `sandbox.filesystem.allowWrite` in `~/.claude/settings.json` |
 | `~/worktrees` writable from the repo's session | Item checkouts and `.factory-bodies/` live under `~/worktrees/`; a session started in the repo's main checkout may not be allowed to write there | `~/worktrees` in `sandbox.filesystem.allowWrite` or `permissions.additionalDirectories`; check with a test write to a new file under `~/worktrees` before the first run |
 | Labels | Factory stages are tracked as `factory:*` labels | None: the skill creates them on first run |
+| Linear provider (optional) | A repo with `"factory": {"issues": {"provider": "linear", "team": "<KEY>"}}` in `.forge/config.json` needs `LINEAR_API_KEY` set in the session that runs `/factory` | Test only that it is non-empty, never print it; `node <plugin>/scripts/linear.mjs whoami` prints `{"ok":true}`. If the Bash sandbox is on, allow `api.linear.app` |
 
 Two-tier repos: the factory targets the integration branch, whose ruleset still requires an
 approval, so the factory's merge is refused and the item ends at `factory:approved-merge` for a

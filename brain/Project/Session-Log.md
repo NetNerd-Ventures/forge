@@ -1,5 +1,12 @@
 # Session Log
 
+## 2026-12-03 — Claude Code (Opus 5.5 controller, subagent-driven development) — `feat/factory-linear` (forge 1.5.0)
+
+- Added Linear as an optional `/factory` issue provider: `forge/scripts/linear.mjs` CLI, provider-aware `factory-run.js`, Linear branches in the factory skill; GitHub stays the default.
+- Hardened the Linear `trusted` check after a security review: creator and every description editor must be active non-guests, and bot/integration/external-user markers fail it.
+- Bumped plugin to 1.5.0 (manifest and doc test assertions), documented setup in README and the rollout runbook.
+- Next: `/second-opinion`, then a draft PR, then Andy's live smoke test on `NetNerd-Ventures/factory-sandbox`.
+
 ## 2026-11-26 — Claude Code — `docs/factory-pipeline-enabled`
 
 - Corrected the `PIPELINE_ENABLED` prerequisite in `forge/skills/factory/SKILL.md` and
