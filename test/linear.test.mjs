@@ -198,6 +198,17 @@ test('trusted: description edits need an active non-guest actor', async () => {
   for (const [entry, want] of cases) assert.equal((await verdict({}, () => histPage([entry]))).out, want)
 })
 
+test('trusted: title edits need an active non-guest actor', async () => {
+  const title = actor => ({ updatedDescription: false, fromTitle: 'a', toTitle: 'b', actor })
+  const cases = [
+    [title(MEMBER), 'trusted'],
+    [title({ active: true, guest: true }), 'untrusted'],
+    [title({ active: false, guest: false }), 'untrusted'],
+    [title(null), 'untrusted'],
+  ]
+  for (const [entry, want] of cases) assert.equal((await verdict({}, () => histPage([entry]))).out, want)
+})
+
 test('trusted: pages history to the end and sees a bad edit on page 2', async () => {
   const { out, s } = await verdict({}, v => v.after ? histPage([edit({ active: true, guest: true })]) : histPage([edit(MEMBER)], 'c1'))
   assert.equal(out, 'untrusted')

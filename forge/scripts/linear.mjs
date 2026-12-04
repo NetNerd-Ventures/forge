@@ -18,8 +18,8 @@
 //                  creator:{active,guest}|null}. CLOSED = workflow state completed/canceled.
 //   trusted <ID>   prints `trusted` or `untrusted`; exit 0 either way. Trusted only when the
 //                  creator is present, active and not guest, the issue was not created by an
-//                  integration or external user, and every description edit in its history was
-//                  made by a present, active, non-guest actor (null actor = untrusted). Grouped
+//                  integration or external user, and every description or title edit in its history
+//                  was made by a present, active, non-guest actor (null actor = untrusted). Grouped
 //                  entries must also list editors (descriptionUpdatedBy), all active non-guest.
 //                  Also untrusted: integration source, Asks requester, or created from a comment.
 //                  Limits: deleted users may be absent from descriptionUpdatedBy, and the check is
@@ -135,10 +135,11 @@ const commands = {
       || i.asksExternalUserRequester || i.sourceComment) return 'untrusted'
     const history = await pages('IssueHistory', `query IssueHistory($id: String!, $after: String) {
       issue(id: $id) { history(first: 100, after: $after, includeArchived: true) {
-        nodes { updatedDescription actor { active guest } descriptionUpdatedBy { active guest } } pageInfo { hasNextPage endCursor } } } }`,
+        nodes { updatedDescription fromTitle toTitle actor { active guest } descriptionUpdatedBy { active guest } } pageInfo { hasNextPage endCursor } } } }`,
     { id }, d => d.issue.history)
-    return history.every(h => !h.updatedDescription || (ok(h.actor)
-      && h.descriptionUpdatedBy?.length > 0 && h.descriptionUpdatedBy.every(ok))) ? 'trusted' : 'untrusted'
+    const titled = h => h.fromTitle != null || h.toTitle != null
+    return history.every(h => (!h.updatedDescription && !titled(h)) || (ok(h.actor)
+      && (!h.updatedDescription || (h.descriptionUpdatedBy?.length > 0 && h.descriptionUpdatedBy.every(ok))))) ? 'trusted' : 'untrusted'
   },
   async create(o) {
     const key = teamKey(o.team), title = need(o.title, 'title')

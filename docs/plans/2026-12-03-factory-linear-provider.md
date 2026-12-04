@@ -215,4 +215,5 @@ Added 2026-12-03 after a security review of Task 2; Andy chose to harden.
 
 - Set `LINEAR_API_KEY` on the machine; add `"factory": {"issues": {"provider": "linear", "team": "<KEY>"}}` to `NetNerd-Ventures/factory-sandbox`'s `.forge/config.json`.
 - Run `/forge:factory "<small feature>"` there: a Linear issue is created, carries the `factory:*` labels and stage comments, its PR body starts `Fixes <ID>`, and it ends closed with `factory:merged`.
+- An issue whose trusted creator edited its own description must come back `trusted` (`node <cli> trusted <ID>`). If `untrusted`, `descriptionUpdatedBy` is not filled on single edits; relax the check to accept an empty list when `actor` is ok.
 - `/forge:factory status` and `cleanup` show and clear that item.

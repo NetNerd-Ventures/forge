@@ -430,6 +430,7 @@ test('L1 linear item runs end to end with linear commands only', async () => {
   const intake = find('ops:intake#ENG-123')[0].prompt
   assert.match(intake, /node \/p\/linear\.mjs label ENG-123 --add factory:intake/)
   assert.match(intake, /node \/p\/linear\.mjs comment ENG-123 --body-file /)
+  assert.doesNotMatch(intake, /label ENG-123 --add factory:intake[^\n]*--remove/)
   for (const c of calls.filter(c => c.label.startsWith('ops:'))) assert.doesNotMatch(c.prompt, /gh issue/)
   assert.match(find('ops:close#ENG-123')[0].prompt, /node \/p\/linear\.mjs close ENG-123/)
   assert.match(find('ops:pr#ENG-123')[0].prompt, /Fixes ENG-123\./)
@@ -458,6 +459,7 @@ test('L4 invalid issues args block before any agent runs', async () => {
     [litem(), { ...LIN, cli: 'relative/linear.mjs' }],
     [litem(), { ...LIN, cli: '/p/../linear.mjs' }],
     [litem('eng-123'), LIN],
+    [litem('OPS-1'), LIN],
     [item(12, { issue: 'ENG-1' }), undefined],
   ]
   for (const [it, issues] of bad) {

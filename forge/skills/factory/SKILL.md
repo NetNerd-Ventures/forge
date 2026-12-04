@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Run GitHub issues through the factory pipeline (intake, design, build, five reviews, fix loop, PR, approver, merge). Also `status` (dashboard) and `cleanup` (remove finished worktrees). Use when the user says "/factory" or asks to run issues through the factory.
+description: Run GitHub or Linear issues through the factory pipeline (intake, design, build, five reviews, fix loop, PR, approver, merge). Also `status` (dashboard) and `cleanup` (remove finished worktrees). Use when the user says "/factory" or asks to run issues through the factory.
 disable-model-invocation: true
 ---
 
@@ -34,7 +34,7 @@ Invoking `/factory` authorizes only: creating issues, labels and comments; pushi
 
 `jq -r '.factory.issues.provider // "github"' .forge/config.json` (no file: `github`). `github` changes nothing below. `linear` needs `jq -r '.factory.issues.team' .forge/config.json` to match `^[A-Z][A-Z0-9]*$`. Any other provider, or Linear without a valid team: stop before any item (`unsupported issue provider`).
 
-Linear preflight: test `[ -n "$LINEAR_API_KEY" ]` (never echo or print it), then set `cli` = this SKILL.md's directory, up two levels, plus `scripts/linear.mjs`; it must be absolute with no `..` and no `~`. Use that exact string as `cli` in every command and in step 6. Run `node <cli> whoami` (i.e. `node …/scripts/linear.mjs whoami`); it must print `{"ok":true}`. `node <cli>` below means that command. Otherwise stop before any item.
+Linear preflight: set `cli` = this SKILL.md's directory, up two levels, plus `scripts/linear.mjs`; it must be absolute with no `..` and no `~`. Use that exact string as `cli` in every command and in step 6. Run `node <cli> whoami` (i.e. `node …/scripts/linear.mjs whoami`); `node <cli>` below means that command. If it does not print `{"ok":true}`, stop before any item and report its stderr line; if it exits 2, tell the user to set `LINEAR_API_KEY` (never echo or print its value).
 
 ## 3. Pipeline mode
 
@@ -48,7 +48,7 @@ Linear mode: one `node <cli> ensure-labels --team <TEAM> <the 12 names listed be
 
 ## 5. Items
 
-Linear mode: for feature text, Write the text to `$HOME/worktrees/.factory-bodies/<repo-name>-create-<n>.md`, then run `node <cli> create --team <TEAM> --title <short title> --body-file <path>` and use the returned id. For an existing issue:
+Linear mode: for feature text, Write the text to `$HOME/worktrees/.factory-bodies/<repo-name>-create-<n>.md` (expand `$HOME` to an absolute path for the Write tool and the `--body-file` argument), then run `node <cli> create --team <TEAM> --title <short title> --body-file <path>` and use the returned id. For an existing issue:
 
 1. Run `node <cli> view <ID>` first and take `title` and `body` only from that output.
 2. Only then run `node <cli> trusted <ID>`: any edit made before `view` is in the history `trusted` inspects, and later edits never reach the agents.
@@ -95,7 +95,7 @@ Run steps 1–2a, then: Linear mode runs `node <cli> list --team <TEAM> --label 
 
 ## `cleanup`
 
-Run steps 1–2a, then run `git worktree list --porcelain`. Each entry is a `worktree <path>` line followed by a `branch refs/heads/<branch>` line. Take the entries whose path is `$HOME/worktrees/<repo-name>-factory-<N>`; `N` is the issue number. Linear mode: `N` is the id taken from the worktree name `<repo-name>-factory-<id>`, upper-cased. Read state and labels from `node <cli> view <ID>` (`state`, `labels`) instead of the two `gh issue view` bullets below, and use those `view` labels for the `factory:rejected` check and the previous-label step; PR state still comes from `gh pr list`. Relabel with `node <cli> label <ID> --add factory:merged --remove <previous>` (omit `--remove` if it already had `factory:merged`).
+Run steps 1–2a, then run `git worktree list --porcelain`. Each entry is a `worktree <path>` line followed by a `branch refs/heads/<branch>` line. Take the entries whose path is `$HOME/worktrees/<repo-name>-factory-<N>`; `N` is the issue number. Linear mode: `N` is the id taken from the worktree name `<repo-name>-factory-<id>`, upper-cased. Read state and labels from `node <cli> view <ID>` (`state`, `labels`) instead of the two `gh issue view` bullets below, and use those `view` labels for the `factory:rejected` check and the previous-label step; PR state still comes from `gh pr list`. Relabel with `node <cli> label <ID> --add factory:merged --remove <previous>` (omit `--remove` if it already had `factory:merged`). When the PR is `MERGED` and `view` reports `state` `OPEN`, then run `node <cli> close <ID>` as a standalone command after relabelling.
 
 For each, run (each standalone):
 

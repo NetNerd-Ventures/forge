@@ -110,7 +110,7 @@ async function runItem(it) {
   let round = 0, pr_url = null
   const out = (label, reason, extra = {}) => ({ issue: it.issue, label, pr_url, rounds: round, reason, ...extra })
   if (!argsOk) return out('factory:blocked', 'invalid repo/base')
-  if (!issuesOk || !idOk(it.issue)) return out('factory:blocked', 'invalid issues provider or issue id')
+  if (!issuesOk || !idOk(it.issue) || (linear && !it.issue.startsWith(I.team + '-'))) return out('factory:blocked', 'invalid issues provider or issue id')
   // forge-ci open-pr.yml opens PRs only on push events, so a dispatch-only repo cannot get one.
   if (!['push', 'gh'].includes(args.openPr)) return out('factory:blocked', `unsupported openPr mode ${args.openPr}: needs an open-pr.yml with a push trigger`)
   // Branch and worktree are interpolated into ops commands, so they must be inert tokens.

@@ -117,7 +117,7 @@ the raw response body if it could echo the request) and exits non-zero.
 | `comment <ID> --body-file <path>` | `commentCreate` with the file's markdown | `{ok:true}` |
 | `close <ID>` | move to the team's first workflow state of type `completed` | `{state}` |
 | `list --team <KEY> --label <name>` | issues with that label | array shaped like the `gh issue list --json` output the status dashboard already uses (`number`→`id`, plus `title,labels,updatedAt,url,state,closedAt`) |
-| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null); every description edit in the issue history (`actor` and all `descriptionUpdatedBy`) made by an active, non-guest member | prints `trusted` or `untrusted`, exit 0 either way |
+| `trusted <ID>` | creator exists, `active`, not `guest`; not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null); every description or title edit in the issue history (`actor` and all `descriptionUpdatedBy`) made by an active, non-guest member (title edits have `actor` only) | prints `trusted` or `untrusted`, exit 0 either way |
 
 - Free text (title for `create`, all bodies) arrives only via `--title` from the skill
   (not from an ops agent) or `--body-file`; ops agents never put issue text on a command line.
@@ -129,8 +129,8 @@ the raw response body if it could echo the request) and exits non-zero.
 ### Skill (`forge/skills/factory/SKILL.md`)
 
 - New step after "Repo and base branch": read the provider from `.forge/config.json`. In
-  Linear mode, check `LINEAR_API_KEY` is set (test `[ -n "$LINEAR_API_KEY" ]`, never echo
-  it) and that `team` is set; otherwise stop before any item.
+  Linear mode, check `team` is set and run `linear.mjs whoami`; if it fails, stop before any
+  item and report its stderr line (exit 2 means `LINEAR_API_KEY` is not set; never echo it).
 - Item parsing in Linear mode: `ENG-123`, bare `123` → `<team>-123`, a
   `linear.app/<ws>/issue/<ID>/…` URL → `<ID>`, quoted text → `create`. GitHub forms are
   unchanged in GitHub mode; a GitHub-style item in Linear mode (or vice versa) is reported
@@ -194,12 +194,12 @@ the raw response body if it could echo the request) and exits non-zero.
   existing callers and fixtures stay valid.
 - **State mapping** for `view` and `list`: `state` is `CLOSED` when the Linear state type
   is `completed` or `canceled`, else `OPEN`; `closedAt` is `completedAt ?? canceledAt`.
-- **Trust check scope:** creator plus description editors. Amended 2026-12-03 (Andy, after a
+- **Trust check scope:** creator plus description and title editors. Amended 2026-12-03 (Andy, after a
   security review): GitHub's creator-only check is safe because only write-access users can
   edit someone else's issue body, but Linear lets guests and other members edit any
   description, and integration-created issues can show an active member as creator. So
   `trusted` also fails when `botActor`, `externalUserCreator`, `integrationSourceType`,
-  `asksExternalUserRequester` or `sourceComment` is set, or on any description edit (archived
+  `asksExternalUserRequester` or `sourceComment` is set, or on any description or title edit (archived
   history included, plus every user in `descriptionUpdatedBy`) by someone who is not an
   active, non-guest member. The skill runs `view` before `trusted`, so the text used is the
   text checked.
@@ -208,7 +208,7 @@ the raw response body if it could echo the request) and exits non-zero.
 
 - Config location and shape (`factory.issues.provider/team`).
 - `LINEAR_API_KEY` personal key as the auth mechanism.
-- Trust = creator is an active, non-guest workspace member, the issue was not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null), and every description edit (`actor` and every `descriptionUpdatedBy` user) was made by such a member; deleted users may be absent from grouped entries; no creator = untrusted (amended 2026-12-03).
+- Trust = creator is an active, non-guest workspace member, the issue was not created by an integration or external user (`botActor`, `externalUserCreator`, `integrationSourceType`, `asksExternalUserRequester`, `sourceComment` all null), and every description or title edit (`actor` and every `descriptionUpdatedBy` user) was made by such a member; deleted users may be absent from grouped entries; no creator = untrusted (amended 2026-12-03).
 - Labels are created at team level, not workspace level.
 - `issue` becomes a string id in the workflow args (mechanical change to GitHub mode too).
 
