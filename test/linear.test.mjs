@@ -164,3 +164,199 @@ test('trusted: active non-guest creator only', async () => {
     })
   }
 })
+
+// ---- Task 3: write and list commands ----
+import { mkdtempSync, writeFileSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const withStub = async (handlers, args, fn) => {
+  const s = await stub(handlers)
+  try {
+    const r = await cli(args, { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: s.url } })
+    noLeak(r)
+    await fn(r, s)
+  } finally { s.close() }
+}
+const tmpFile = (content, name = 'body.md') => {
+  const p = join(mkdtempSync(join(tmpdir(), 'linear-')), name)
+  writeFileSync(p, content)
+  return p
+}
+const ops = s => s.requests.map(r => r.body.operationName)
+const TEAM = { Team: () => ({ data: { teams: { nodes: [{ id: 'team-1' }] } } }) }
+const labelPage = (nodes, next) => ({ data: { issueLabels: { nodes, pageInfo: { hasNextPage: !!next, endCursor: next ?? null } } } })
+const L = (name, team = { id: 'team-1' }) => ({ id: `id-${name}`, name, team })
+
+test('create sends title and body file', async () => {
+  const body = 'line <1> & "two"\n'
+  await withStub({
+    ...TEAM,
+    IssueCreate: () => ({ data: { issueCreate: { success: true, issue: { identifier: 'ENG-9', url: 'https://linear.app/x/issue/ENG-9' } } } }),
+  }, ['create', '--team', 'ENG', '--title', 'T', '--body-file', tmpFile(body)], (r, s) => {
+    assert.equal(r.code, 0, r.stderr)
+    assert.deepEqual(JSON.parse(r.stdout), { id: 'ENG-9', url: 'https://linear.app/x/issue/ENG-9' })
+    const input = s.requests.find(q => q.body.operationName === 'IssueCreate').body.variables.input
+    assert.deepEqual(input, { teamId: 'team-1', title: 'T', description: body })
+  })
+})
+
+test('create rejects bad team key and missing flags before any request', async () => {
+  for (const args of [['create', '--team', 'eng', '--title', 'T', '--body-file', 'x'], ['create', '--team', 'ENG', '--body-file', 'x'], ['create', '--team', 'ENG', '--title', 'T']]) {
+    await withStub(TEAM, args, (r, s) => {
+      assert.equal(r.code, 1)
+      assert.match(r.stderr, /^linear: (invalid team key|missing --)/)
+      assert.equal(s.requests.length, 0)
+    })
+  }
+})
+
+test('unknown flag is a usage error', () => withStub({}, ['whoami', '--bogus'], (r, s) => {
+  assert.equal(r.code, 1)
+  assert.match(r.stderr, /^linear: /)
+  assert.equal(s.requests.length, 0)
+}))
+
+test('ensure-labels pages and creates only missing', () => withStub({
+  ...TEAM,
+  TeamLabels: v => v.after ? labelPage([L('factory:intake')]) : labelPage([L('bug')], 'c1'),
+  LabelCreate: () => ({ data: { issueLabelCreate: { success: true } } }),
+}, ['ensure-labels', '--team', 'ENG', 'factory:intake', 'factory:design'], (r, s) => {
+  assert.equal(r.code, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { created: ['factory:design'] })
+  const creates = s.requests.filter(q => q.body.operationName === 'LabelCreate')
+  assert.equal(creates.length, 1)
+  assert.deepEqual(creates[0].body.variables.input, { name: 'factory:design', teamId: 'team-1' })
+}))
+
+test('ensure-labels treats a workspace label as present', () => withStub({
+  ...TEAM,
+  TeamLabels: () => labelPage([L('bug'), L('factory:intake', null)]),
+}, ['ensure-labels', '--team', 'ENG', 'factory:intake'], (r, s) => {
+  assert.equal(r.code, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { created: [] })
+  assert.ok(!ops(s).includes('LabelCreate'))
+}))
+
+test('ensure-labels rejects invalid label names', () => withStub(TEAM, ['ensure-labels', '--team', 'ENG', 'Bad Name'], (r, s) => {
+  assert.equal(r.code, 1)
+  assert.equal(r.stderr, 'linear: invalid label name: Bad Name\n')
+  assert.equal(s.requests.length, 0)
+}))
+
+const labelIssue = labels => ({ Issue: () => ({ data: { issue: issue({ id: 'iss-1', team: { id: 'team-1' }, labels: { nodes: labels.map(n => ({ id: `id-${n}`, name: n })) } }) } }) })
+
+test('label add and remove', () => withStub({
+  ...labelIssue(['factory:intake']),
+  TeamLabels: () => labelPage([L('factory:design'), L('factory:intake')]),
+  IssueAddLabel: () => ({ data: { issueAddLabel: { success: true } } }),
+  IssueRemoveLabel: () => ({ data: { issueRemoveLabel: { success: true } } }),
+}, ['label', 'ENG-123', '--add', 'factory:design', '--remove', 'factory:intake'], (r, s) => {
+  assert.equal(r.code, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { labels: ['factory:design'] })
+  const add = s.requests.filter(q => q.body.operationName === 'IssueAddLabel')
+  const rem = s.requests.filter(q => q.body.operationName === 'IssueRemoveLabel')
+  assert.equal(add.length, 1); assert.equal(rem.length, 1)
+  assert.deepEqual(add[0].body.variables, { id: 'iss-1', labelId: 'id-factory:design' })
+  assert.deepEqual(rem[0].body.variables, { id: 'iss-1', labelId: 'id-factory:intake' })
+}))
+
+test('label is idempotent: present add and absent remove send no mutation', () => withStub({
+  ...labelIssue(['factory:intake']),
+}, ['label', 'ENG-123', '--add', 'factory:intake', '--remove', 'factory:gone'], (r, s) => {
+  assert.equal(r.code, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { labels: ['factory:intake'] })
+  assert.deepEqual(ops(s), ['Issue'])
+}))
+
+test('label missing from the team is an error and sends no mutation', () => withStub({
+  ...labelIssue([]),
+  TeamLabels: () => labelPage([L('bug')]),
+}, ['label', 'ENG-123', '--add', 'factory:design'], (r, s) => {
+  assert.equal(r.code, 1)
+  assert.equal(r.stderr, 'linear: label not found: factory:design\n')
+  assert.ok(!ops(s).some(o => o.startsWith('IssueAdd') || o.startsWith('IssueRemove')))
+}))
+
+test('label resolves a workspace label found on page 2', () => withStub({
+  ...labelIssue([]),
+  TeamLabels: v => v.after ? labelPage([L('factory:design', null)]) : labelPage([L('bug')], 'c1'),
+  IssueAddLabel: () => ({ data: { issueAddLabel: { success: true } } }),
+}, ['label', 'ENG-123', '--add', 'factory:design'], (r, s) => {
+  assert.equal(r.code, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { labels: ['factory:design'] })
+}))
+
+test('comment posts the body file verbatim', async () => {
+  const body = '<b> & > text\n\n- x\n'
+  await withStub({
+    Issue: labelIssue([]).Issue,
+    CommentCreate: () => ({ data: { commentCreate: { success: true } } }),
+  }, ['comment', 'ENG-123', '--body-file', tmpFile(body)], (r, s) => {
+    assert.equal(r.code, 0, r.stderr)
+    assert.deepEqual(JSON.parse(r.stdout), { ok: true })
+    const v = s.requests.find(q => q.body.operationName === 'CommentCreate').body.variables
+    assert.deepEqual(v.input, { issueId: 'iss-1', body })
+  })
+})
+
+test('body file symlink is refused before any request', async () => {
+  const real = tmpFile('secret')
+  const link = join(mkdtempSync(join(tmpdir(), 'linear-')), 'link.md')
+  symlinkSync(real, link)
+  for (const args of [['comment', 'ENG-123', '--body-file', link], ['create', '--team', 'ENG', '--title', 'T', '--body-file', link]]) {
+    await withStub({ ...TEAM, ...labelIssue([]) }, args, (r, s) => {
+      assert.equal(r.code, 1)
+      assert.equal(r.stderr, 'linear: body file is a symlink\n')
+      assert.equal(s.requests.length, 0)
+    })
+  }
+})
+
+test('close picks the lowest-position completed state', () => withStub({
+  ...labelIssue([]),
+  TeamStates: () => ({ data: { team: { states: { nodes: [
+    { id: 's1', name: 'Doing', type: 'started', position: 1 },
+    { id: 's3', name: 'Done', type: 'completed', position: 3 },
+    { id: 's2', name: 'Shipped', type: 'completed', position: 2 },
+    { id: 's4', name: 'Nope', type: 'canceled', position: 4 },
+  ] } } } }),
+  IssueUpdate: () => ({ data: { issueUpdate: { success: true } } }),
+}, ['close', 'ENG-123'], (r, s) => {
+  assert.equal(r.code, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout), { state: 'Shipped' })
+  const v = s.requests.find(q => q.body.operationName === 'IssueUpdate').body.variables
+  assert.deepEqual(v, { id: 'iss-1', input: { stateId: 's2' } })
+}))
+
+test('close errors when the team has no completed state', () => withStub({
+  ...labelIssue([]),
+  TeamStates: () => ({ data: { team: { states: { nodes: [{ id: 's1', name: 'Doing', type: 'started', position: 1 }] } } } }),
+}, ['close', 'ENG-123'], (r, s) => {
+  assert.equal(r.code, 1)
+  assert.equal(r.stderr, 'linear: no completed state for team\n')
+  assert.ok(!ops(s).includes('IssueUpdate'))
+}))
+
+test('list pages and maps state', () => {
+  const n = (identifier, o = {}) => ({ identifier, title: `t-${identifier}`, url: `u/${identifier}`, updatedAt: '2026-01-01',
+    completedAt: null, canceledAt: null, state: { type: 'started' }, labels: { nodes: [{ name: 'factory:build' }] }, ...o })
+  const page = (nodes, next) => ({ data: { issues: { nodes, pageInfo: { hasNextPage: !!next, endCursor: next ?? null } } } })
+  return withStub({
+    ...TEAM,
+    Issues: v => v.after ? page([n('ENG-3', { state: { type: 'canceled' }, canceledAt: 'C' })]) : page([n('ENG-1'), n('ENG-2', { state: { type: 'completed' }, completedAt: 'D' })], 'c1'),
+  }, ['list', '--team', 'ENG', '--label', 'factory:build'], (r, s) => {
+    assert.equal(r.code, 0, r.stderr)
+    const out = JSON.parse(r.stdout)
+    assert.equal(out.length, 3)
+    assert.deepEqual(out[0], { number: 'ENG-1', title: 't-ENG-1', labels: [{ name: 'factory:build' }], updatedAt: '2026-01-01', url: 'u/ENG-1', state: 'OPEN', closedAt: null })
+    assert.deepEqual([out[1].state, out[1].closedAt], ['CLOSED', 'D'])
+    assert.deepEqual([out[2].state, out[2].closedAt], ['CLOSED', 'C'])
+    assert.deepEqual(s.requests[0].body.variables.filter, { team: { key: { eq: 'ENG' } }, labels: { some: { name: { eq: 'factory:build' } } } })
+  })
+})
+
+test('view of a missing issue says issue not found', () => withStub({ Issue: () => ({ data: { issue: null } }) }, ['view', 'ENG-404'], r => {
+  assert.equal(r.code, 1)
+  assert.equal(r.stderr, 'linear: issue not found: ENG-404\n')
+}))
