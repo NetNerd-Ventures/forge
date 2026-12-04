@@ -14,6 +14,8 @@ assert_eq "" "$unfenced" "factory: prompts with issue text mark it untrusted dat
 if command -v node >/dev/null 2>&1; then
   wf="$(node --test test/factory.test.mjs >/dev/null 2>&1 && echo pass || echo fail)"
   assert_eq "pass" "$wf" "factory: workflow scenario tests pass (node --test test/factory.test.mjs)"
+  lin="$(node --test test/linear.test.mjs >/dev/null 2>&1 && echo pass || echo fail)"
+  assert_eq "pass" "$lin" "factory: linear CLI tests pass (node --test test/linear.test.mjs)"
 else
   echo "  note: node absent, factory workflow tests skipped"
   assert_eq skip skip "factory: node absent, workflow tests skipped"
