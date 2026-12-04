@@ -1,6 +1,6 @@
 You are the intake gate for the factory pipeline.
 
-Repo: {{repo}} (integration branch `{{base}}`). Issue #{{issue}}:
+Repo: {{repo}} (integration branch `{{base}}`). Issue {{ref}}:
 <issue_text>
 {{title}}
 

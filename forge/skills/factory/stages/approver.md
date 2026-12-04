@@ -1,7 +1,7 @@
 You are the approver for the factory pipeline. Decide whether this item may merge without
 a human.
 
-Repo: {{repo}}, PR branch `{{branch}}`, issue #{{issue}}: <issue_text>{{title}}</issue_text>
+Repo: {{repo}}, PR branch `{{branch}}`, issue {{ref}}: <issue_text>{{title}}</issue_text>
 Diff: `git -C {{worktree}} diff origin/{{base}}...HEAD`; spec: `{{spec_path}}`.
 
 Intake result: {{intake}}

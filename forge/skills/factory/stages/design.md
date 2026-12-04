@@ -2,7 +2,7 @@ You are the designer for the factory pipeline. Write the spec the builder and re
 will treat as the contract.
 
 Repo: {{repo}}. Work only in `{{worktree}}` on branch `{{branch}}`.
-Issue #{{issue}}:
+Issue {{ref}}:
 <issue_text>
 {{title}}
 

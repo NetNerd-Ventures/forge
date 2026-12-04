@@ -1,13 +1,14 @@
 export const meta = {
   name: 'factory-run',
-  description: 'Run GitHub issues through intake, design, build, five reviews, fix loop, PR, approver and merge',
+  description: 'Run GitHub or Linear issues through intake, design, build, five reviews, fix loop, PR, approver and merge',
   phases: [
     { title: 'Intake' }, { title: 'Design' }, { title: 'Build' }, { title: 'Review' },
     { title: 'PR' }, { title: 'Approve' }, { title: 'Close' },
   ],
 }
 
-// args: { repo, base, pipeline, openPr: push|gh, models, prompts: {<stage>: tpl}, items: [{issue, title, body, branch, worktree, force}] }
+// args: { repo, base, pipeline, openPr: push|gh, models, prompts: {<stage>: tpl}, items: [{issue, title, body, branch, worktree, force}],
+//   issues?: {provider: 'github'|'linear', team, cli} } (issues absent = GitHub; Linear needs team key and an absolute linear.mjs path)
 // Called directly (e.g. its auto-registered slash command) with raw text instead of the skill's prepared object.
 if (!args || typeof args !== 'object' || !Array.isArray(args.items)) {
   return [{ issue: null, label: 'factory:blocked', pr_url: null, rounds: 0,
@@ -71,11 +72,37 @@ function finalDecision(ci, approver) {
 
 class Stop extends Error {}
 
-const BRANCH_RE = /^factory\/[0-9]+-[a-z0-9-]+$/
+const BRANCH_RE = /^factory\/([0-9]+|[a-z][a-z0-9]*-[0-9]+)-[a-z0-9-]+$/
+const LINEAR_ID_RE = /^[A-Z][A-Z0-9]*-[0-9]+$/
+const TEAM_RE = /^[A-Z][A-Z0-9]*$/
 const WORKTREE_RE = /^[A-Za-z0-9/._-]+$/
 const SHA_RE = /^[0-9a-f]{40}$/
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 const BASE_RE = /^[A-Za-z0-9._/-]+$/
+const I = args.issues || { provider: 'github' }
+const linear = I.provider === 'linear'
+const issuesOk = I.provider === 'github' ||
+  (linear && TEAM_RE.test(I.team) && typeof I.cli === 'string' && I.cli.startsWith('/') && WORKTREE_RE.test(I.cli) && !I.cli.includes('..'))
+const idOk = id => linear ? typeof id === 'string' && LINEAR_ID_RE.test(id) : Number.isInteger(id) || (typeof id === 'string' && /^[0-9]+$/.test(id))
+// Tracker commands per provider; each returns standalone command text. PRs, CI and merge stay on gh.
+const TRACKER = {
+  github: {
+    ref: id => `#${id}`,
+    label: (id, add, remove) => [`Run gh issue edit ${id} --add-label ${add} ${STANDALONE}`,
+      remove ? `then run gh issue edit ${id} --remove-label ${remove} ${STANDALONE}` : null],
+    comment: (id, file) => `gh issue comment ${id} --body-file ${file}`,
+    close: id => `gh issue close ${id}`,
+    closes: id => `Closes #${id}`,
+  },
+  linear: {
+    ref: id => id,
+    label: (id, add, remove) => [`Run node ${I.cli} label ${id} --add ${add}${remove ? ` --remove ${remove}` : ''} ${STANDALONE}`],
+    comment: (id, file) => `node ${I.cli} comment ${id} --body-file ${file}`,
+    close: id => `node ${I.cli} close ${id}`,
+    closes: id => `Fixes ${id}`,
+  },
+}
+const T = TRACKER[linear ? 'linear' : 'github']
 const argsOk = typeof args.repo === 'string' && typeof args.base === 'string' &&
   REPO_RE.test(args.repo) && BASE_RE.test(args.base) && !args.base.includes('..')
 
@@ -83,14 +110,15 @@ async function runItem(it) {
   let round = 0, pr_url = null
   const out = (label, reason, extra = {}) => ({ issue: it.issue, label, pr_url, rounds: round, reason, ...extra })
   if (!argsOk) return out('factory:blocked', 'invalid repo/base')
+  if (!issuesOk || !idOk(it.issue)) return out('factory:blocked', 'invalid issues provider or issue id')
   // forge-ci open-pr.yml opens PRs only on push events, so a dispatch-only repo cannot get one.
   if (!['push', 'gh'].includes(args.openPr)) return out('factory:blocked', `unsupported openPr mode ${args.openPr}: needs an open-pr.yml with a push trigger`)
   // Branch and worktree are interpolated into ops commands, so they must be inert tokens.
-  if (!Number.isInteger(it.issue) || !BRANCH_RE.test(it.branch) || !WORKTREE_RE.test(it.worktree) || it.worktree.includes('..')) {
+  if (!BRANCH_RE.test(it.branch) || !WORKTREE_RE.test(it.worktree) || it.worktree.includes('..')) {
     return out('factory:blocked', 'invalid branch/worktree')
   }
   const slug = it.branch.replace(/^factory\//, '')
-  const v = { repo: args.repo, base: args.base, issue: it.issue, title: it.title, body: it.body,
+  const v = { repo: args.repo, base: args.base, issue: it.issue, ref: T.ref(it.issue), title: it.title, body: it.body ?? '',
     branch: it.branch, worktree: it.worktree, spec_path: `docs/specs/factory-${slug}.md` }
   let current = null
 
@@ -108,11 +136,11 @@ async function runItem(it) {
   // Named after the worktree (<repo>-factory-<N>), so two repos' issue #12 never share a file.
   const file = step => `${it.worktree.replace(/\/[^/]*$/, '')}/.factory-bodies/${it.worktree.split('/').pop()}-${step}.md`
   // Labels are one at a time: add the new one, remove the previous one, post a stage comment.
-  const labelAction = (step, label) => [
-    `set the issue's factory status label to ${label}. Run gh issue edit ${it.issue} --add-label ${label} ${STANDALONE}`,
-    current && current !== label ? `then run gh issue edit ${it.issue} --remove-label ${current} ${STANDALONE}` : null,
-    `then run gh issue comment ${it.issue} --body-file ${file(step)} ${STANDALONE}`,
-  ].filter(Boolean).join('; ')
+  const labelAction = (step, label) => {
+    const [first, ...rest] = T.label(it.issue, label, current && current !== label ? current : null)
+    return [`set the issue's factory status label to ${label}. ${first}`, ...rest,
+      `then run ${T.comment(it.issue, file(step))} ${STANDALONE}`].filter(Boolean).join('; ')
+  }
   const setLabel = async (step, label, text, phase) => {
     await must(step, labelAction(step, label), phase, text)
     current = label
@@ -181,7 +209,7 @@ async function runItem(it) {
     await must('push', `run git push -u origin ${it.branch} ${STANDALONE}`, 'PR')
     const last = rounds[rounds.length - 1].results
     const summary = last.map(({ kind, result }) => `${kind}: pass (${result.checked})`).join('; ')
-    const prText = `Closes #${it.issue}. Spec: ${v.spec_path}. Reviews (round ${round}): ${summary}. Advisory findings: ${JSON.stringify(verdict.advisory)}`
+    const prText = `${T.closes(it.issue)}. Spec: ${v.spec_path}. Reviews (round ${round}): ${summary}. Advisory findings: ${JSON.stringify(verdict.advisory)}`
     const find = `then find the PR URL with gh pr list --head ${it.branch} --json url ${STANDALONE} (if it lists no PR, run that same command again about 30 seconds later, at most 10 attempts in all; if the PR still has not appeared, return ok=false with detail PR did not appear), then run gh pr comment ${it.branch} --body-file ${file('pr')} ${STANDALONE}`
     const openAction = {
       gh: `run gh pr create --draft --base ${args.base} --head ${it.branch} --title ${slug} --body-file ${file('pr')} ${STANDALONE}`,
@@ -228,7 +256,7 @@ async function runItem(it) {
     }
     // Merged: cleanup failures are reported, never relabelled blocked (the PR is already in).
     await tryOps('merged', labelAction('merged', 'factory:merged'), `factory: merged ${pr_url || it.branch}. Approver: ${reasoning}`)
-    await tryOps('close', run1(`gh issue close ${it.issue}`))
+    await tryOps('close', run1(T.close(it.issue)))
     return out('factory:merged', cleanup.length ? `merged; cleanup failed: ${cleanup.join('; ')}` : 'merged')
   } catch (e) {
     // ponytail: one best-effort blocked label; a dead gh session leaves the stage label in place.
