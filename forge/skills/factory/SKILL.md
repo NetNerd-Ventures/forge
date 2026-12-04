@@ -34,7 +34,7 @@ Invoking `/factory` authorizes only: creating issues, labels and comments; pushi
 
 `jq -r '.factory.issues.provider // "github"' .forge/config.json` (no file: `github`). `github` changes nothing below. `linear` needs `jq -r '.factory.issues.team' .forge/config.json` to match `^[A-Z][A-Z0-9]*$`. Any other provider, or Linear without a valid team: stop before any item (`unsupported issue provider`).
 
-Linear preflight: test `[ -n "$LINEAR_API_KEY" ]` (never echo or print it), then run `node <skill-dir>/../../scripts/linear.mjs whoami`; it must print `{"ok":true}`. Resolve that path to an absolute `cli` for step 6; `…/linear.mjs` below means `cli`. Otherwise stop before any item.
+Linear preflight: test `[ -n "$LINEAR_API_KEY" ]` (never echo or print it), then set `cli` = this SKILL.md's directory, up two levels, plus `scripts/linear.mjs`; it must be absolute with no `..` and no `~`. Use that exact string as `cli` in every command and in step 6. Run `node <cli> whoami` (i.e. `node …/scripts/linear.mjs whoami`); it must print `{"ok":true}`. `node <cli>` below means that command. Otherwise stop before any item.
 
 ## 3. Pipeline mode
 
@@ -44,16 +44,16 @@ Same test as `forge/hooks/scripts/guard.sh`: pipeline if `.forge/config.json` `.
 
 ## 4. Labels
 
-Linear mode: one `node …/linear.mjs ensure-labels --team <TEAM> <12 names>` instead. GitHub mode: ensure all 12 exist, one `gh label create <name> --force` per label: `factory:intake`, `factory:design`, `factory:build`, `factory:review`, `factory:fix`, `factory:pr`, `factory:approval`, `factory:merged`, `factory:rejected`, `factory:blocked`, `factory:needs-human`, `factory:approved-merge`.
+Linear mode: one `node <cli> ensure-labels --team <TEAM> <the 12 names listed below>` instead. GitHub mode: ensure all 12 exist, one `gh label create <name> --force` per label: `factory:intake`, `factory:design`, `factory:build`, `factory:review`, `factory:fix`, `factory:pr`, `factory:approval`, `factory:merged`, `factory:rejected`, `factory:blocked`, `factory:needs-human`, `factory:approved-merge`.
 
 ## 5. Items
 
-Linear mode: for feature text, Write the text to `$HOME/worktrees/.factory-bodies/<repo-name>-create-<n>.md`, then run `node …/linear.mjs create --team <TEAM> --title <short title> --body-file <path>` and use the returned id. For an existing issue:
+Linear mode: for feature text, Write the text to `$HOME/worktrees/.factory-bodies/<repo-name>-create-<n>.md`, then run `node <cli> create --team <TEAM> --title <short title> --body-file <path>` and use the returned id. For an existing issue:
 
-1. Run `node …/linear.mjs view <ID>` first and take `title` and `body` only from that output.
-2. Only then run `node …/linear.mjs trusted <ID>`: any edit made before `view` is in the history `trusted` inspects, and later edits never reach the agents.
+1. Run `node <cli> view <ID>` first and take `title` and `body` only from that output.
+2. Only then run `node <cli> trusted <ID>`: any edit made before `view` is in the history `trusted` inspects, and later edits never reach the agents.
 
-Proceed only on `trusted`, unless `--force`; on `untrusted` skip the item without labelling it and report it as skipped (untrusted author). `<id>` below is the Linear id lower-cased (`eng-123`). The rest of this step is GitHub mode.
+Proceed only on `trusted`, unless `--force`; on `untrusted` skip the item without labelling it and report it as skipped (untrusted author). `<id>` below is the Linear id lower-cased (`eng-123`). The next three paragraphs (create, view, author check) are GitHub mode; "Per item" applies to both.
 
 For feature text, run `gh issue create --title <short title> --body <text>`, then use the new issue number. For existing issues, `gh issue view <N> --json number,title,body` (use `--jq` to extract fields).
 
@@ -91,11 +91,13 @@ Relay the returned per-item table (issue, final label, PR URL, rounds, reason) u
 
 ## `status`
 
-Run steps 1–2a, then: Linear mode runs `node …/linear.mjs list --team <TEAM> --label <label>` per label instead of `gh issue list` (same fields, `number` is the id). GitHub mode: for each of the 12 `factory:*` labels run `gh issue list --label <label> --state all --limit 200 --json number,title,labels,updatedAt,url,state,closedAt`. Keep open issues and those closed in the last 7 days. Build a private Artifact dashboard (item, label, PR link, updated) with the Artifact tool. Write the HTML to the same file in the session scratchpad every time (`factory-status.html`) so later calls update the same page in place. Also print a short text table.
+Run steps 1–2a, then: Linear mode runs `node <cli> list --team <TEAM> --label <label>` per label instead of `gh issue list` (same fields, `number` is the id). GitHub mode: for each of the 12 `factory:*` labels run `gh issue list --label <label> --state all --limit 200 --json number,title,labels,updatedAt,url,state,closedAt`. Keep open issues and those closed in the last 7 days. Build a private Artifact dashboard (item, label, PR link, updated) with the Artifact tool. Write the HTML to the same file in the session scratchpad every time (`factory-status.html`) so later calls update the same page in place. Also print a short text table.
 
 ## `cleanup`
 
-Run steps 1–2a, then run `git worktree list --porcelain`. Each entry is a `worktree <path>` line followed by a `branch refs/heads/<branch>` line. Take the entries whose path is `$HOME/worktrees/<repo-name>-factory-<N>`; `N` is the issue number. For each, run (each standalone):
+Run steps 1–2a, then run `git worktree list --porcelain`. Each entry is a `worktree <path>` line followed by a `branch refs/heads/<branch>` line. Take the entries whose path is `$HOME/worktrees/<repo-name>-factory-<N>`; `N` is the issue number. Linear mode: `N` is the id taken from the worktree name `<repo-name>-factory-<id>`, upper-cased. Read state and labels from `node <cli> view <ID>` (`state`, `labels`) instead of the two `gh issue view` bullets below, and use those `view` labels for the `factory:rejected` check and the previous-label step; PR state still comes from `gh pr list`. Relabel with `node <cli> label <ID> --add factory:merged --remove <previous>` (omit `--remove` if it already had `factory:merged`).
+
+For each, run (each standalone):
 
 - `gh pr list --head <branch> --state all --json state --jq '.[0].state'` (prints `MERGED`, `OPEN`, `CLOSED`, or nothing).
 - `gh issue view <N> --json state --jq .state` (prints `OPEN` or `CLOSED`).
@@ -109,5 +111,3 @@ Otherwise, if the PR is `MERGED`:
 2. `gh issue edit <N> --add-label factory:merged`, then, in a separate command, `gh issue edit <N> --remove-label <previous>` for the other `factory:*` label it carried (skip if it already had `factory:merged`).
 
 Do not run `git branch -D`. The merge's `--delete-branch` already removed the remote branch; leave any local branch for the user. Leave every other worktree (PR open, closed unmerged, or missing, even when the issue is closed) for the user.
-
-Linear mode: `N` is the id taken from the worktree name `<repo-name>-factory-<id>`, upper-cased. Read state and labels from `node …/linear.mjs view <ID>` (`state`, `labels`) instead of the two `gh issue view` calls; PR state still comes from `gh pr list`. Relabel with `node …/linear.mjs label <ID> --add factory:merged --remove <previous>` (omit `--remove` if it already had `factory:merged`).
