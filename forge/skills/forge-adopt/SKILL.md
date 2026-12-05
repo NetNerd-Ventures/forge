@@ -66,10 +66,10 @@ The user may want three of eleven. That is a complete answer, not a partial one.
   which is all a cloud session or routine gets because neither reads `~/.claude`. Run
   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/merge-settings.sh" <root>` and show the deny
   rules it would add or remove; once the human approves, run it again with `--apply`.
-  It appends missing rules; existing rules, their order and every other key stay. On a
-  pipeline repo it also removes the blanket merge deny, so the `/factory` approver can
-  merge `factory/*` PRs (guard rule 6 refuses other hand merges; `--admin` and `--auto`
-  merges stay denied). Off the pipeline the blanket merge deny stays.
+  It appends missing rules; existing rules, their order and every other key stay. It
+  also removes the blanket merge deny an earlier forge wrote, so the `/factory` approver
+  can merge `factory/*` PRs in any repo it runs in (`--admin` and `--auto` merges stay
+  denied; ADR `2026-12-05-factory-repos-open-and-merge-prs`).
   `Bash(gh pr create*)` is added only when the repo is on the pipeline, where
   `open-pr.yml` opens the PR; elsewhere agents still open their own draft PRs.
 - The parallel-work layer comes with the template set: `.worktreeinclude` (local and

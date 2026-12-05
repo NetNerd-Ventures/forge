@@ -4,7 +4,7 @@ A living, prunable list of what is actually **open**. One line each; link to the
 has the detail. **Delete a line when the thread closes.**
 
 **Last updated:** 2026-12-05 by Claude Code (fix/guard-multiline-quotes)
-**Last pruned:** 2026-11-24
+**Last pruned:** 2026-12-05
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
@@ -20,7 +20,8 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `fix/guard-multiline-quotes` -> forge 1.5.1:** the guard strips quoted strings with a small shell-aware scanner, so quotes pair across lines (a multi-line commit message naming a banned command was refused) but comments, escapes, heredoc bodies and unclosed quotes cannot hide a later command. On pipeline repos the settings baseline drops the blanket merge deny (it blocked the `/factory` approver) and keeps `--admin`/`--auto` denies; `merge-settings.sh` removes the old rule there. Off the pipeline the blanket deny stays. **Open:** release on Andy's go, then re-run `merge-settings.sh --apply` in repos adopted before 1.5.1.
+- **Branch `fix/factory-merge-baseline` -> forge 1.5.2:** the settings template drops the blanket merge deny for every repo and `merge-settings.sh` removes it anywhere, so the `/factory` approver can merge in any repo it runs in (ADR `2026-12-05-factory-repos-open-and-merge-prs`); `--admin`/`--auto` stay denied. **Open:** release on Andy's go, then re-run `merge-settings.sh --apply` in adopted repos; foundry and council settings PRs wait on it.
+- **forge 1.5.1 shipped (PR #8, `a828831`, tag `v1.5.1`):** the guard strips quoted strings with a shell-aware scanner that fails closed, so a multi-line commit message naming a banned command is no longer refused. Installed at user scope and four project scopes.
 - **forge 1.5.0 shipped (PR #7, `9000529`, tag `v1.5.0`; `v1.4.0` tagged retroactively on `c72161a`):** Linear as an optional `/factory` issue
   provider (`.forge/config.json` `factory.issues`; GitHub stays default). `forge/scripts/linear.mjs`,
   provider-aware `factory-run.js` and skill; trust check hardened (creator, bot/integration markers,

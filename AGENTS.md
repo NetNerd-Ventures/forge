@@ -46,7 +46,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 | Part | Path | Purpose |
 |------|------|---------|
 | marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `andybass-forge` → plugin source `./forge` |
-| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.5.1), author |
+| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.5.2), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
 | skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), vault-sync, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
 | workflows | `forge/workflows/*.js` | `factory-run.js`, invoked as `Workflow({name: "forge:factory-run", args})` by the factory skill |
@@ -69,7 +69,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 - **`docs/runbooks/forge-maintenance.md`** — release, install/upgrade (two-level cache), hook debugging, rollback. A human runs these.
 - **`docs/runbooks/factory-rollout.md`** — getting `/factory` to every forge-ci repo: plugin release, per-machine `factory-machine-setup.sh` (human-run; edits settings and the autonomy guard), per-repo checks.
 - **`brain/STATE.md`** — what is open right now. Update it in the same PR as the work.
-- **`brain/Decisions/`** — dated ADRs (currently one: statusline installed to a stable path).
+- **`brain/Decisions/`** — dated ADRs (statusline stable path, factory auto-merge, factory repos open and merge PRs).
 - The plugin's own opinion on knowledge structure is `forge/skills/project-brain/SKILL.md`; keep that skill under its ~200-line ceiling.
 
 ## Commands

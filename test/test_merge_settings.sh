@@ -2,7 +2,7 @@
 MS=forge/scripts/merge-settings.sh
 TPLS=forge/templates/repo/.claude/settings.json
 NTPL="$(jq '.permissions.deny | length' "$TPLS")"
-NBASE=$((NTPL - 1))   # off the pipeline: no Bash(gh pr create*); on it: no blanket merge deny
+NBASE=$((NTPL - 1))   # a repo off the pipeline never gets Bash(gh pr create*)
 
 # An existing settings file gains the missing deny rules and loses nothing
 MSF="$(cd "$(mktemp -d)" && pwd)"
@@ -29,7 +29,6 @@ assert_contains "$(bash "$MS" "$MSN")" "create: .claude/settings.json" "a repo w
 assert_eq "0" "$([ -f "$MSN/.claude/settings.json" ] && echo 1 || echo 0)" "dry run creates nothing"
 bash "$MS" "$MSN" --apply >/dev/null
 assert_eq "$NBASE" "$(jq '.permissions.deny | length' "$MSN/.claude/settings.json")" "apply writes the baseline for a repo off the pipeline"
-assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSN/.claude/settings.json")" "a repo off the pipeline keeps the blanket merge deny"
 rm -rf "$MSN"
 
 # Invalid JSON is refused and left alone
@@ -44,8 +43,7 @@ MSP="$(cd "$(mktemp -d)" && pwd)"
 mkdir -p "$MSP/.forge"
 jq -n '{pipeline:{mode:"single-tier"}}' > "$MSP/.forge/config.json"
 bash "$MS" "$MSP" --apply >/dev/null
-assert_eq "$NBASE" "$(jq '.permissions.deny | length' "$MSP/.claude/settings.json")" "a pipeline repo gets every template rule but the blanket merge deny"
-assert_eq "0" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSP/.claude/settings.json")" "a pipeline repo leaves merges to the guard so /factory can merge"
+assert_eq "$NTPL" "$(jq '.permissions.deny | length' "$MSP/.claude/settings.json")" "a pipeline repo gets every template rule"
 assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr create*)")] | length' "$MSP/.claude/settings.json")" "a pipeline repo denies gh pr create (open-pr.yml opens the PR)"
 rm -rf "$MSP"
 MSO="$(cd "$(mktemp -d)" && pwd)"
@@ -53,28 +51,23 @@ mkdir -p "$MSO/.github/workflows"; touch "$MSO/.github/workflows/open-pr.yml"
 assert_contains "$(bash "$MS" "$MSO")" "create: .claude/settings.json" "an open-pr.yml repo is offered the template"
 bash "$MS" "$MSO" --apply >/dev/null
 assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr create*)")] | length' "$MSO/.claude/settings.json")" "an open-pr.yml caller alone counts as the pipeline"
-assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSO/.claude/settings.json")" "without .forge/config.json the guard hook is off, so the blanket merge deny stays"
 rm -rf "$MSO"
 
-# The /factory approver merges factory/* PRs on pipeline repos, and a deny rule beats every
-# allow and hook exception. So a pipeline repo gets only the --admin/--auto merge denies
-# (guard rule 6 refuses other hand merges there); a repo off the pipeline keeps the blanket.
-assert_eq "3" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)" or . == "Bash(gh pr merge*--admin*)" or . == "Bash(gh pr merge*--auto*)")] | length' "$TPLS")" "template carries the blanket, --admin and --auto merge denies"
-MSX="$(cd "$(mktemp -d)" && pwd)"
-mkdir -p "$MSX/.claude" "$MSX/.forge"
-jq -n '{pipeline:{mode:"single-tier"}}' > "$MSX/.forge/config.json"
-jq -n '{permissions:{deny:["Bash(custom *)","Bash(gh pr merge*)"]}}' > "$MSX/.claude/settings.json"
-assert_contains "$(bash "$MS" "$MSX")" "remove: permissions.deny Bash(gh pr merge*)" "dry run lists the blanket merge deny on a pipeline repo"
-assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSX/.claude/settings.json")" "dry run leaves the rule in place"
-bash "$MS" "$MSX" --apply >/dev/null
-assert_eq "0" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSX/.claude/settings.json")" "apply removes the blanket merge deny on a pipeline repo"
-assert_eq "Bash(custom *)" "$(jq -r '.permissions.deny[0]' "$MSX/.claude/settings.json")" "apply keeps other existing rules first"
-assert_contains "$(bash "$MS" "$MSX")" "nothing to add" "after removal a second run has nothing to do"
-rm -rf "$MSX"
-MSY="$(cd "$(mktemp -d)" && pwd)"
-mkdir -p "$MSY/.claude"
-jq -n '{permissions:{deny:["Bash(gh pr merge*)"]}}' > "$MSY/.claude/settings.json"
-assert_eq "0" "$(bash "$MS" "$MSY" | grep -c '^remove:' || true)" "a repo off the pipeline is never offered the removal"
-bash "$MS" "$MSY" --apply >/dev/null
-assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSY/.claude/settings.json")" "a repo off the pipeline keeps the blanket merge deny on apply"
-rm -rf "$MSY"
+# Any repo may be a factory repo, and the /factory approver merges factory/* PRs; a deny rule
+# beats every allow and hook exception, so no repo gets the blanket merge deny (ADR
+# 2026-12-05). --admin and --auto merges stay denied; the guards limit the rest.
+assert_eq "0" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$TPLS")" "template has no blanket merge deny"
+assert_eq "2" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*--admin*)" or . == "Bash(gh pr merge*--auto*)")] | length' "$TPLS")" "template denies --admin and --auto merges"
+for mode in pipeline plain; do
+  MSX="$(cd "$(mktemp -d)" && pwd)"
+  mkdir -p "$MSX/.claude"
+  if [ "$mode" = pipeline ]; then mkdir -p "$MSX/.forge"; jq -n '{pipeline:{mode:"single-tier"}}' > "$MSX/.forge/config.json"; fi
+  jq -n '{permissions:{deny:["Bash(custom *)","Bash(gh pr merge*)"]}}' > "$MSX/.claude/settings.json"
+  assert_contains "$(bash "$MS" "$MSX")" "remove: permissions.deny Bash(gh pr merge*)" "$mode repo: dry run lists the blanket merge deny"
+  assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSX/.claude/settings.json")" "$mode repo: dry run leaves the rule in place"
+  bash "$MS" "$MSX" --apply >/dev/null
+  assert_eq "0" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSX/.claude/settings.json")" "$mode repo: apply removes the blanket merge deny"
+  assert_eq "Bash(custom *)" "$(jq -r '.permissions.deny[0]' "$MSX/.claude/settings.json")" "$mode repo: apply keeps other existing rules first"
+  assert_contains "$(bash "$MS" "$MSX")" "nothing to add" "$mode repo: a second run has nothing to do"
+  rm -rf "$MSX"
+done
