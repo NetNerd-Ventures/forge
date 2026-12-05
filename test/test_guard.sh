@@ -355,5 +355,12 @@ ML_ESCSP=$'echo \\ #; supabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_ESCSP" prd feat main,staging staging 1 >/dev/null; echo $?)" "an escaped space before # is not a word boundary"
 ML_HERESTR=$'cat <<< "Andy\'s"\ngit commit -m "a\nb"'
 assert_eq "0" "$(forge_guard_check Bash "$ML_HERESTR" prd feat main,staging staging 1 >/dev/null; echo $?)" "a here-string is not a heredoc"
+ML_MIXHD=$'cat <<E"O"F\nE\nAndy\'s notes\nEOF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_MIXHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a partly quoted heredoc delimiter fails closed"
+ML_EMPTYQ=$'cat <<E\'\'OF\nE\nAndy\'s notes\nEOF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_EMPTYQ" prd feat main,staging staging 1 >/dev/null; echo $?)" "an empty-quote heredoc delimiter fails closed"
+ML_BSHD=$'cat <<\\EOF\nEOF\nAndy\'s notes\n\\EOF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_BSHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a backslash heredoc delimiter fails closed"
+assert_eq "1" "$( (awk() { return 2; }; forge_guard_check Bash "supabase db push" prd feat main,staging staging 1 >/dev/null; echo $?) )" "a failing awk leaves the payload unstripped (fail closed)"
 ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"

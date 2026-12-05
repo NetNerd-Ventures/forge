@@ -49,10 +49,18 @@ _forge_has_force_flag() {
 # of its line; a backslash-escaped quote is literal; a heredoc body is kept as plain text
 # (its quotes do not pair); and an unclosed quote strips nothing.
 _forge_strip_quotes() {
-  printf '%s' "$1" | awk '
+  # Fail closed: if awk errors, return the payload unstripped rather than nothing,
+  # which would let every rule below pass.
+  local out
+  if out="$(printf '%s' "$1" | _forge_strip_quotes_awk)"; then printf '%s' "$out"; else printf '%s' "$1"; fi
+}
+
+_forge_strip_quotes_awk() {
+  awk '
     BEGIN {
       st = "out"; buf = ""; np = 0; cont = 0
-      hre = "^<<-?[ \t]*(\047[^\047]+\047|\"[^\"]+\"|[^ \t;&|()<>\047\"]+)"
+      # Only simple delimiter words; anything else (E"O"F, \EOF, $X) fails closed below.
+      hre = "^<<-?[ \t]*(\047[^\047]+\047|\"[^\"]+\"|[A-Za-z0-9_.-]+)"
     }
     # raw: something the scanner cannot parse; from here on nothing is stripped.
     st == "raw" { print; next }
@@ -84,7 +92,11 @@ _forge_strip_quotes() {
         if (substr(line, i, 3) == "<<<") { o = o "<<<"; i += 3; continue }
         if (substr(line, i, 2) == "<<") {
           # Fail closed: a delimiter the pattern cannot read leaves the rest unstripped.
-          if (!match(substr(line, i), hre)) { print o substr(line, i); st = "raw"; next }
+          ok = match(substr(line, i), hre)
+          if (ok) { nx = substr(line, i + RLENGTH, 1); ok = (nx == "" || nx ~ /[ \t;&|()<>]/) }
+          if (!ok) {
+            print o substr(line, i); st = "raw"; next
+          }
           h = substr(line, i, RLENGTH); dash[np] = (h ~ /^<<-/)
           gsub(/^<<-?[ \t]*/, "", h); gsub(/[\047"]/, "", h); q[np++] = h
           o = o substr(line, i, RLENGTH); i += RLENGTH; continue
