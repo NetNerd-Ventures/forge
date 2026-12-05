@@ -39,11 +39,84 @@ _forge_has_force_flag() {
 # rule below, because stripping the quoted string removes the entire command,
 # leaving nothing outside the quotes to match against. That is an accepted,
 # documented gap — the same class as the pre-existing force-push rule, which a
-# command built from a shell variable also evades. The guard exists to catch
+# command built from a shell variable also evades. So do a command substitution inside
+# double quotes (`"$(cmd)"`) and a quoted command word (`"cmd" args`): both are stripped
+# with their quotes (both predate the 2026-12-05 scanner). The guard exists to catch
 # commands typed by hand, not to be adversarial-proof; see
 # `known limitation: shell wrapper evades the rail` in test/test_guard.sh.
+#
+# A small shell-aware scanner, not a regex: a quoted commit message may span lines, so
+# quotes must pair across newlines, but a stray quote character must not open a span
+# that hides later commands. So: a `#` comment (at a word start) is dropped to the end
+# of its line; a backslash-escaped quote is literal; a heredoc body is kept as plain text
+# (its quotes do not pair); and an unclosed quote strips nothing.
 _forge_strip_quotes() {
-  printf '%s' "$1" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g"
+  # Fail closed: if awk errors, return the payload unstripped rather than nothing,
+  # which would let every rule below pass.
+  local out
+  if out="$(printf '%s' "$1" | _forge_strip_quotes_awk)"; then printf '%s' "$out"; else printf '%s' "$1"; fi
+}
+
+_forge_strip_quotes_awk() {
+  awk '
+    BEGIN {
+      st = "out"; buf = ""; np = 0; cont = 0
+      # Only simple delimiter words; anything else (E"O"F, \EOF, $X) fails closed below.
+      # Inside "..." bash applies backslash rules, so only plain word characters there.
+      hre = "^<<-?[ \t]*(\047[^\047]+\047|\"[A-Za-z0-9_.-]+\"|[A-Za-z0-9_.-]+)"
+    }
+    # raw: something the scanner cannot parse; from here on nothing is stripped.
+    st == "raw" { print; next }
+    {
+      line = $0
+      if (st == "here") {
+        t = line; if (dash[hd]) sub(/^\t+/, "", t)
+        print line
+        if (t == q[hd]) { hd++; if (hd >= np) { st = "out"; np = 0 } }
+        next
+      }
+      o = ""; n = length(line); i = 1; esc = 0; eb = 0; ep = 0
+      while (i <= n) {
+        c = substr(line, i, 1)
+        if (st == "sq") { buf = buf c; if (c == "\047") { st = "out"; buf = "" } i++; continue }
+        if (st == "dq" || st == "ansi") {
+          buf = buf c
+          if (c == "\\") { buf = buf substr(line, i + 1, 1); i += 2; continue }
+          if ((st == "dq" && c == "\"") || (st == "ansi" && c == "\047")) { st = "out"; buf = "" }
+          i++; continue
+        }
+        if (c == "\\") {
+          # At end of line this is a continuation: the next line joins this word only if
+          # the backslash itself started at a word boundary (`echo \` then `#x` is a comment).
+          if (i == n) { esc = 1; eb = ((i == 1 && !cont) || (i > 1 && i - 1 != ep && substr(line, i - 1, 1) ~ /[ \t;&|()]/)) }
+          o = o substr(line, i, 2); ep = i + 1; i += 2; continue
+        }
+        if (substr(line, i, 2) == "$\047") { st = "ansi"; buf = "$\047"; i += 2; continue }
+        if (c == "\047") { st = "sq"; buf = c; i++; continue }
+        if (c == "\"") { st = "dq"; buf = c; i++; continue }
+        # A backslash-newline joins the lines, so a leading # continues a word.
+        # An escaped space or operator before # is part of the word, not a boundary.
+        if (c == "#" && ((i == 1 && !cont) || (i > 1 && i - 1 != ep && substr(line, i - 1, 1) ~ /[ \t;&|()]/))) break
+        if (substr(line, i, 3) == "<<<") { o = o "<<<"; i += 3; continue }
+        if (substr(line, i, 2) == "<<") {
+          # Fail closed: a delimiter the pattern cannot read leaves the rest unstripped.
+          ok = match(substr(line, i), hre)
+          if (ok) { nx = substr(line, i + RLENGTH, 1); ok = (nx == "" || nx ~ /[ \t;&|()<>]/) }
+          if (!ok) {
+            print o substr(line, i); st = "raw"; next
+          }
+          h = substr(line, i, RLENGTH); dash[np] = (h ~ /^<<-/)
+          gsub(/^<<-?[ \t]*/, "", h); gsub(/[\047"]/, "", h); q[np++] = h
+          o = o substr(line, i, RLENGTH); i += RLENGTH; continue
+        }
+        o = o c; i++
+      }
+      cont = esc && !eb
+      if (st != "out") { buf = buf "\n"; printf "%s", o; next }
+      print o
+      if (np > 0) { hd = 0; st = "here" }
+    }
+    END { if (st == "sq" || st == "dq" || st == "ansi") printf "%s", buf }'
 }
 
 # _forge_is_gh_pr_verb <payload> <verb> — matches a real `gh pr <verb>` invocation

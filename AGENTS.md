@@ -46,7 +46,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 | Part | Path | Purpose |
 |------|------|---------|
 | marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `andybass-forge` → plugin source `./forge` |
-| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.5.0), author |
+| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.5.1), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
 | skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), vault-sync, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
 | workflows | `forge/workflows/*.js` | `factory-run.js`, invoked as `Workflow({name: "forge:factory-run", args})` by the factory skill |

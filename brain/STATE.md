@@ -3,7 +3,7 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-04 by Claude Code (feat/factory-linear)
+**Last updated:** 2026-12-05 by Claude Code (fix/guard-multiline-quotes)
 **Last pruned:** 2026-11-24
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
@@ -20,13 +20,13 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **`feat/factory-linear` -> forge 1.5.0 (shipping: PR to `main`, tag `v1.5.0`):** Linear as an optional `/factory` issue
+- **Branch `fix/guard-multiline-quotes` -> forge 1.5.1:** the guard strips quoted strings with a small shell-aware scanner, so quotes pair across lines (a multi-line commit message naming a banned command was refused) but comments, escapes, heredoc bodies and unclosed quotes cannot hide a later command. On pipeline repos the settings baseline drops the blanket merge deny (it blocked the `/factory` approver) and keeps `--admin`/`--auto` denies; `merge-settings.sh` removes the old rule there. Off the pipeline the blanket deny stays. **Open:** release on Andy's go, then re-run `merge-settings.sh --apply` in repos adopted before 1.5.1.
+- **forge 1.5.0 shipped (PR #7, `9000529`, tag `v1.5.0`; `v1.4.0` tagged retroactively on `c72161a`):** Linear as an optional `/factory` issue
   provider (`.forge/config.json` `factory.issues`; GitHub stays default). `forge/scripts/linear.mjs`,
   provider-aware `factory-run.js` and skill; trust check hardened (creator, bot/integration markers,
   all description and title editors must be active non-guest, non-app members of the team; bot-performed edits fail). Spec
   `docs/specs/2026-12-03-factory-linear-provider-design.md`; plan
-  `docs/plans/2026-12-03-factory-linear-provider.md` (Tasks 1-6 done, final review and `/second-opinion` fixes in). **Open:** plugin install on each
-  machine, then Andy's live smoke on `NetNerd-Ventures/factory-sandbox` with `LINEAR_API_KEY` set
+  `docs/plans/2026-12-03-factory-linear-provider.md` (Tasks 1-6 done, final review and `/second-opinion` fixes in). **Open:** Andy's live smoke on `NetNerd-Ventures/factory-sandbox` with `LINEAR_API_KEY` set
   (post-merge verification in the plan). Feasibility spike passed 2026-12-03 (`whoami` returned `{"ok":true}`).
 
 - **Draft branch `docs/factory-pipeline-enabled`:** the factory skill and rollout runbook said push

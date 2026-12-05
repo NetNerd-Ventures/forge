@@ -315,3 +315,58 @@ assert_eq "0" "$(forge_guard_check Bash 'bash .forge-ci/scripts/migrate.sh produ
 
 # ─── fix round 1: ruleset DELETE is case-insensitive ───────────────────────────
 assert_eq "1" "$(forge_guard_check Bash 'gh api -x delete repos/o/r/rulesets/42' prd feat main,staging staging >/dev/null; echo $?)" "lowercase -x delete is also blocked"
+
+# ─── multi-line quoted strings are stripped too (2026-12-05) ───────────────────
+# A commit message spanning lines named a direct Supabase push in prose and was
+# refused: sed stripped quotes line by line, so the opening and closing quote never met.
+ML_MSG=$'git commit -qam "chore: deny baseline\n\nAdds env files, force-push,\nsupabase db push. Andy\'s edit."'
+assert_eq "0" "$(forge_guard_check Bash "$ML_MSG" prd feat main,staging staging 1 >/dev/null; echo $?)" "multi-line commit message naming supabase db push is allowed"
+ML_PR=$'git commit -m "first line\nnever gh pr create from here"'
+assert_eq "0" "$(forge_guard_check Bash "$ML_PR" prd feat main,staging staging 1 >/dev/null; echo $?)" "multi-line commit message naming gh pr create is allowed"
+ML_APOS="git commit -m \"Andy's fix\"; supabase db push 'arg'"
+assert_eq "1" "$(forge_guard_check Bash "$ML_APOS" prd feat main,staging staging 1 >/dev/null; echo $?)" "an apostrophe inside a double-quoted message cannot hide a later real command"
+ML_COMMENT=$'# don\'t forget\nsupabase db push --linked\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_COMMENT" prd feat main,staging staging 1 >/dev/null; echo $?)" "an apostrophe in a shell comment cannot open a quote that hides the next line"
+ML_HEREDOC=$'cat > x.md <<EOF\nAndy\'s notes\nEOF\nsupabase db push\necho \'ok\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_HEREDOC" prd feat main,staging staging 1 >/dev/null; echo $?)" "an apostrophe in a heredoc body cannot hide a later command"
+ML_ESC=$'echo don\\\'t\nsupabase db push\necho \'x\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_ESC" prd feat main,staging staging 1 >/dev/null; echo $?)" "an escaped apostrophe does not open a quote"
+ML_OPEN=$'git commit -m "never closed\nsupabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_OPEN" prd feat main,staging staging 1 >/dev/null; echo $?)" "an unclosed quote hides nothing"
+ML_HASH="git commit -m 'issue #12 notes' && echo a#b"
+assert_eq "0" "$(forge_guard_check Bash "$ML_HASH" prd feat main,staging staging 1 >/dev/null; echo $?)" "a # inside quotes or a word is not a comment"
+ML_QHEREDOC=$'cat > x.md <<\'EOF\'\nnotes\nEOF\nsupabase db push\necho \'y\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_QHEREDOC" prd feat main,staging staging 1 >/dev/null; echo $?)" "a quoted heredoc delimiter does not leave a quote open"
+ML_DQHEREDOC=$'cat > x.md <<"EOF"\nnotes\nEOF\nsupabase db push\necho "y"'
+assert_eq "1" "$(forge_guard_check Bash "$ML_DQHEREDOC" prd feat main,staging staging 1 >/dev/null; echo $?)" "a double-quoted heredoc delimiter does not leave a quote open"
+ML_CONT=$'true\\\n#; supabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_CONT" prd feat main,staging staging 1 >/dev/null; echo $?)" "a # joined by backslash-newline is not a comment"
+ML_ANSI=$'echo $\'it\\\'s\'; supabase db push; echo \'x\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_ANSI" prd feat main,staging staging 1 >/dev/null; echo $?)" "an escaped quote inside \$'...' does not end the string early"
+ML_HDOK=$'git commit -q -F - <<\'EOF\'\nfix: never run supabase db push here\nEOF'
+assert_eq "1" "$(forge_guard_check Bash "$ML_HDOK" prd feat main,staging staging 1 >/dev/null; echo $?)" "heredoc bodies stay checked as plain text (unchanged behaviour)"
+ML_NUMHD=$'cat <<1\nAndy\'s notes\n1\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_NUMHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a non-identifier heredoc delimiter cannot hide a later command"
+ML_DASHHD=$'cat <<EOF-END\nAndy\'s notes\nEOF-END\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_DASHHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a hyphenated heredoc delimiter cannot hide a later command"
+ML_TWOHD=$'cat <<EOF <<EOF\nEOF\nAndy\'s notes\nEOF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_TWOHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "two heredocs on one line cannot hide a later command"
+ML_ESCSP=$'echo \\ #; supabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_ESCSP" prd feat main,staging staging 1 >/dev/null; echo $?)" "an escaped space before # is not a word boundary"
+ML_HERESTR=$'cat <<< "Andy\'s"\ngit commit -m "a\nb"'
+assert_eq "0" "$(forge_guard_check Bash "$ML_HERESTR" prd feat main,staging staging 1 >/dev/null; echo $?)" "a here-string is not a heredoc"
+ML_MIXHD=$'cat <<E"O"F\nE\nAndy\'s notes\nEOF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_MIXHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a partly quoted heredoc delimiter fails closed"
+ML_EMPTYQ=$'cat <<E\'\'OF\nE\nAndy\'s notes\nEOF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_EMPTYQ" prd feat main,staging staging 1 >/dev/null; echo $?)" "an empty-quote heredoc delimiter fails closed"
+ML_BSHD=$'cat <<\\EOF\nEOF\nAndy\'s notes\n\\EOF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_BSHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a backslash heredoc delimiter fails closed"
+assert_eq "1" "$( (awk() { return 2; }; forge_guard_check Bash "supabase db push" prd feat main,staging staging 1 >/dev/null; echo $?) )" "a failing awk leaves the payload unstripped (fail closed)"
+ML_DQBS=$'cat <<"E\\\\OF"\nE\\\\OF\nAndy\'s notes\nE\\OF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_DQBS" prd feat main,staging staging 1 >/dev/null; echo $?)" "a double-quoted delimiter with a backslash fails closed"
+ML_CONTSP=$'echo \\\n# don\'t\nsupabase db push\n# \''
+assert_eq "1" "$(forge_guard_check Bash "$ML_CONTSP" prd feat main,staging staging 1 >/dev/null; echo $?)" "a continuation after whitespace keeps the next line's # a comment"
+ML_CONT2=$'foo\\\n\\\n#x; supabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_CONT2" prd feat main,staging staging 1 >/dev/null; echo $?)" "chained continuations keep the joined # inside the word"
+ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"
