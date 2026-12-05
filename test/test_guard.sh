@@ -366,5 +366,7 @@ ML_DQBS=$'cat <<"E\\\\OF"\nE\\\\OF\nAndy\'s notes\nE\\OF\nsupabase db push\necho
 assert_eq "1" "$(forge_guard_check Bash "$ML_DQBS" prd feat main,staging staging 1 >/dev/null; echo $?)" "a double-quoted delimiter with a backslash fails closed"
 ML_CONTSP=$'echo \\\n# don\'t\nsupabase db push\n# \''
 assert_eq "1" "$(forge_guard_check Bash "$ML_CONTSP" prd feat main,staging staging 1 >/dev/null; echo $?)" "a continuation after whitespace keeps the next line's # a comment"
+ML_CONT2=$'foo\\\n\\\n#x; supabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_CONT2" prd feat main,staging staging 1 >/dev/null; echo $?)" "chained continuations keep the joined # inside the word"
 ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"

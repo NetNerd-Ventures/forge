@@ -88,7 +88,7 @@ _forge_strip_quotes_awk() {
         if (c == "\\") {
           # At end of line this is a continuation: the next line joins this word only if
           # the backslash itself started at a word boundary (`echo \` then `#x` is a comment).
-          if (i == n) { esc = 1; eb = (i == 1 || (i - 1 != ep && substr(line, i - 1, 1) ~ /[ \t;&|()]/)) }
+          if (i == n) { esc = 1; eb = ((i == 1 && !cont) || (i > 1 && i - 1 != ep && substr(line, i - 1, 1) ~ /[ \t;&|()]/)) }
           o = o substr(line, i, 2); ep = i + 1; i += 2; continue
         }
         if (substr(line, i, 2) == "$\047") { st = "ansi"; buf = "$\047"; i += 2; continue }
