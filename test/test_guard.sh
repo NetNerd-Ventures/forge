@@ -335,5 +335,15 @@ ML_OPEN=$'git commit -m "never closed\nsupabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_OPEN" prd feat main,staging staging 1 >/dev/null; echo $?)" "an unclosed quote hides nothing"
 ML_HASH="git commit -m 'issue #12 notes' && echo a#b"
 assert_eq "0" "$(forge_guard_check Bash "$ML_HASH" prd feat main,staging staging 1 >/dev/null; echo $?)" "a # inside quotes or a word is not a comment"
+ML_QHEREDOC=$'cat > x.md <<\'EOF\'\nnotes\nEOF\nsupabase db push\necho \'y\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_QHEREDOC" prd feat main,staging staging 1 >/dev/null; echo $?)" "a quoted heredoc delimiter does not leave a quote open"
+ML_DQHEREDOC=$'cat > x.md <<"EOF"\nnotes\nEOF\nsupabase db push\necho "y"'
+assert_eq "1" "$(forge_guard_check Bash "$ML_DQHEREDOC" prd feat main,staging staging 1 >/dev/null; echo $?)" "a double-quoted heredoc delimiter does not leave a quote open"
+ML_CONT=$'true\\\n#; supabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_CONT" prd feat main,staging staging 1 >/dev/null; echo $?)" "a # joined by backslash-newline is not a comment"
+ML_ANSI=$'echo $\'it\\\'s\'; supabase db push; echo \'x\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_ANSI" prd feat main,staging staging 1 >/dev/null; echo $?)" "an escaped quote inside \$'...' does not end the string early"
+ML_HDOK=$'git commit -q -F - <<\'EOF\'\nfix: never run supabase db push here\nEOF'
+assert_eq "1" "$(forge_guard_check Bash "$ML_HDOK" prd feat main,staging staging 1 >/dev/null; echo $?)" "heredoc bodies stay checked as plain text (unchanged behaviour)"
 ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"

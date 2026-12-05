@@ -50,7 +50,11 @@ _forge_has_force_flag() {
 # (its quotes do not pair); and an unclosed quote strips nothing.
 _forge_strip_quotes() {
   printf '%s' "$1" | awk '
-    BEGIN { st = "out"; buf = ""; delim = ""; pend = "" }
+    BEGIN {
+      st = "out"; buf = ""; delim = ""; pend = ""; cont = 0
+      w = "[A-Za-z_][A-Za-z0-9_]*"
+      hre = "^<<-?[ \t]*(\047" w "\047|\"" w "\"|" w ")"
+    }
     {
       line = $0
       if (st == "here") {
@@ -59,32 +63,35 @@ _forge_strip_quotes() {
         if (t == delim) st = "out"
         next
       }
-      o = ""; n = length(line); i = 1
+      o = ""; n = length(line); i = 1; esc = 0
       while (i <= n) {
         c = substr(line, i, 1)
         if (st == "sq") { buf = buf c; if (c == "\047") { st = "out"; buf = "" } i++; continue }
-        if (st == "dq") {
+        if (st == "dq" || st == "ansi") {
           buf = buf c
           if (c == "\\") { buf = buf substr(line, i + 1, 1); i += 2; continue }
-          if (c == "\"") { st = "out"; buf = "" }
+          if ((st == "dq" && c == "\"") || (st == "ansi" && c == "\047")) { st = "out"; buf = "" }
           i++; continue
         }
-        if (c == "\\") { o = o substr(line, i, 2); i += 2; continue }
+        if (c == "\\") { o = o substr(line, i, 2); esc = (i == n); i += 2; continue }
+        if (substr(line, i, 2) == "$\047") { st = "ansi"; buf = "$\047"; i += 2; continue }
         if (c == "\047") { st = "sq"; buf = c; i++; continue }
         if (c == "\"") { st = "dq"; buf = c; i++; continue }
-        if (c == "#" && (i == 1 || substr(line, i - 1, 1) ~ /[ \t;&|()]/)) break
-        if (substr(line, i, 2) == "<<" && match(substr(line, i), /^<<-?[ \t]*[\047"]?[A-Za-z_][A-Za-z0-9_]*/)) {
+        # A backslash-newline joins the lines, so a leading # continues a word.
+        if (c == "#" && ((i == 1 && !cont) || (i > 1 && substr(line, i - 1, 1) ~ /[ \t;&|()]/))) break
+        if (substr(line, i, 2) == "<<" && match(substr(line, i), hre)) {
           h = substr(line, i, RLENGTH); dash = (h ~ /^<<-/)
-          gsub(/^<<-?[ \t]*[\047"]?/, "", h); pend = h
+          gsub(/^<<-?[ \t]*/, "", h); gsub(/[\047"]/, "", h); pend = h
           o = o substr(line, i, RLENGTH); i += RLENGTH; continue
         }
         o = o c; i++
       }
-      if (st == "sq" || st == "dq") { buf = buf "\n"; printf "%s", o; next }
+      cont = esc
+      if (st != "out") { buf = buf "\n"; printf "%s", o; next }
       print o
       if (pend != "") { delim = pend; pend = ""; st = "here" }
     }
-    END { if (st == "sq" || st == "dq") printf "%s", buf }'
+    END { if (st != "out" && st != "here") printf "%s", buf }'
 }
 
 # _forge_is_gh_pr_verb <payload> <verb> — matches a real `gh pr <verb>` invocation
