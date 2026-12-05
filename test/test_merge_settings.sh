@@ -10,7 +10,7 @@ mkdir -p "$MSF/.claude"
 jq -n '{model:"opus", permissions:{allow:["Read"], deny:["Read(**/.env)","Bash(custom *)"]}, enabledPlugins:{"x@y":true}}' > "$MSF/.claude/settings.json"
 BEFORE="$(md5 -q "$MSF/.claude/settings.json")"
 DRY="$(bash "$MS" "$MSF")"
-assert_contains "$DRY" "add: permissions.deny Bash(gh pr merge*)" "dry run lists a missing template rule"
+assert_contains "$DRY" "add: permissions.deny Bash(gh pr merge*--admin*)" "dry run lists a missing template rule"
 assert_eq "0" "$(printf '%s' "$DRY" | grep -c 'add: permissions.deny Read(\*\*/.env)$' || true)" "dry run does not list a rule the repo already has"
 assert_eq "$BEFORE" "$(md5 -q "$MSF/.claude/settings.json")" "dry run never modifies the file"
 bash "$MS" "$MSF" --apply >/dev/null
@@ -52,3 +52,20 @@ assert_contains "$(bash "$MS" "$MSO")" "create: .claude/settings.json" "an open-
 bash "$MS" "$MSO" --apply >/dev/null
 assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr create*)")] | length' "$MSO/.claude/settings.json")" "an open-pr.yml caller alone counts as the pipeline"
 rm -rf "$MSO"
+
+# The /factory approver merges factory/* PRs, and a deny rule beats every allow and hook
+# exception, so the template denies only --admin and --auto merges (guard rule 6 refuses
+# other hand merges on the pipeline). A blanket merge deny from an earlier forge is removed.
+assert_eq "0" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$TPLS")" "template has no blanket gh pr merge deny"
+assert_eq "2" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*--admin*)" or . == "Bash(gh pr merge*--auto*)")] | length' "$TPLS")" "template denies --admin and --auto merges"
+MSX="$(cd "$(mktemp -d)" && pwd)"
+mkdir -p "$MSX/.claude"
+jq -n '{permissions:{deny:["Bash(custom *)","Bash(gh pr merge*)"]}}' > "$MSX/.claude/settings.json"
+assert_contains "$(bash "$MS" "$MSX")" "remove: permissions.deny Bash(gh pr merge*)" "dry run lists the obsolete blanket merge deny"
+assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSX/.claude/settings.json")" "dry run leaves the obsolete rule in place"
+bash "$MS" "$MSX" --apply >/dev/null
+assert_eq "0" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSX/.claude/settings.json")" "apply removes the obsolete blanket merge deny"
+assert_eq "Bash(custom *)" "$(jq -r '.permissions.deny[0]' "$MSX/.claude/settings.json")" "apply keeps other existing rules first"
+bash "$MS" "$MSX" --apply >/dev/null
+assert_contains "$(bash "$MS" "$MSX")" "nothing to add" "after removal a second run has nothing to do"
+rm -rf "$MSX"

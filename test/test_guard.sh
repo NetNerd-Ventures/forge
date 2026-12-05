@@ -315,3 +315,15 @@ assert_eq "0" "$(forge_guard_check Bash 'bash .forge-ci/scripts/migrate.sh produ
 
 # ─── fix round 1: ruleset DELETE is case-insensitive ───────────────────────────
 assert_eq "1" "$(forge_guard_check Bash 'gh api -x delete repos/o/r/rulesets/42' prd feat main,staging staging >/dev/null; echo $?)" "lowercase -x delete is also blocked"
+
+# ─── multi-line quoted strings are stripped too (2026-12-05) ───────────────────
+# A commit message spanning lines named a direct Supabase push in prose and was
+# refused: sed stripped quotes line by line, so the opening and closing quote never met.
+ML_MSG=$'git commit -qam "chore: deny baseline\n\nAdds env files, force-push,\nsupabase db push. Andy\'s edit."'
+assert_eq "0" "$(forge_guard_check Bash "$ML_MSG" prd feat main,staging staging 1 >/dev/null; echo $?)" "multi-line commit message naming supabase db push is allowed"
+ML_PR=$'git commit -m "first line\nnever gh pr create from here"'
+assert_eq "0" "$(forge_guard_check Bash "$ML_PR" prd feat main,staging staging 1 >/dev/null; echo $?)" "multi-line commit message naming gh pr create is allowed"
+ML_APOS="git commit -m \"Andy's fix\"; supabase db push 'arg'"
+assert_eq "1" "$(forge_guard_check Bash "$ML_APOS" prd feat main,staging staging 1 >/dev/null; echo $?)" "an apostrophe inside a double-quoted message cannot hide a later real command"
+ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"

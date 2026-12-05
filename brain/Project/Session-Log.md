@@ -1,5 +1,14 @@
 # Session Log
 
+## 2026-12-05 — Claude Code (Opus 5.5) — `fix/guard-multiline-quotes` (forge 1.5.1)
+
+- forge 1.5.0 shipped as PR #7 and tagged `v1.5.0`; `v1.4.0` tagged retroactively. Plugin updated at user scope and in four project-scope installs.
+- council adopt refresh merged as council PR #744; adopting it showed two forge bugs, fixed here.
+- Guard: `_forge_strip_quotes` handles multi-line quoted strings and both quote types in one pass (tests in `test/test_guard.sh`, failing on the old function).
+- Settings template: blanket merge deny replaced by `--admin`/`--auto` denies, matching `factory-machine-setup.sh`; `merge-settings.sh` removes the obsolete rule.
+- Not forge: most text-match denials this session came from the machine's autonomy guard (pr-draft, pr-ready, ship-approval, self-modify-bash, prod-deploy, print-env, shell-quoting, rm-outside-repo), which this repo does not own.
+- Next: Andy's release go for 1.5.1.
+
 ## 2026-12-04 — Claude Code (Opus 5.5) — `feat/factory-linear` (forge 1.5.0)
 
 - Final whole-branch review fixes: title edits checked by `trusted`, cleanup closes the Linear issue after a human merge, workflow rejects ids outside the configured team, skill relies on `whoami` exit 2 for a missing key.

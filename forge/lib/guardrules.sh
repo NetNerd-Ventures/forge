@@ -42,8 +42,12 @@ _forge_has_force_flag() {
 # command built from a shell variable also evades. The guard exists to catch
 # commands typed by hand, not to be adversarial-proof; see
 # `known limitation: shell wrapper evades the rail` in test/test_guard.sh.
+#
+# Newlines are swapped for \001 around sed, which works line by line: otherwise a quoted
+# commit message spanning lines is never stripped. One alternation, not two passes, so
+# the leftmost quote wins and an apostrophe inside "..." cannot pair with a later quote.
 _forge_strip_quotes() {
-  printf '%s' "$1" | sed -E "s/'[^']*'//g; s/\"[^\"]*\"//g"
+  printf '%s' "$1" | tr '\n' '\001' | sed -E "s/'[^']*'|\"[^\"]*\"//g" | tr '\001' '\n'
 }
 
 # _forge_is_gh_pr_verb <payload> <verb> — matches a real `gh pr <verb>` invocation

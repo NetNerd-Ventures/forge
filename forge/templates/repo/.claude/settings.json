@@ -37,7 +37,8 @@
       "Bash(head *.env*)",
       "Bash(tail *.env*)",
       "Bash(gh pr create*)",
-      "Bash(gh pr merge*)",
+      "Bash(gh pr merge*--admin*)",
+      "Bash(gh pr merge*--auto*)",
       "Bash(supabase db push*)"
     ]
   }
