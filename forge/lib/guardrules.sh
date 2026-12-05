@@ -4,7 +4,7 @@
 #
 # forge_guard_check <tool_name> <payload> <prod_ref> <branch> [protected] [integration] [pipeline] [commit_hook]
 #   payload is the Bash command string, or the file path for Read/Write/Edit.
-#   pipeline is 1 when the repo is on the forge-ci pipeline (rules 5-6 apply) and
+#   pipeline is 1 when the repo is on the forge-ci pipeline (rule 6 applies) and
 #   0 (the default) otherwise — an un-adopted project still uses gh pr by hand.
 #   commit_hook is 1 when forge's pre-commit hook is installed (lib/githook.sh).
 #   Git then enforces the protected-branch rule itself, in whichever worktree the
@@ -250,12 +250,8 @@ forge_guard_check() {
         return 1
       fi
 
-      # 5. Opening a PR by hand. The pipeline opens PRs on push (open-pr.yml).
-      #    Only on a pipeline repo — before adoption there is nothing else to open it.
-      if [ "$pipeline" = "1" ] && _forge_is_gh_pr_verb "$payload" create; then
-        echo "The pipeline opens the PR when you push the branch (open-pr.yml). Do not gh pr create."
-        return 1
-      fi
+      # 5. (removed 2026-12-05) Opening a PR is allowed everywhere: factory repos open
+      #    their own PRs (ADR 2026-12-05-factory-repos-open-and-merge-prs).
 
       # 6. Merging by hand. Humans merge in the GitHub UI after checks and approval.
       # factory/* exception: docs/specs/2026-11-19-factory-design.md (Andy, 2026-11-19)

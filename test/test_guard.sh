@@ -201,10 +201,11 @@ assert_contains "$(printf '%s' "$R" | jq -r '.hookSpecificOutput.permissionDecis
 rm -rf "$TFIX"
 
 # ─── Task 5: gh pr / supabase db push / migrate.sh production / MCP writes ────
-# The 7th argument is the pipeline flag: rules 5-6 (gh pr create/merge) apply only
-# on a repo that is on the forge-ci pipeline. An un-adopted 1.1.0 project still
-# opens and merges PRs by hand, and a guard that blocks that gets switched off.
-assert_eq "1" "$(forge_guard_check Bash 'gh pr create --base staging' prd feat main,staging staging 1 >/dev/null; echo $?)" "gh pr create blocked"
+# The 7th argument is the pipeline flag: rule 6 (gh pr merge) applies only on a repo
+# that is on the forge-ci pipeline. An un-adopted 1.1.0 project still merges PRs by
+# hand, and a guard that blocks that gets switched off. Opening a PR is never refused
+# (rule 5 removed, ADR 2026-12-05-factory-repos-open-and-merge-prs).
+assert_eq "0" "$(forge_guard_check Bash 'gh pr create --base staging' prd feat main,staging staging 1 >/dev/null; echo $?)" "gh pr create allowed on a pipeline repo"
 assert_eq "1" "$(forge_guard_check Bash 'gh pr merge 12 --merge' prd feat main,staging staging 1 >/dev/null; echo $?)" "gh pr merge blocked"
 assert_eq "0" "$(forge_guard_check Bash 'gh pr create --base staging' prd feat main,staging staging 0 >/dev/null; echo $?)" "gh pr create allowed when the repo is not on the pipeline (flag 0)"
 assert_eq "0" "$(forge_guard_check Bash 'gh pr merge 12 --merge' prd feat main,staging staging 0 >/dev/null; echo $?)" "gh pr merge allowed when the repo is not on the pipeline (flag 0)"
@@ -221,8 +222,7 @@ fg() { forge_guard_check Bash "$1" prd "$2" main,staging staging 1 >/dev/null 2>
 assert_eq "1" "$(fg 'gh pr merge factory/12-add-x --merge --delete-branch' feat/x)" "factory: unpinned merge of a factory branch blocked"
 assert_eq "1" "$(fg 'gh pr merge factory/x' feat/x)" "factory: bare unpinned merge of a factory branch blocked"
 assert_eq "1" "$(fg 'gh pr merge factory/x--match-head-commit --merge' feat/x)" "factory: pin text inside the branch name is not a pin"
-assert_eq "1" "$(fg 'gh pr create --draft --head factory/12-add-x --base main' feat/x)" "factory: create is never exempt"
-assert_eq "1" "$(fg 'gh pr create -H factory/12-add-x --draft' feat/x)" "factory: create with -H is never exempt"
+assert_eq "0" "$(fg 'gh pr create --draft --head factory/12-add-x --base main' feat/x)" "factory: opening a factory PR is allowed"
 assert_eq "1" "$(fg 'gh pr merge 12 --squash' factory/12-add-x)" "factory: a factory session branch is not exempt"
 # shellcheck disable=SC2016  # literal payload on purpose
 assert_eq "1" "$(fg 'gh pr merge factory/x "$(gh pr merge 99)"' feat/x)" "factory: command substitution in double quotes blocked"
@@ -230,7 +230,6 @@ assert_eq "1" "$(fg 'gh pr merge factory/x "$(gh pr merge 99)"' feat/x)" "factor
 assert_eq "1" "$(fg 'gh pr merge factory/x "`gh pr merge 99`"' feat/x)" "factory: backticks in double quotes blocked"
 assert_eq "1" "$(fg "gh pr merge factory/x \"'\" ; gh pr merge 99 ; echo \"'\"" feat/x)" "factory: quote-pair trick hiding a second merge blocked"
 assert_eq "1" "$(fg 'gh pr merge factory/x <(gh pr merge 99)' feat/x)" "factory: process substitution blocked"
-assert_eq "1" "$(fg 'gh pr create --head factory/x --head main' feat/x)" "factory: create with a second --head blocked"
 assert_eq "1" "$(fg 'gh pr merge 12 --squash' feat/x)" "factory: plain merge still blocked"
 assert_eq "1" "$(fg 'gh pr merge feature/factory-x --squash' feat/x)" "factory: 'factory' inside another branch name does not match"
 assert_eq "1" "$(fg "gh pr merge 12 --body 'see factory/12-add-x'" feat/x)" "factory: factory/ inside a quoted string does not match"
@@ -250,7 +249,6 @@ assert_eq "1" "$(fg 'gh pr view factory/x; gh pr merge 12' feat/x)" "factory: vi
 assert_eq "1" "$(fg 'gh pr merge factory/x; gh pr merge 99' feat/x)" "factory: compound with ; gets no exemption"
 assert_eq "1" "$(fg 'gh pr merge factory/x && gh pr merge 99' feat/x)" "factory: compound with && gets no exemption"
 assert_eq "1" "$(fg $'gh pr merge factory/x\ngh pr merge 99' feat/x)" "factory: compound with newline gets no exemption"
-assert_eq "1" "$(fg 'gh pr create --head=factory/x; gh pr create --base main' feat/x)" "factory: create compound gets no exemption"
 assert_eq "1" "$(fg 'gh pr merge 12 --head factory/x' feat/x)" "factory: merge has no --head, token does not match"
 assert_eq "1" "$(fg 'gh pr merge factory/../x' feat/x)" "factory: .. in token does not match"
 assert_eq "1" "$(fg $'gh pr merge\nfactory/x' feat/x)" "factory: newline after merge does not match"
@@ -263,7 +261,6 @@ assert_eq "1" "$(fg $'gh pr merge\rfactory/x' feat/x)" "factory: CR separator do
 assert_eq "1" "$(fg $'gh pr merge\ffactory/x' feat/x)" "factory: FF separator does not match"
 SHA40=0123456789abcdef0123456789abcdef01234567
 assert_eq "0" "$(fg $'gh pr merge\tfactory/x\t--merge\t--match-head-commit\t'"$SHA40" feat/x)" "factory: tab separators still allowed"
-assert_eq "1" "$(fg 'gh pr create --head=factory/x --draft' feat/x)" "factory: create --head=factory/x is never exempt"
 assert_eq "0" "$(fg "gh pr merge factory/12-x --squash --delete-branch --match-head-commit $SHA40" feat/x)" "factory: merge pinned to a 40-hex sha allowed"
 assert_eq "0" "$(fg "gh pr merge factory/12-x --match-head-commit $SHA40 --squash" feat/x)" "factory: --match-head-commit allowed among other flags"
 assert_eq "1" "$(fg "gh pr merge factory/12-x --squash --match-head-commit ${SHA40:0:39}" feat/x)" "factory: 39-char sha rejected"
@@ -284,7 +281,8 @@ pfire() {
 }
 assert_eq "" "$(pfire '{"command":"gh pr create --fill"}')" "wrapper allows gh pr create on an un-adopted 1.1.0 project (no pipeline.mode, no open-pr.yml)"
 jq '.pipeline={mode:"single-tier"}' "$PFIX/.forge/config.json" > "$PFIX/t" && mv "$PFIX/t" "$PFIX/.forge/config.json"
-assert_eq "deny" "$(pfire '{"command":"gh pr create --fill"}' | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies gh pr create once pipeline.mode is set"
+assert_eq "" "$(pfire '{"command":"gh pr create --fill"}')" "wrapper allows gh pr create once pipeline.mode is set"
+assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies gh pr merge once pipeline.mode is set"
 jq 'del(.pipeline)' "$PFIX/.forge/config.json" > "$PFIX/t" && mv "$PFIX/t" "$PFIX/.forge/config.json"
 mkdir -p "$PFIX/.github/workflows"; touch "$PFIX/.github/workflows/open-pr.yml"
 assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies gh pr merge when open-pr.yml exists even without pipeline.mode"

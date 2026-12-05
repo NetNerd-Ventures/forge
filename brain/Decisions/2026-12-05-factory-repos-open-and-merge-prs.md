@@ -34,3 +34,14 @@ to the integration branch when the factory's own process says so.
   every repo with `.forge/config.json` would still leave both of them out.
 - Repos adopted before 1.5.2 keep the old rule until someone re-runs
   `merge-settings.sh --apply` there.
+
+## Amendment (forge 1.5.3, same day)
+
+Andy: PR creation is not denied in any forge or foundry project. This replaces the
+"PR creation is unchanged" bullet above.
+
+- The template drops `Bash(gh pr create*)`; `merge-settings.sh` removes it from any repo.
+- Guard rule 5 (refusing PR creation on pipeline repos) is removed.
+- The factory keeps the `push` mode where `open-pr.yml` triggers on push, since an
+  agent-opened PR would duplicate the one `open-pr.yml` opens. A dispatch-only
+  `open-pr.yml` repo now gets the `gh` mode instead of being unsupported.

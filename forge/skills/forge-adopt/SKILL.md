@@ -67,11 +67,9 @@ The user may want three of eleven. That is a complete answer, not a partial one.
   `bash "${CLAUDE_PLUGIN_ROOT}/scripts/merge-settings.sh" <root>` and show the deny
   rules it would add or remove; once the human approves, run it again with `--apply`.
   It appends missing rules; existing rules, their order and every other key stay. It
-  also removes the blanket merge deny an earlier forge wrote, so the `/factory` approver
-  can merge `factory/*` PRs in any repo it runs in (`--admin` and `--auto` merges stay
-  denied; ADR `2026-12-05-factory-repos-open-and-merge-prs`).
-  `Bash(gh pr create*)` is added only when the repo is on the pipeline, where
-  `open-pr.yml` opens the PR; elsewhere agents still open their own draft PRs.
+  also removes the PR-create and blanket merge denies an earlier forge wrote, so the
+  `/factory` can open and merge its own PRs in any repo it runs in (`--admin` and
+  `--auto` merges stay denied; ADR `2026-12-05-factory-repos-open-and-merge-prs`).
 - The parallel-work layer comes with the template set: `.worktreeinclude` (local and
   test env files only, so a worktree can run the gates) and the `.claude/worktrees/`
   line from `.gitignore.append`. Before writing `.worktreeinclude`, list the repo's
