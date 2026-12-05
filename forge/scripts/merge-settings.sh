@@ -4,9 +4,8 @@
 # Brings a repo's .claude/settings.json up to forge's permission baseline WITHOUT
 # replacing it. Lists the template's permissions.deny rules the repo lacks; with
 # --apply, appends exactly those. Existing rules, their order and every other key in
-# the file stay as they are, except on a pipeline repo, where the blanket merge deny an
-# earlier template wrote is removed (see OBSOLETE). A repo with no settings file gets
-# the template.
+# the file stay as they are, except the blanket merge deny an earlier template wrote,
+# which is removed (see OBSOLETE). A repo with no settings file gets the template.
 #
 # Why this exists: /forge-adopt never overwrites, so an existing settings.json used
 # to get a .forge-proposed copy that nobody merged, and the repo ran without the
@@ -36,15 +35,8 @@ if { [ -f "$ROOT/.forge/config.json" ] && [ -n "$(jq -r '.pipeline.mode // empty
    || [ -f "$ROOT/.github/workflows/open-pr.yml" ]; then
   PIPELINE=1
 fi
-# The blanket merge deny is dropped only where guard rule 6 replaces it: a pipeline repo
-# with .forge/config.json pipeline.mode (without the config the guard hook is off). There
-# the /factory approver merges factory/* PRs, which a deny would block (a deny beats every
-# allow and hook exception). --admin and --auto merges stay denied everywhere.
-GUARDED=0
-[ -f "$ROOT/.forge/config.json" ] && [ -n "$(jq -r '.pipeline.mode // empty' "$ROOT/.forge/config.json" 2>/dev/null)" ] && GUARDED=1
-MERGE_ALL='Bash(gh pr merge*)'
-BASELINE="$(jq -c --argjson pipeline "$PIPELINE" --argjson guarded "$GUARDED" --arg all "$MERGE_ALL" \
-  '[.permissions.deny[] | select(($pipeline == 1 or . != "Bash(gh pr create*)") and ($guarded == 0 or . != $all))]' "$TPL")" || exit 1
+BASELINE="$(jq -c --argjson pipeline "$PIPELINE" \
+  '[.permissions.deny[] | select($pipeline == 1 or . != "Bash(gh pr create*)")]' "$TPL")" || exit 1
 
 if [ ! -f "$TARGET" ]; then
   echo "create: .claude/settings.json from the forge template"
@@ -64,10 +56,10 @@ fi
 MISSING="$(jq -r --argjson base "$BASELINE" \
   '(.permissions.deny // []) as $have | $base[] | select(. as $r | $have | any(. == $r) | not)' \
   "$TARGET")"
-# The one exception to "only adds": on a pipeline repo, the blanket merge deny an earlier
-# forge wrote is removed, because it beats the /factory approver's factory/* merge.
-OBSOLETE='[]'
-[ "$GUARDED" = "1" ] && OBSOLETE="$(jq -cn --arg all "$MERGE_ALL" '[$all]')"
+# The one exception to "only adds": the blanket merge deny an earlier forge wrote. A deny
+# beats every allow and hook exception, so it blocks the /factory approver's factory/*
+# merge in any repo the factory runs in (ADR 2026-12-05). --admin and --auto stay denied.
+OBSOLETE='["Bash(gh pr merge*)"]'
 STALE="$(jq -r --argjson old "$OBSOLETE" \
   '(.permissions.deny // [])[] | select(. as $r | $old | index($r))' "$TARGET")"
 

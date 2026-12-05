@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-05 — Claude Code (Opus 5.5) — `fix/factory-merge-baseline` (forge 1.5.2)
+
+- forge 1.5.1 merged (PR #8) and tagged; plugin updated at user scope and four project scopes. Old forge worktrees and the merged `feat/factory` remote branch removed.
+- Andy decided every factory repo may push, open a PR and merge when the factory says so. The template drops the blanket merge deny everywhere and `merge-settings.sh` removes it in any repo (ADR `2026-12-05-factory-repos-open-and-merge-prs`). `--admin`/`--auto` stay denied; pipeline repos keep the PR-create deny because `open-pr.yml` opens the PR on push.
+- Next: Andy's release go for 1.5.2; then the foundry and council settings PRs (worktrees `foundry-deny-baseline`, `council-merge-deny`).
+
 ## 2026-12-05 — Claude Code (Opus 5.5) — `fix/guard-multiline-quotes` (forge 1.5.1)
 
 - forge 1.5.0 shipped as PR #7 and tagged `v1.5.0`; `v1.4.0` tagged retroactively. Plugin updated at user scope and in four project-scope installs.
