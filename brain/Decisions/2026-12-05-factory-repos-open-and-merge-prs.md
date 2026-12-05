@@ -28,6 +28,9 @@ to the integration branch when the factory's own process says so.
 
 - On a repo without forge's guard (no `.forge/config.json`), the settings no longer stop
   a hand merge by an agent. What remains: the CLAUDE.md ship rule, branch rulesets and
-  the machine's autonomy guard.
+  the machine's autonomy guard. A commit security review rated this HIGH; Andy accepted
+  it on 2026-12-05, since foundry and the forge repo (both without forge config) are the
+  repos the factory needs to merge in, and the alternative of extending guard rule 6 to
+  every repo with `.forge/config.json` would still leave both of them out.
 - Repos adopted before 1.5.2 keep the old rule until someone re-runs
   `merge-settings.sh --apply` there.
