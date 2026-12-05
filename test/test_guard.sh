@@ -362,5 +362,9 @@ assert_eq "1" "$(forge_guard_check Bash "$ML_EMPTYQ" prd feat main,staging stagi
 ML_BSHD=$'cat <<\\EOF\nEOF\nAndy\'s notes\n\\EOF\nsupabase db push\necho \'done\''
 assert_eq "1" "$(forge_guard_check Bash "$ML_BSHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a backslash heredoc delimiter fails closed"
 assert_eq "1" "$( (awk() { return 2; }; forge_guard_check Bash "supabase db push" prd feat main,staging staging 1 >/dev/null; echo $?) )" "a failing awk leaves the payload unstripped (fail closed)"
+ML_DQBS=$'cat <<"E\\\\OF"\nE\\\\OF\nAndy\'s notes\nE\\OF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_DQBS" prd feat main,staging staging 1 >/dev/null; echo $?)" "a double-quoted delimiter with a backslash fails closed"
+ML_CONTSP=$'echo \\\n# don\'t\nsupabase db push\n# \''
+assert_eq "1" "$(forge_guard_check Bash "$ML_CONTSP" prd feat main,staging staging 1 >/dev/null; echo $?)" "a continuation after whitespace keeps the next line's # a comment"
 ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"
