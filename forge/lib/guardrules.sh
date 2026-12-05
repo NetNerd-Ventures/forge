@@ -43,11 +43,48 @@ _forge_has_force_flag() {
 # commands typed by hand, not to be adversarial-proof; see
 # `known limitation: shell wrapper evades the rail` in test/test_guard.sh.
 #
-# Newlines are swapped for \001 around sed, which works line by line: otherwise a quoted
-# commit message spanning lines is never stripped. One alternation, not two passes, so
-# the leftmost quote wins and an apostrophe inside "..." cannot pair with a later quote.
+# A small shell-aware scanner, not a regex: a quoted commit message may span lines, so
+# quotes must pair across newlines, but a stray quote character must not open a span
+# that hides later commands. So: a `#` comment (at a word start) is dropped to the end
+# of its line; a backslash-escaped quote is literal; a heredoc body is kept as plain text
+# (its quotes do not pair); and an unclosed quote strips nothing.
 _forge_strip_quotes() {
-  printf '%s' "$1" | tr '\n' '\001' | sed -E "s/'[^']*'|\"[^\"]*\"//g" | tr '\001' '\n'
+  printf '%s' "$1" | awk '
+    BEGIN { st = "out"; buf = ""; delim = ""; pend = "" }
+    {
+      line = $0
+      if (st == "here") {
+        t = line; if (dash) sub(/^\t+/, "", t)
+        print line
+        if (t == delim) st = "out"
+        next
+      }
+      o = ""; n = length(line); i = 1
+      while (i <= n) {
+        c = substr(line, i, 1)
+        if (st == "sq") { buf = buf c; if (c == "\047") { st = "out"; buf = "" } i++; continue }
+        if (st == "dq") {
+          buf = buf c
+          if (c == "\\") { buf = buf substr(line, i + 1, 1); i += 2; continue }
+          if (c == "\"") { st = "out"; buf = "" }
+          i++; continue
+        }
+        if (c == "\\") { o = o substr(line, i, 2); i += 2; continue }
+        if (c == "\047") { st = "sq"; buf = c; i++; continue }
+        if (c == "\"") { st = "dq"; buf = c; i++; continue }
+        if (c == "#" && (i == 1 || substr(line, i - 1, 1) ~ /[ \t;&|()]/)) break
+        if (substr(line, i, 2) == "<<" && match(substr(line, i), /^<<-?[ \t]*[\047"]?[A-Za-z_][A-Za-z0-9_]*/)) {
+          h = substr(line, i, RLENGTH); dash = (h ~ /^<<-/)
+          gsub(/^<<-?[ \t]*[\047"]?/, "", h); pend = h
+          o = o substr(line, i, RLENGTH); i += RLENGTH; continue
+        }
+        o = o c; i++
+      }
+      if (st == "sq" || st == "dq") { buf = buf "\n"; printf "%s", o; next }
+      print o
+      if (pend != "") { delim = pend; pend = ""; st = "here" }
+    }
+    END { if (st == "sq" || st == "dq") printf "%s", buf }'
 }
 
 # _forge_is_gh_pr_verb <payload> <verb> — matches a real `gh pr <verb>` invocation

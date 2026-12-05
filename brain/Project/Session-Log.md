@@ -4,8 +4,8 @@
 
 - forge 1.5.0 shipped as PR #7 and tagged `v1.5.0`; `v1.4.0` tagged retroactively. Plugin updated at user scope and in four project-scope installs.
 - council adopt refresh merged as council PR #744; adopting it showed two forge bugs, fixed here.
-- Guard: `_forge_strip_quotes` handles multi-line quoted strings and both quote types in one pass (tests in `test/test_guard.sh`, failing on the old function).
-- Settings template: blanket merge deny replaced by `--admin`/`--auto` denies, matching `factory-machine-setup.sh`; `merge-settings.sh` removes the obsolete rule.
+- Guard: `_forge_strip_quotes` is now a shell-aware awk scanner: quotes pair across lines, while comments, escapes, heredoc bodies and unclosed quotes cannot hide a later command (a commit security review caught that a plain cross-line regex could). Tests in `test/test_guard.sh` also pass under mawk and gawk.
+- Settings baseline: pipeline repos drop the blanket merge deny and keep `--admin`/`--auto` denies, matching `factory-machine-setup.sh`; `merge-settings.sh` removes the old rule only there. Repos off the pipeline keep it.
 - Not forge: most text-match denials this session came from the machine's autonomy guard (pr-draft, pr-ready, ship-approval, self-modify-bash, prod-deploy, print-env, shell-quoting, rm-outside-repo), which this repo does not own.
 - Next: Andy's release go for 1.5.1.
 

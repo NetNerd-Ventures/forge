@@ -325,5 +325,15 @@ ML_PR=$'git commit -m "first line\nnever gh pr create from here"'
 assert_eq "0" "$(forge_guard_check Bash "$ML_PR" prd feat main,staging staging 1 >/dev/null; echo $?)" "multi-line commit message naming gh pr create is allowed"
 ML_APOS="git commit -m \"Andy's fix\"; supabase db push 'arg'"
 assert_eq "1" "$(forge_guard_check Bash "$ML_APOS" prd feat main,staging staging 1 >/dev/null; echo $?)" "an apostrophe inside a double-quoted message cannot hide a later real command"
+ML_COMMENT=$'# don\'t forget\nsupabase db push --linked\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_COMMENT" prd feat main,staging staging 1 >/dev/null; echo $?)" "an apostrophe in a shell comment cannot open a quote that hides the next line"
+ML_HEREDOC=$'cat > x.md <<EOF\nAndy\'s notes\nEOF\nsupabase db push\necho \'ok\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_HEREDOC" prd feat main,staging staging 1 >/dev/null; echo $?)" "an apostrophe in a heredoc body cannot hide a later command"
+ML_ESC=$'echo don\\\'t\nsupabase db push\necho \'x\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_ESC" prd feat main,staging staging 1 >/dev/null; echo $?)" "an escaped apostrophe does not open a quote"
+ML_OPEN=$'git commit -m "never closed\nsupabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_OPEN" prd feat main,staging staging 1 >/dev/null; echo $?)" "an unclosed quote hides nothing"
+ML_HASH="git commit -m 'issue #12 notes' && echo a#b"
+assert_eq "0" "$(forge_guard_check Bash "$ML_HASH" prd feat main,staging staging 1 >/dev/null; echo $?)" "a # inside quotes or a word is not a comment"
 ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"
