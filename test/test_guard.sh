@@ -345,5 +345,15 @@ ML_ANSI=$'echo $\'it\\\'s\'; supabase db push; echo \'x\''
 assert_eq "1" "$(forge_guard_check Bash "$ML_ANSI" prd feat main,staging staging 1 >/dev/null; echo $?)" "an escaped quote inside \$'...' does not end the string early"
 ML_HDOK=$'git commit -q -F - <<\'EOF\'\nfix: never run supabase db push here\nEOF'
 assert_eq "1" "$(forge_guard_check Bash "$ML_HDOK" prd feat main,staging staging 1 >/dev/null; echo $?)" "heredoc bodies stay checked as plain text (unchanged behaviour)"
+ML_NUMHD=$'cat <<1\nAndy\'s notes\n1\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_NUMHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a non-identifier heredoc delimiter cannot hide a later command"
+ML_DASHHD=$'cat <<EOF-END\nAndy\'s notes\nEOF-END\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_DASHHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "a hyphenated heredoc delimiter cannot hide a later command"
+ML_TWOHD=$'cat <<EOF <<EOF\nEOF\nAndy\'s notes\nEOF\nsupabase db push\necho \'done\''
+assert_eq "1" "$(forge_guard_check Bash "$ML_TWOHD" prd feat main,staging staging 1 >/dev/null; echo $?)" "two heredocs on one line cannot hide a later command"
+ML_ESCSP=$'echo \\ #; supabase db push'
+assert_eq "1" "$(forge_guard_check Bash "$ML_ESCSP" prd feat main,staging staging 1 >/dev/null; echo $?)" "an escaped space before # is not a word boundary"
+ML_HERESTR=$'cat <<< "Andy\'s"\ngit commit -m "a\nb"'
+assert_eq "0" "$(forge_guard_check Bash "$ML_HERESTR" prd feat main,staging staging 1 >/dev/null; echo $?)" "a here-string is not a heredoc"
 ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"

@@ -51,19 +51,20 @@ _forge_has_force_flag() {
 _forge_strip_quotes() {
   printf '%s' "$1" | awk '
     BEGIN {
-      st = "out"; buf = ""; delim = ""; pend = ""; cont = 0
-      w = "[A-Za-z_][A-Za-z0-9_]*"
-      hre = "^<<-?[ \t]*(\047" w "\047|\"" w "\"|" w ")"
+      st = "out"; buf = ""; np = 0; cont = 0
+      hre = "^<<-?[ \t]*(\047[^\047]+\047|\"[^\"]+\"|[^ \t;&|()<>\047\"]+)"
     }
+    # raw: something the scanner cannot parse; from here on nothing is stripped.
+    st == "raw" { print; next }
     {
       line = $0
       if (st == "here") {
-        t = line; if (dash) sub(/^\t+/, "", t)
+        t = line; if (dash[hd]) sub(/^\t+/, "", t)
         print line
-        if (t == delim) st = "out"
+        if (t == q[hd]) { hd++; if (hd >= np) { st = "out"; np = 0 } }
         next
       }
-      o = ""; n = length(line); i = 1; esc = 0
+      o = ""; n = length(line); i = 1; esc = 0; ep = 0
       while (i <= n) {
         c = substr(line, i, 1)
         if (st == "sq") { buf = buf c; if (c == "\047") { st = "out"; buf = "" } i++; continue }
@@ -73,15 +74,19 @@ _forge_strip_quotes() {
           if ((st == "dq" && c == "\"") || (st == "ansi" && c == "\047")) { st = "out"; buf = "" }
           i++; continue
         }
-        if (c == "\\") { o = o substr(line, i, 2); esc = (i == n); i += 2; continue }
+        if (c == "\\") { o = o substr(line, i, 2); esc = (i == n); ep = i + 1; i += 2; continue }
         if (substr(line, i, 2) == "$\047") { st = "ansi"; buf = "$\047"; i += 2; continue }
         if (c == "\047") { st = "sq"; buf = c; i++; continue }
         if (c == "\"") { st = "dq"; buf = c; i++; continue }
         # A backslash-newline joins the lines, so a leading # continues a word.
-        if (c == "#" && ((i == 1 && !cont) || (i > 1 && substr(line, i - 1, 1) ~ /[ \t;&|()]/))) break
-        if (substr(line, i, 2) == "<<" && match(substr(line, i), hre)) {
-          h = substr(line, i, RLENGTH); dash = (h ~ /^<<-/)
-          gsub(/^<<-?[ \t]*/, "", h); gsub(/[\047"]/, "", h); pend = h
+        # An escaped space or operator before # is part of the word, not a boundary.
+        if (c == "#" && ((i == 1 && !cont) || (i > 1 && i - 1 != ep && substr(line, i - 1, 1) ~ /[ \t;&|()]/))) break
+        if (substr(line, i, 3) == "<<<") { o = o "<<<"; i += 3; continue }
+        if (substr(line, i, 2) == "<<") {
+          # Fail closed: a delimiter the pattern cannot read leaves the rest unstripped.
+          if (!match(substr(line, i), hre)) { print o substr(line, i); st = "raw"; next }
+          h = substr(line, i, RLENGTH); dash[np] = (h ~ /^<<-/)
+          gsub(/^<<-?[ \t]*/, "", h); gsub(/[\047"]/, "", h); q[np++] = h
           o = o substr(line, i, RLENGTH); i += RLENGTH; continue
         }
         o = o c; i++
@@ -89,9 +94,9 @@ _forge_strip_quotes() {
       cont = esc
       if (st != "out") { buf = buf "\n"; printf "%s", o; next }
       print o
-      if (pend != "") { delim = pend; pend = ""; st = "here" }
+      if (np > 0) { hd = 0; st = "here" }
     }
-    END { if (st != "out" && st != "here") printf "%s", buf }'
+    END { if (st == "sq" || st == "dq" || st == "ansi") printf "%s", buf }'
 }
 
 # _forge_is_gh_pr_verb <payload> <verb> — matches a real `gh pr <verb>` invocation

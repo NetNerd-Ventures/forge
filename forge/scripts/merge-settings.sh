@@ -36,12 +36,15 @@ if { [ -f "$ROOT/.forge/config.json" ] && [ -n "$(jq -r '.pipeline.mode // empty
    || [ -f "$ROOT/.github/workflows/open-pr.yml" ]; then
   PIPELINE=1
 fi
-# The blanket merge deny is the reverse: kept off the pipeline, dropped on it, where the
-# /factory approver merges factory/* PRs (a deny beats every allow and hook exception) and
-# guard rule 6 refuses other hand merges. --admin and --auto merges stay denied everywhere.
+# The blanket merge deny is dropped only where guard rule 6 replaces it: a pipeline repo
+# with .forge/config.json pipeline.mode (without the config the guard hook is off). There
+# the /factory approver merges factory/* PRs, which a deny would block (a deny beats every
+# allow and hook exception). --admin and --auto merges stay denied everywhere.
+GUARDED=0
+[ -f "$ROOT/.forge/config.json" ] && [ -n "$(jq -r '.pipeline.mode // empty' "$ROOT/.forge/config.json" 2>/dev/null)" ] && GUARDED=1
 MERGE_ALL='Bash(gh pr merge*)'
-BASELINE="$(jq -c --argjson pipeline "$PIPELINE" --arg all "$MERGE_ALL" \
-  '[.permissions.deny[] | select(if $pipeline == 1 then . != $all else . != "Bash(gh pr create*)" end)]' "$TPL")" || exit 1
+BASELINE="$(jq -c --argjson pipeline "$PIPELINE" --argjson guarded "$GUARDED" --arg all "$MERGE_ALL" \
+  '[.permissions.deny[] | select(($pipeline == 1 or . != "Bash(gh pr create*)") and ($guarded == 0 or . != $all))]' "$TPL")" || exit 1
 
 if [ ! -f "$TARGET" ]; then
   echo "create: .claude/settings.json from the forge template"
@@ -64,7 +67,7 @@ MISSING="$(jq -r --argjson base "$BASELINE" \
 # The one exception to "only adds": on a pipeline repo, the blanket merge deny an earlier
 # forge wrote is removed, because it beats the /factory approver's factory/* merge.
 OBSOLETE='[]'
-[ "$PIPELINE" = "1" ] && OBSOLETE="$(jq -cn --arg all "$MERGE_ALL" '[$all]')"
+[ "$GUARDED" = "1" ] && OBSOLETE="$(jq -cn --arg all "$MERGE_ALL" '[$all]')"
 STALE="$(jq -r --argjson old "$OBSOLETE" \
   '(.permissions.deny // [])[] | select(. as $r | $old | index($r))' "$TARGET")"
 

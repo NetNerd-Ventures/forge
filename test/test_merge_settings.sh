@@ -53,6 +53,7 @@ mkdir -p "$MSO/.github/workflows"; touch "$MSO/.github/workflows/open-pr.yml"
 assert_contains "$(bash "$MS" "$MSO")" "create: .claude/settings.json" "an open-pr.yml repo is offered the template"
 bash "$MS" "$MSO" --apply >/dev/null
 assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr create*)")] | length' "$MSO/.claude/settings.json")" "an open-pr.yml caller alone counts as the pipeline"
+assert_eq "1" "$(jq '[.permissions.deny[] | select(. == "Bash(gh pr merge*)")] | length' "$MSO/.claude/settings.json")" "without .forge/config.json the guard hook is off, so the blanket merge deny stays"
 rm -rf "$MSO"
 
 # The /factory approver merges factory/* PRs on pipeline repos, and a deny rule beats every
