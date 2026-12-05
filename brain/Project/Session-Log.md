@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-05 — Claude Code (Opus 5.5) — `fix/allow-pr-create` (forge 1.5.3)
+
+- forge 1.5.2 merged (PR #9) and tagged; installs updated.
+- Andy: PR creation is not denied in any forge or foundry project. Template and `merge-settings.sh` drop the PR-create deny, guard rule 5 is removed, and the factory uses `gh` mode on dispatch-only `open-pr.yml` repos instead of refusing them. `push` mode stays where `open-pr.yml` triggers on push, to avoid duplicate PRs.
+- Next: Andy's release go for 1.5.3; then the foundry and council settings PRs.
+
 ## 2026-12-05 — Claude Code (Opus 5.5) — `fix/factory-merge-baseline` (forge 1.5.2)
 
 - forge 1.5.1 merged (PR #8) and tagged; plugin updated at user scope and four project scopes. Old forge worktrees and the merged `feat/factory` remote branch removed.

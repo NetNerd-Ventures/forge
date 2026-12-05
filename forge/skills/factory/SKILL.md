@@ -17,7 +17,7 @@ Invoking `/factory` authorizes only: creating issues, labels and comments; pushi
 **Prerequisites.**
 - Run `/factory` from the target repo's main checkout, and keep the session cwd there. Only a bare `git push` from the session cwd, and `gh`, escape the Bash sandbox (`git -C X push` and `cd X && git push` fail), and `gh` infers the repo from cwd. Item branches push fine from the main checkout because branches are shared across worktrees.
 - If you ever need a clone, use `gh repo clone`; plain `git clone` has no credentials in the sandbox.
-- Pipeline repos (guard rule 5) cannot `gh pr create`: the `push` mode relies on `open-pr.yml`, which opens the PR on push with the `forge-ci-app` token (`FORGE_CI_APP_ID` / `FORGE_CI_APP_PRIVATE_KEY`). `PIPELINE_ENABLED` only switches forge-ci's own auto-merge, which the factory does not use, so either value works. If a pipeline repo's PR never appears, read the `open-pr` run's "Check the forge-ci-app secrets" step.
+- On a repo whose `open-pr.yml` triggers on push, the `push` mode lets `open-pr.yml` open the PR (an agent-opened PR would duplicate it); it opens the PR on push with the `forge-ci-app` token (`FORGE_CI_APP_ID` / `FORGE_CI_APP_PRIVATE_KEY`). `PIPELINE_ENABLED` only switches forge-ci's own auto-merge, which the factory does not use, so either value works. If a pipeline repo's PR never appears, read the `open-pr` run's "Check the forge-ci-app secrets" step.
 
 ## 1. Parse `$ARGUMENTS`
 
@@ -40,7 +40,7 @@ Linear preflight: set `cli` = this SKILL.md's directory, up two levels, plus `sc
 
 Same test as `forge/hooks/scripts/guard.sh`: pipeline if `.forge/config.json` `.pipeline.mode` is set or `.github/workflows/open-pr.yml` exists.
 
-- `openPr` = `push` if the `on:` block of `open-pr.yml` has `push`; `gh` if not a pipeline repo. If `open-pr.yml` has no `push` trigger (dispatch-only), stop: forge-ci `open-pr.yml` opens PRs only on push events, so the factory cannot get a PR there. Report the repo as unsupported before any item runs.
+- `openPr` = `push` if the `on:` block of `open-pr.yml` has `push`; otherwise `gh` (no pipeline, or a dispatch-only `open-pr.yml`, which never opens a PR on push). Opening a PR is never denied (ADR `2026-12-05-factory-repos-open-and-merge-prs`).
 
 ## 4. Labels
 

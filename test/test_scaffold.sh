@@ -69,7 +69,8 @@ assert_eq "1" "$([ -f "$FIX/.github/workflows/promote.yml" ] && echo 1 || echo 0
 assert_eq "0" "$([ -f "$FIX/.github/workflows/ci.yml" ] && echo 1 || echo 0)" "old ci.yml template is gone"
 assert_eq "1" "$([ -f "$FIX/.github/pull_request_template.md" ] && echo 1 || echo 0)" "PR template overlaid"
 assert_contains "$(cat "$FIX/docs/runbooks/developer-workflow.md")" "origin/staging" "runbook rendered for two-tier"
-assert_contains "$(jq -c '.permissions.deny' "$FIX/.claude/settings.json")" "gh pr create" "settings deny gh pr create"
+assert_eq "0" "$(jq '[.permissions.deny[] | select(test("gh pr create"))] | length' "$FIX/.claude/settings.json")" "scaffolded settings never deny opening a PR"
+assert_contains "$(jq -c '.permissions.deny' "$FIX/.claude/settings.json")" "--admin" "scaffolded settings deny --admin merges"
 rm -rf "$FIX"
 
 # --single-tier decides everything before the first render: no promote caller, no
