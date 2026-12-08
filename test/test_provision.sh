@@ -60,7 +60,8 @@ _pipeline_env() {
   export PATH="$FAKE_GH_DIR:$PATH"
   export XDG_CACHE_HOME; XDG_CACHE_HOME="$(mktemp -d)"
   export FAKE_GH_LOG; FAKE_GH_LOG="$(mktemp)"
-  unset FAKE_GH_VISIBILITY FAKE_GH_ORG_SECRETS FAKE_GH_REPO_ID FAKE_GH_VARIABLE_PIPELINE_ENABLED FAKE_GH_FAIL
+  unset FAKE_GH_VISIBILITY FAKE_GH_ORG_SECRETS FAKE_GH_REPO_ID FAKE_GH_VARIABLE_PIPELINE_ENABLED FAKE_GH_FAIL \
+    FAKE_GH_OWNER_TYPE FAKE_GH_MISSING_SECRETS
 }
 
 _pipeline_mk() { # _pipeline_mk <dir> <mode> <owner>
@@ -195,6 +196,58 @@ jq 'del(.provisioned.pipeline)' "$D7/.forge/config.json" > "$D7/t" && mv "$D7/t"
 bash forge/scripts/pipeline-github.sh "$D7" >/dev/null 2>&1
 assert_eq "1" "$(jq -r '.deviations | length' "$D7/.forge/config.json")" "re-running does not duplicate the per-repo deviation"
 unset FAKE_GH_VISIBILITY
+
+# any organization owner scopes the org secrets in its own org
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=Organization FAKE_GH_ORG_SECRETS=200
+DO1="$(mktemp -d)"; _pipeline_mk "$DO1" single-tier fsmgmt
+rc=0
+OUTO1="$(bash forge/scripts/pipeline-github.sh "$DO1" 2>&1)" || rc=$?
+assert_eq "0" "$rc" "other org: pipeline succeeds"
+assert_eq "5" "$(grep -c 'orgs/fsmgmt/actions/secrets/FORGE_' <<< "$OUTO1")" "other org: five secrets scoped in its own org"
+assert_eq "0" "$(grep -c 'NetNerd-Ventures' <<< "$OUTO1")" "other org: NetNerd-Ventures never named"
+assert_eq "0" "$(jq '(.deviations // []) | length' "$DO1/.forge/config.json")" "other org: no per-repo deviation"
+
+# ... stops naming that org when some org secrets are missing
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=Organization FAKE_GH_ORG_SECRETS=200 FAKE_GH_MISSING_SECRETS=FORGE_REVIEW_XAI_API_KEY
+DO2="$(mktemp -d)"; _pipeline_mk "$DO2" single-tier fsmgmt
+rc=0
+OUTO2="$(bash forge/scripts/pipeline-github.sh "$DO2" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "other org, missing secrets: exits 1"
+assert_contains "$OUTO2" "missing org secrets on fsmgmt: FORGE_REVIEW_XAI_API_KEY" "other org, missing secrets: names the org and secret"
+assert_contains "$OUTO2" "--org fsmgmt" "other org, missing secrets: the create command targets that org"
+
+# ... and needs admin:org in that org
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=Organization FAKE_GH_ORG_SECRETS=403
+DO3="$(mktemp -d)"; _pipeline_mk "$DO3" single-tier fsmgmt
+rc=0
+OUTO3="$(bash forge/scripts/pipeline-github.sh "$DO3" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "other org, 403: exits 1"
+assert_contains "$OUTO3" "needs admin:org" "other org, 403: admin:org remediation"
+
+# a private repo owned by a personal account: refused, transfer to an org of your choice
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=User FAKE_GH_VISIBILITY=PRIVATE
+DO4="$(mktemp -d)"; _pipeline_mk "$DO4" single-tier someone-else
+rc=0
+OUTO4="$(bash forge/scripts/pipeline-github.sh "$DO4" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "personal owner, private: exits 1"
+assert_contains "$OUTO4" "transfer-repo.sh" "personal owner, private: names transfer-repo.sh"
+assert_contains "$OUTO4" "<org>" "personal owner, private: transfer target is a placeholder, not NetNerd-Ventures"
+assert_eq "0" "$(grep -c 'environments/' "$FAKE_GH_LOG")" "personal owner, private: nothing written"
+
+# an owner whose type cannot be read is an error with nothing written
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=missing
+DO5="$(mktemp -d)"; _pipeline_mk "$DO5" single-tier no-such-owner
+rc=0
+OUTO5="$(bash forge/scripts/pipeline-github.sh "$DO5" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "unknown owner: exits 1"
+assert_contains "$OUTO5" "cannot read owner type of no-such-owner" "unknown owner: named"
+assert_eq "0" "$(grep -cE 'environments/|^repo edit' "$FAKE_GH_LOG")" "unknown owner: nothing written"
+_pipeline_env
 
 # --dry-run never mutates config: three dry-runs on a public foreign-owned repo leave
 # zero deviations
