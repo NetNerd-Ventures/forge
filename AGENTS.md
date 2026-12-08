@@ -19,7 +19,8 @@ wiki page `LLM Wiki/Projects/software-development-factory.md` (Obsidian `[[Proje
 Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-hard-constraints.md`):
 
 - **Forge CI** comes from `NetNerd-Ventures/forge-ci` reusable workflows pinned `@v1`
-  (`forge-ci-ref: v1`), `auto-merge: false`, org repos only. Wired here since the
+  (`forge-ci-ref: v1`), `auto-merge: false`. forge-ci is public (from 1.4.0); each consuming organization holds
+  its own `FORGE_CI_APP_*` and review secrets. Wired here since the
   2026-10-18 org transfer: `.github/workflows/gates.yml` (typecheck = `make lint json`,
   unit tests = `make test` via the dev-only `package.json` shim, `has-migrations: false`)
   and `open-pr.yml` (dispatch-only, `auto-merge: false`). No cross-model-review (needs

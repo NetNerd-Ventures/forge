@@ -7,7 +7,7 @@
 #
 # .provisioned.github (repo/branch creation) and .provisioned.pipeline (the
 # pipeline-github.sh step) are tracked separately: pipeline-github.sh can fail
-# partway (admin:org, an owner outside NetNerd-Ventures) after the repo already
+# partway (admin:org, a private repo owned by a personal account) after the repo already
 # exists, and a re-run must retry the pipeline step rather than skip everything
 # because the repo itself is done.
 set -uo pipefail

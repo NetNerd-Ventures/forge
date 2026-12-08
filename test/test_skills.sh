@@ -83,7 +83,8 @@ assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "transfer-repo.sh" "a
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "--bootstrap" "adopt names the migrations bootstrap flag"
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "bootstrap=true" "adopt names the one-off bootstrap dispatch"
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "hasMigrations=false" "adopt states the no-migrations ledger case"
-assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "NetNerd-Ventures" "adopt names the org the merge queue requires"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "owned by an organization" "adopt states the merge queue and org secrets need an org owner"
+assert_contains "$(cat README.md)" "/plugin marketplace add NetNerd-Ventures/forge" "README install line names the current repo"
 
 assert_eq "1" "$([ -f forge/skills/catchup/SKILL.md ] && echo 1 || echo 0)" "catchup skill exists"
 assert_contains "$(cat forge/skills/catchup/SKILL.md)" "forge_recall" "catchup uses the recall lib"
