@@ -6,17 +6,17 @@
         "repo": "DietrichGebert/ponytail"
       }
     },
-    "andybass-forge": {
+    "netnerd-forge": {
       "source": {
         "source": "github",
-        "repo": "andybass/forge"
+        "repo": "NetNerd-Ventures/forge"
       }
     }
   },
   "enabledPlugins": {
     "superpowers@claude-plugins-official": true,
     "ponytail@ponytail": true,
-    "forge@andybass-forge": true
+    "forge@netnerd-forge": true
   },
   "permissions": {
     "deny": [
