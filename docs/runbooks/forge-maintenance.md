@@ -120,10 +120,21 @@ Do not work around it by disabling the hook.
 ## Migrating from the old marketplace name
 
 forge 1.7.0 renamed the marketplace from `andybass-forge` to `netnerd-forge` (plugin id
-`forge@netnerd-forge`). An install made under the old name does not follow the rename; do
-this once per machine, then once per project that predates 1.7.0.
+`forge@netnerd-forge`). An install made under the old name does not follow the rename.
+Migrate the **projects first, then the machine**: a project still listing the old
+marketplace re-adds it when opened, and forge then loads twice (hooks and guard run twice).
 
-**Each machine**, in Claude Code:
+**1. Each existing project** whose settings were rendered before 1.7.0 (`.claude/settings.json`,
+and `.claude/settings.local.json` if it has one), before opening it again:
+
+- under `extraKnownMarketplaces`, rename the `andybass-forge` key to `netnerd-forge` and set
+  its `source.repo` to `NetNerd-Ventures/forge`;
+- under `enabledPlugins`, replace `forge@andybass-forge` with `forge@netnerd-forge`;
+- in `AGENTS.md`, replace `forge@andybass-forge` (and `andybass/forge`) the same way.
+
+Commit that in the project's next PR.
+
+**2. Each machine**, in Claude Code:
 
 ```
 /plugin marketplace remove andybass-forge
@@ -131,18 +142,14 @@ this once per machine, then once per project that predates 1.7.0.
 /plugin install forge@netnerd-forge
 ```
 
-Then restart Claude Code. If `~/.claude/settings.json` still lists `forge@andybass-forge`
-under `enabledPlugins`, replace it with `forge@netnerd-forge`.
+Then restart Claude Code. If `~/.claude/settings.json` or `~/.claude/settings.local.json`
+still lists `forge@andybass-forge` under `enabledPlugins`, replace it with
+`forge@netnerd-forge`.
 
-**Each existing project** whose `.claude/settings.json` was rendered before 1.7.0 (it
-enables the plugin at project scope):
-
-- under `extraKnownMarketplaces`, rename the `andybass-forge` key to `netnerd-forge` and set
-  its `source.repo` to `NetNerd-Ventures/forge`;
-- under `enabledPlugins`, replace `forge@andybass-forge` with `forge@netnerd-forge`.
-
-Commit that in the project's next PR. Find what is left with:
+**3. Check.** `/plugin` must show one forge, `forge@netnerd-forge`; two forge entries mean a
+project or settings file still names the old marketplace. Find what is left (replace
+`<projects-root>` with the folder that holds your repos and worktrees):
 
 ```bash
-grep -l andybass-forge ~/.claude/settings.json ~/Development/*/.claude/settings.json ~/Development/*/*/.claude/settings.json 2>/dev/null
+grep -rl --include='settings*.json' andybass-forge ~/.claude <projects-root> 2>/dev/null
 ```

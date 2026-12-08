@@ -76,10 +76,22 @@ assert_contains "$(cat "$R")" "## License" "README has a License section"
 
 # Marketplace renamed to netnerd-forge (1.7.0). The old name survives only in
 # the migration section of forge-maintenance.md (and in dated history).
-old_hits="$(grep -n 'andybass-forge' AGENTS.md CLAUDE.md README.md docs/runbooks/*.md 2>/dev/null \
+old_hits="$(grep -n 'andybass-forge' AGENTS.md CLAUDE.md docs/runbooks/*.md 2>/dev/null \
   | grep -v '^docs/runbooks/forge-maintenance.md:' || true)"
 assert_eq "" "$old_hits" "user-facing docs use netnerd-forge"
 mig="$(awk '/^## Migrating from the old marketplace name/{f=1} f' docs/runbooks/forge-maintenance.md)"
 assert_contains "$mig" "/plugin marketplace remove andybass-forge" "migration removes the old marketplace"
 assert_contains "$mig" "/plugin install forge@netnerd-forge" "migration installs forge@netnerd-forge"
 assert_eq "" "$(awk '/^## Migrating from the old marketplace name/{exit} {print}' docs/runbooks/forge-maintenance.md | grep -n 'andybass-forge' || true)" "forge-maintenance.md names andybass-forge only in its migration section"
+assert_eq "" "$(grep -n 'andybass-forge' README.md | grep -v 'Installed before 1.7.0' || true)" "README names the old marketplace only in its upgrade pointer"
+assert_contains "$(cat README.md)" "Installed before 1.7.0 (marketplace \`andybass-forge\`)" "README upgrade pointer names the old marketplace plainly"
+# This repo's own project settings follow the rename too (guard-protected: edited by hand).
+assert_eq "0" "$(grep -c 'andybass-forge' .claude/settings.json || true)" "repo project settings use netnerd-forge"
+# Migration order: projects before the machine, so an unmigrated project cannot
+# re-add the old marketplace next to the new one (forge would load twice).
+proj_line="$(printf '%s\n' "$mig" | grep -n 'Each existing project' | head -1 | cut -d: -f1)"
+mach_line="$(printf '%s\n' "$mig" | grep -n 'Each machine' | head -1 | cut -d: -f1)"
+assert_eq "1" "$([ -n "$proj_line" ] && [ -n "$mach_line" ] && [ "$proj_line" -lt "$mach_line" ] && echo 1 || echo 0)" "migration does projects before the machine"
+assert_contains "$mig" "settings.local.json" "migration leftover check covers local-scope settings"
+assert_eq "0" "$(printf '%s' "$mig" | grep -c '[~]/Development' || true)" "migration names no personal folder layout"
+assert_contains "$mig" "two forge entries" "migration says how to spot forge loaded twice"

@@ -19,7 +19,7 @@ rather than requests; and shows you where you are in the process with a status l
 /plugin install forge@netnerd-forge
 ```
 
-Installed before 1.7.0 (marketplace `andybass` + `-forge`)? Follow the migration in
+Installed before 1.7.0 (marketplace `andybass-forge`)? Follow the migration in
 [`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenance.md#migrating-from-the-old-marketplace-name).
 
 Then, once, from a clone of this repo:

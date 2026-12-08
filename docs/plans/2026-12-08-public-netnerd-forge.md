@@ -67,7 +67,7 @@
 
 ### Task 4: Version 1.7.0, STATE, Session-Log
 
-- [x] Bump the version to `1.7.0` everywhere AGENTS release step 2 lists. Add a CHANGELOG entry flagged **breaking: reinstall needed** and linking the migration section. Update STATE and add a Session-Log entry.
+- [x] Bump the version to `1.7.0` everywhere AGENTS release step 2 lists. This repo has no CHANGELOG (Ruling): the breaking change and the migration link go in the README install section, STATE, the Session-Log and the PR. Update STATE and add a Session-Log entry.
 - [x] **Gate:** `make verify` → `0 failed`. Commit `chore: forge 1.7.0`.
 
 ## Post-merge (Andy only)
