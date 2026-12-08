@@ -12,7 +12,7 @@ for a in spec-interviewer supabase-guardian deploy-verifier vault-librarian; do
   assert_contains "$(cat "$R")" "$a" "README documents the $a agent"
 done
 assert_contains "$(cat "$R")" "free tier" "README carries the Supabase cost warning"
-assert_eq "1.5.3" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 1.5.3"
+assert_eq "1.6.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 1.6.0"
 
 # Every skill on disk must be documented
 for f in forge/skills/*/SKILL.md; do

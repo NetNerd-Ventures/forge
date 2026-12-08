@@ -3,8 +3,8 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-05 by Claude Code (fix/guard-multiline-quotes)
-**Last pruned:** 2026-12-05
+**Last updated:** 2026-12-08 by Claude Code (feat/any-org-pipeline)
+**Last pruned:** 2026-12-08
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
@@ -20,6 +20,7 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
+- **Branch `feat/any-org-pipeline` -> forge 1.6.0** (plan `docs/plans/2026-12-08-any-org-pipeline.md`): `pipeline-github.sh` scopes org secrets in the repo's own organization (any org, first `fsmgmt`), skills/README updated, new `docs/runbooks/org-onboarding.md`. **Depends on** forge-ci public with `v1` at 1.4.0 (forge-ci branch `wip/public-checkout`, PR #15 first). **Open:** Andy's call on whether the three `FORGE_REVIEW_*` keys stay mandatory for other orgs.
 - **Branch `fix/allow-pr-create` -> forge 1.5.3:** PR creation is never denied: the template drops the PR-create deny, `merge-settings.sh` removes it anywhere, guard rule 5 is gone, and dispatch-only `open-pr.yml` repos get the factory's `gh` mode (ADR amendment in `2026-12-05-factory-repos-open-and-merge-prs`). **Open:** release on Andy's go, then re-run `merge-settings.sh --apply` in adopted repos; foundry and council settings PRs wait on it.
 - **forge 1.5.2 shipped (PR #9, `3cb7366`, tag `v1.5.2`):** no blanket merge deny in any repo; `--admin`/`--auto` stay denied.
 - **forge 1.5.1 shipped (PR #8, `a828831`, tag `v1.5.1`):** the guard strips quoted strings with a shell-aware scanner that fails closed, so a multi-line commit message naming a banned command is no longer refused. Installed at user scope and four project scopes.

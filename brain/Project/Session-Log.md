@@ -1,5 +1,12 @@
 # Session Log
 
+## 2026-12-08 — Claude Code (Opus 5.5) — `feat/any-org-pipeline` (forge 1.6.0)
+
+- Andy: fsmgmt developers will use forge; forge-ci goes public (audited; MIT and example.com fixtures in forge-ci PR #15; stale forge-ci branches and PRs #7, #9 closed).
+- forge: `pipeline-github.sh` no longer hardcodes NetNerd-Ventures; org secrets go to the owning organization. Skills, README (install line now `NetNerd-Ventures/forge`) and AGENTS updated; new `docs/runbooks/org-onboarding.md`.
+- forge-ci branch `wip/public-checkout`: checkouts use the caller's `GITHUB_TOKEN`.
+- Next: Andy merges forge-ci #15, flips forge-ci public, releases forge-ci 1.4.0 / moves `v1`, then this branch.
+
 ## 2026-12-05 — Claude Code (Opus 5.5) — `fix/allow-pr-create` (forge 1.5.3)
 
 - forge 1.5.2 merged (PR #9) and tagged; installs updated.
