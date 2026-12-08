@@ -1,0 +1,77 @@
+# Runbook: onboard a new GitHub organization
+
+How developers in another GitHub organization (first: `fsmgmt`) install forge and run
+their repos on the forge-ci pipeline. A human runs every step here; the agent-run parts
+are `/forge-init` and `/forge-adopt`.
+
+## 1. Preconditions
+
+- `NetNerd-Ventures/forge-ci` is **public** and its `v1` tag is at **1.4.0 or later**.
+  Before 1.4.0 its workflows check themselves out with NetNerd's App token, which no
+  other organization has.
+- The repos live in a GitHub **Organization**, not a personal account. A private repo
+  owned by a personal account gets no org secrets and `pipeline-github.sh` refuses it.
+- forge 1.6.0 or later.
+
+## 2. Once per organization (an org owner)
+
+1. **Create a GitHub App** owned by the organization. Repository permissions, matching
+   NetNerd's `forge-ci-app`: Actions read, Contents read and write, Metadata read,
+   Pull requests read and write. No webhook. Install it on the organization (all repos,
+   or the forge repos). forge-ci uses it only in `open-pr.yml` (PRs opened as the App
+   trigger gates; PRs opened with `GITHUB_TOKEN` do not) and two-tier `promote.yml`.
+2. **Organization secrets**, visibility "selected repositories" (`pipeline-github.sh`
+   adds each repo to the selection):
+   - `FORGE_CI_APP_ID`, `FORGE_CI_APP_PRIVATE_KEY`: the App above.
+   - `FORGE_REVIEW_OPENAI_API_KEY`, `FORGE_REVIEW_XAI_API_KEY`,
+     `FORGE_REVIEW_ANTHROPIC_API_KEY`: cross-model review. These bill at API rates; the
+     organization decides. `pipeline-github.sh` stops until all five exist.
+   - `VERCEL_TOKEN` per repo, if the project deploys on Vercel.
+3. **Access to the plugin:** `NetNerd-Ventures/forge` is private. Give each developer
+   read access (a NetNerd-Ventures team with read on `forge`, or outside-collaborator
+   read).
+
+## 3. Once per developer machine
+
+1. `gh auth login` (the account with read access to `NetNerd-Ventures/forge`), and
+   `gh auth refresh -h github.com -s admin:org` if this developer provisions pipelines.
+2. In Claude Code:
+   ```
+   /plugin marketplace add NetNerd-Ventures/forge
+   /plugin install forge
+   ```
+3. Export `GITHUB_TOKEN` (or `GH_TOKEN`) in the shell profile, e.g.
+   `export GITHUB_TOKEN="$(gh auth token)"`. Background marketplace updates of a private
+   repo need it.
+4. From a clone of `NetNerd-Ventures/forge`: `bash forge/statusline/install.sh`.
+5. Install the Superpowers and Ponytail plugins.
+
+Upgrades: `/plugin marketplace update andybass-forge`, then `/plugin update forge`, then
+restart (see `forge-maintenance.md`, two-level cache).
+
+## 4. Per repo
+
+- **New project:** `/forge-init <name>`. Answer the GitHub owner question with the
+  organization (for example `fsmgmt`); the default is `NetNerd-Ventures`.
+- **Existing repo** (including an empty one already created): clone it, then
+  `/forge-adopt <path>`.
+- Optional: commit an `extraKnownMarketplaces` entry for `NetNerd-Ventures/forge` and an
+  `enabledPlugins` entry for `forge@andybass-forge` in the repo's `.claude/settings.json`,
+  so trusting the folder offers the plugin. Each worktree then records its own
+  project-scope install in `~/.claude/plugins/installed_plugins.json`; with forge already
+  installed at user scope this is optional.
+
+## 5. Human-only, after provisioning
+
+1. Confirm the branch rulesets are live (`gh api repos/<org>/<repo>/rulesets`).
+2. Set the repo variable `PIPELINE_ENABLED` to `true` (it starts `false`).
+3. Only for `/forge-adopt` on a repo with existing Supabase migrations: once,
+   `gh workflow run migrate.yml -f bootstrap=true --ref <branch>`.
+4. Merging PRs and approving the promote PR stay human.
+
+## 6. Known limits
+
+- Private repos have no merge queue (GitHub offers it on public repos or Enterprise
+  Cloud only). Single-tier: required checks plus a human merge click.
+- Two-tier creates two Supabase projects; past the free-tier project cap that needs a
+  paid Supabase plan.

@@ -59,3 +59,10 @@ assert_eq "0" "$(grep -c 'deploy-production.yml\|deploy-staging.yml\|supabase mi
 DB_SECTION="$(awk '/^## Database/{f=1;next} /^## /{f=0} f' "$AM")"
 assert_contains "$DB_SECTION" "{{PRODUCTION}}" "AGENTS.md Database section is parameterised with {{PRODUCTION}}"
 assert_eq "0" "$(printf '%s' "$DB_SECTION" | grep -ocE '\bstaging\b|\bmain\b')" "AGENTS.md Database section has no bare staging/main words"
+
+# Onboarding a new GitHub organization (fsmgmt first)
+O=docs/runbooks/org-onboarding.md
+assert_eq "1" "$([ -f "$O" ] && echo 1 || echo 0)" "org onboarding runbook exists"
+for term in FORGE_CI_APP_ID extraKnownMarketplaces GITHUB_TOKEN PIPELINE_ENABLED forge-adopt; do
+  assert_contains "$(cat "$O" 2>/dev/null)" "$term" "org onboarding runbook covers $term"
+done
