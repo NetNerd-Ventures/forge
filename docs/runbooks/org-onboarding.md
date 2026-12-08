@@ -12,6 +12,16 @@ are `/forge-init` and `/forge-adopt`.
 - The repos live in a GitHub **Organization**, not a personal account. A private repo
   owned by a personal account gets no org secrets and `pipeline-github.sh` refuses it.
 - forge 1.6.0 or later.
+- **GitHub Team or higher** for private repos. On GitHub Free, org secrets are not
+  available to private repos and rulesets / environment branch policies on private
+  repos are not enforced, so provisioning succeeds but `open-pr` skips and nothing is
+  gated. Check with `gh api orgs/<org> --jq .plan.name` (`fsmgmt` was `team` on
+  2026-12-08).
+- **Actions policy** (org Settings → Actions → General): if it does not allow all
+  actions, allow `NetNerd-Ventures/forge-ci/.github/workflows/*` and the actions those
+  workflows pin (`actions/*`, `pnpm/action-setup`, the gitleaks action, and so on;
+  `grep -h 'uses:' .github/workflows/*.yml` in forge-ci lists them). Otherwise every
+  caller fails at startup.
 
 ## 2. Once per organization (an org owner)
 
@@ -26,7 +36,10 @@ are `/forge-init` and `/forge-adopt`.
    - `FORGE_REVIEW_OPENAI_API_KEY`, `FORGE_REVIEW_XAI_API_KEY`,
      `FORGE_REVIEW_ANTHROPIC_API_KEY`: cross-model review. These bill at API rates; the
      organization decides. `pipeline-github.sh` stops until all five exist.
-   - `VERCEL_TOKEN` per repo, if the project deploys on Vercel.
+
+   Per repo, not org: `VERCEL_TOKEN` if the project deploys on Vercel. The developer
+   running `pipeline-github.sh` must be an owner of the organization (the org-secret
+   calls need `admin:org`).
 3. **Access to the plugin:** `NetNerd-Ventures/forge` is private. Give each developer
    read access (a NetNerd-Ventures team with read on `forge`, or outside-collaborator
    read).

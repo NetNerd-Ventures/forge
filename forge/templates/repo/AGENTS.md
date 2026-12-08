@@ -16,9 +16,10 @@ which links here.
 Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-hard-constraints.md`):
 
 - **Forge CI** comes from `NetNerd-Ventures/forge-ci` reusable workflows pinned `@v1`
-  (`forge-ci-ref: v1`), with `open-pr` `auto-merge: false`. Callers work only for
-  repos owned by **NetNerd-Ventures**. Outside the org: stop and flag a transfer;
-  do not copy forge-ci files in. Never add `cross-model-review` (needs vendor API keys)
+  (`forge-ci-ref: v1`), with `open-pr` `auto-merge: false`. forge-ci is public: callers
+  work for repos owned by any GitHub organization that holds its own `FORGE_CI_APP_*`
+  secrets. A private repo owned by a personal account: stop and flag a transfer to an
+  organization; do not copy forge-ci files in. Never add `cross-model-review` (needs vendor API keys)
   unless Andy already wired it.
 - **Superpowers** (`obra/superpowers`) is mandatory. Unattended runs treat the written
   brief as the approved design. Draft PRs only; never merge unless Andy said ship.

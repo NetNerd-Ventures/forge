@@ -66,3 +66,5 @@ assert_eq "1" "$([ -f "$O" ] && echo 1 || echo 0)" "org onboarding runbook exist
 for term in FORGE_CI_APP_ID extraKnownMarketplaces GITHUB_TOKEN PIPELINE_ENABLED forge-adopt; do
   assert_contains "$(cat "$O" 2>/dev/null)" "$term" "org onboarding runbook covers $term"
 done
+assert_contains "$(cat "$O" 2>/dev/null)" "Actions policy" "org onboarding runbook covers the org's Actions policy"
+assert_contains "$(cat "$O" 2>/dev/null)" "GitHub Team" "org onboarding runbook covers the GitHub plan needed for private repos"

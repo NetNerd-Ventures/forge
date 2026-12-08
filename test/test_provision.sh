@@ -226,6 +226,7 @@ rc=0
 OUTO3="$(bash forge/scripts/pipeline-github.sh "$DO3" 2>&1)" || rc=$?
 assert_eq "1" "$rc" "other org, 403: exits 1"
 assert_contains "$OUTO3" "needs admin:org" "other org, 403: admin:org remediation"
+assert_contains "$OUTO3" "needs admin:org on fsmgmt" "other org, 403: names the org"
 
 # a private repo owned by a personal account: refused, transfer to an org of your choice
 _pipeline_env

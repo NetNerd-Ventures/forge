@@ -167,6 +167,7 @@ else
   PROBE_RC=$?
   if [ "$PROBE_RC" -ne 0 ]; then
     printf '%s\n' "$PROBE_OUT" >&2
+    echo "needs admin:org on $OWNER: an owner of that organization, with the admin:org scope"
     echo "needs admin:org: gh auth refresh -h github.com -s admin:org"
     exit 1
   fi

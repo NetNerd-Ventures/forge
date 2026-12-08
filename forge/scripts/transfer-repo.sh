@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # transfer-repo.sh <project-root> <new-owner> [--yes]
 #
-# Transfers a GitHub repo to a new owner (typically NetNerd-Ventures, so the
-# org-scoped secrets and merge queue pipeline-github.sh sets up become usable).
+# Transfers a GitHub repo to a new owner (an organization, so the org-scoped
+# secrets pipeline-github.sh sets up become usable).
 # Requires the literal word "yes" on stdin unless --yes is passed. Updates
 # .forge/config.json and the git remote afterwards.
 set -uo pipefail
