@@ -64,7 +64,7 @@ are `/forge-init` and `/forge-adopt`.
 4. From a clone of `NetNerd-Ventures/forge`: `bash forge/statusline/install.sh`.
 5. Install the Superpowers and Ponytail plugins.
 
-Upgrades: `/plugin marketplace update andybass-forge`, then `/plugin update forge`, then
+Upgrades: `/plugin marketplace update netnerd-forge`, then `/plugin update forge`, then
 restart (see `forge-maintenance.md`, two-level cache).
 
 ## 4. Per repo
@@ -74,7 +74,7 @@ restart (see `forge-maintenance.md`, two-level cache).
 - **Existing repo** (including an empty one already created): clone it, then
   `/forge-adopt <path>`.
 - Optional: commit an `extraKnownMarketplaces` entry for `NetNerd-Ventures/forge` and an
-  `enabledPlugins` entry for `forge@andybass-forge` in the repo's `.claude/settings.json`,
+  `enabledPlugins` entry for `forge@netnerd-forge` in the repo's `.claude/settings.json`,
   so trusting the folder offers the plugin. Each worktree then records its own
   project-scope install in `~/.claude/plugins/installed_plugins.json`; with forge already
   installed at user scope this is optional.

@@ -10,7 +10,9 @@ assert_eq "1" "$(grep -c 'pnpm verify' "$T/AGENTS.md")" "AGENTS.md names the ver
 assert_contains "$(cat "$T/AGENTS.md")" "staging" "AGENTS.md states the integration branch"
 assert_eq "1" "$(awk 'END{print (NR<=200)?1:0}' "$T/CLAUDE.md")" "CLAUDE.md is under the 200-line ceiling"
 assert_eq "1" "$(awk 'END{print (NR<=200)?1:0}' "$T/AGENTS.md")" "AGENTS.md is under the 200-line ceiling"
-assert_contains "$(jq -c '.enabledPlugins' "$T/.claude/settings.json")" "forge@andybass-forge" "project settings enable forge"
+assert_contains "$(jq -c '.enabledPlugins' "$T/.claude/settings.json")" "forge@netnerd-forge" "project settings enable forge"
+assert_eq "NetNerd-Ventures/forge" "$(jq -r '.extraKnownMarketplaces["netnerd-forge"].source.repo // empty' "$T/.claude/settings.json")" "project settings add the netnerd-forge marketplace from NetNerd-Ventures/forge"
+assert_eq "" "$(grep -rIl andybass "$T" forge/skills/project-brain/templates || true)" "no project template names the andybass account or marketplace"
 assert_contains "$(cat "$T/.codex/config.toml")" 'source_type = "git"' "Codex config declares a git marketplace"
 assert_contains "$(sed -n '1,8p' "$T/.cursor/rules/context.mdc")" "alwaysApply: true" "Cursor rule always applies"
 assert_contains "$(cat "$T/docs/plans/_template.md")" "**Gate:**" "plan template has a Gate section"
@@ -31,3 +33,9 @@ for f in forge/templates/repo/AGENTS.md forge/skills/project-brain/templates/AGE
   assert_eq "0" "$(grep -c 'Outside the org\|Outside `NetNerd-Ventures`\|owned by \*\*NetNerd-Ventures\*\*' "$f")" "$f: no NetNerd-only refusal"
   assert_contains "$(cat "$f")" "personal account" "$f: only personal-account private repos need a transfer"
 done
+
+# Generated projects name no one: no person, no personal wiki or reporter.
+for f in forge/templates/repo/AGENTS.md forge/skills/project-brain/templates/AGENTS.md forge/skills/project-brain/templates/STATE.md; do
+  assert_eq "0" "$(grep -c -E 'Andy|LLM Wiki|portfolio reporter' "$f" || true)" "$f names no person, personal wiki or reporter"
+done
+assert_contains "$(cat forge/templates/repo/AGENTS.md)" "never merge unless a maintainer approved the merge" "template: merge needs a maintainer's approval"

@@ -5,7 +5,7 @@ Who runs this: you, on your own machine.
 ## Releasing a new version
 
 ```bash
-cd ~/Development/AI/project-setup
+cd <your clone of NetNerd-Ventures/forge>
 make verify                                   # must be green before anything else
 jq '.version="X.Y.Z"' forge/.claude-plugin/plugin.json > /tmp/p && mv /tmp/p forge/.claude-plugin/plugin.json
 # update the version assertion in test/test_manifests.sh to match
@@ -19,8 +19,8 @@ git tag -a vX.Y.Z -m "forge X.Y.Z" && git push --tags
 **This is the one that will catch you out.** There are two caches, not one:
 
 ```
-~/.claude/plugins/marketplaces/andybass-forge/   ← a git CLONE of your repo
-~/.claude/plugins/cache/andybass-forge/forge/<version>/   ← the installed plugin
+~/.claude/plugins/marketplaces/netnerd-forge/   ← a git CLONE of your repo
+~/.claude/plugins/cache/netnerd-forge/forge/<version>/   ← the installed plugin
 ```
 
 `/plugin update forge` installs **from the clone**, not from GitHub. If the clone is
@@ -31,7 +31,7 @@ happened on 2026-09-05: three phases were pushed, `/plugin update forge` reporte
 So the order is:
 
 ```
-/plugin marketplace update andybass-forge     # fetches the clone
+/plugin marketplace update netnerd-forge     # fetches the clone
 /plugin update forge                          # installs from it
 ```
 
@@ -53,7 +53,7 @@ If the clone is stuck, fast-forward it by hand — it is an ordinary git clone o
 own repo:
 
 ```bash
-M=~/.claude/plugins/marketplaces/andybass-forge
+M=~/.claude/plugins/marketplaces/netnerd-forge
 git -C "$M" fetch origin && git -C "$M" merge --ff-only origin/main
 ```
 
@@ -97,7 +97,7 @@ diff ~/.claude/statusline/lib/stage.sh forge/lib/stage.sh && echo "status line i
 ## Rolling back a bad version
 
 ```bash
-cd ~/Development/AI/project-setup
+cd <your clone of NetNerd-Ventures/forge>
 git revert <sha> && git push
 # then bump, push, and reinstall through the two-level dance above
 ```
@@ -116,3 +116,40 @@ that fires on ordinary work gets switched off, and then it protects nothing.
 4. `make verify`, release, reinstall.
 
 Do not work around it by disabling the hook.
+
+## Migrating from the old marketplace name
+
+forge 1.7.0 renamed the marketplace from `andybass-forge` to `netnerd-forge` (plugin id
+`forge@netnerd-forge`). An install made under the old name does not follow the rename.
+Migrate the **projects first, then the machine**: a project still listing the old
+marketplace re-adds it when opened, and forge then loads twice (hooks and guard run twice).
+
+**1. Each existing project** whose settings were rendered before 1.7.0 (`.claude/settings.json`,
+and `.claude/settings.local.json` if it has one), before opening it again:
+
+- under `extraKnownMarketplaces`, rename the `andybass-forge` key to `netnerd-forge` and set
+  its `source.repo` to `NetNerd-Ventures/forge`;
+- under `enabledPlugins`, replace `forge@andybass-forge` with `forge@netnerd-forge`;
+- in `AGENTS.md`, replace `forge@andybass-forge` (and `andybass/forge`) the same way.
+
+Commit that in the project's next PR.
+
+**2. Each machine**, in Claude Code:
+
+```
+/plugin marketplace remove andybass-forge
+/plugin marketplace add NetNerd-Ventures/forge
+/plugin install forge@netnerd-forge
+```
+
+Then restart Claude Code. If `~/.claude/settings.json` or `~/.claude/settings.local.json`
+still lists `forge@andybass-forge` under `enabledPlugins`, replace it with
+`forge@netnerd-forge`.
+
+**3. Check.** `/plugin` must show one forge, `forge@netnerd-forge`; two forge entries mean a
+project or settings file still names the old marketplace. Find what is left (replace
+`<projects-root>` with the folder that holds your repos and worktrees):
+
+```bash
+grep -rl --include='settings*.json' andybass-forge ~/.claude <projects-root> 2>/dev/null
+```

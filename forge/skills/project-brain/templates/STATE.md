@@ -6,7 +6,7 @@ prunes stops being trusted, and an untrusted one is worse than none.
 
 **Last updated:** <YYYY-MM-DD> by <tool>
 **Last pruned:** <YYYY-MM-DD> (<what you closed and why>)
-Wiki: `LLM Wiki/Projects/<slug>.md` — Obsidian `[[Projects/<slug>]]`
+Notes: <link to the project's notes or vault folder, if any>
 
 ## Current state
 

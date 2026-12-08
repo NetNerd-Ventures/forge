@@ -6,20 +6,20 @@
 
 Every tool (Claude Code, Codex, Cursor, Grok Bot, cloud agents) reads `brain/STATE.md`
 first. At session end, update STATE.md (open threads, next step, branch/PR) **in the
-same PR** as the work, and run the portfolio reporter if it is available locally. The
-repo is canonical for engineering facts, state and ADRs. Business context lives on the
-wiki page `LLM Wiki/Projects/<slug>.md` (Obsidian `[[Projects/<slug>]]`), which links here.
+same PR** as the work. The repo is canonical for engineering facts, state and ADRs.
+Business context, if the project keeps any, lives in its notes (for example an Obsidian
+vault folder), which link here.
 
 ## Hard constraints
 
-Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-hard-constraints.md`):
+Standing rules for all code work:
 
 - **Forge CI** comes from `NetNerd-Ventures/forge-ci` reusable workflows pinned `@v1`
   (`forge-ci-ref: v1`), `auto-merge: false`, any GitHub organization (forge-ci is
   public). A private repo owned by a personal account: flag a transfer to an
   organization; do not copy forge-ci files in.
 - **Superpowers** (`obra/superpowers`) is mandatory. Draft PRs only; never merge unless
-  Andy said ship.
+  a maintainer approved the merge.
 - **Ponytail** (`DietrichGebert/ponytail`) is mandatory in `full` mode.
 
 ## Required skills
@@ -27,7 +27,7 @@ Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-har
 - **Forge CI** — caller workflows from `NetNerd-Ventures/forge-ci`.
 - **Superpowers** — `obra/superpowers`.
 - **Ponytail** — `DietrichGebert/ponytail`, `full` mode.
-- **Forge** — Andy's Claude plugin `forge@andybass-forge` (repo `andybass/forge`): `/catchup`, `/wrap`, `project-brain`.
+- **Forge** — the forge Claude plugin `forge@netnerd-forge` (repo `NetNerd-Ventures/forge`): `/catchup`, `/wrap`, `project-brain`.
 
 ## Layout
 

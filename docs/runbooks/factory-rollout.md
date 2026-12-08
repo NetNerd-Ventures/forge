@@ -15,7 +15,7 @@ the per-repo checks.
 2. Release per `docs/runbooks/forge-maintenance.md`: bump `forge/.claude-plugin/plugin.json`,
    `.claude-plugin/marketplace.json` and the version assertions in `test/test_manifests.sh`
    and `test/test_docs.sh`; merge the PR.
-3. On each machine: `/plugin marketplace update andybass-forge`, **then** `/plugin update forge`,
+3. On each machine: `/plugin marketplace update netnerd-forge`, **then** `/plugin update forge`,
    then restart Claude Code. The marketplace update must come first.
 
 ## 2. Machine setup (each machine that runs /factory)

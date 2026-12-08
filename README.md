@@ -16,8 +16,11 @@ rather than requests; and shows you where you are in the process with a status l
 
 ```
 /plugin marketplace add NetNerd-Ventures/forge
-/plugin install forge
+/plugin install forge@netnerd-forge
 ```
+
+Installed before 1.7.0 (marketplace `andybass-forge`)? Follow the migration in
+[`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenance.md#migrating-from-the-old-marketplace-name).
 
 Then, once, from a clone of this repo:
 
@@ -230,3 +233,7 @@ no `${var,,}`, no `mapfile`.
 
 Design: [`docs/specs/2026-09-05-forge-design.md`](docs/specs/2026-09-05-forge-design.md).
 Implementation history: [`docs/plans/completed/`](docs/plans/completed/).
+
+## License
+
+MIT. See [LICENSE](LICENSE).
