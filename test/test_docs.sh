@@ -68,3 +68,8 @@ for term in FORGE_CI_APP_ID extraKnownMarketplaces GITHUB_TOKEN PIPELINE_ENABLED
 done
 assert_contains "$(cat "$O" 2>/dev/null)" "Actions policy" "org onboarding runbook covers the org's Actions policy"
 assert_contains "$(cat "$O" 2>/dev/null)" "GitHub Team" "org onboarding runbook covers the GitHub plan needed for private repos"
+
+# Public repo: MIT license, declared in the manifest and the README
+assert_eq "MIT License" "$(head -1 LICENSE 2>/dev/null)" "LICENSE is MIT"
+assert_eq "MIT" "$(jq -r '.license // empty' forge/.claude-plugin/plugin.json)" "plugin.json declares the MIT license"
+assert_contains "$(cat "$R")" "## License" "README has a License section"

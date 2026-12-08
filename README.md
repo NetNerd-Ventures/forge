@@ -230,3 +230,7 @@ no `${var,,}`, no `mapfile`.
 
 Design: [`docs/specs/2026-09-05-forge-design.md`](docs/specs/2026-09-05-forge-design.md).
 Implementation history: [`docs/plans/completed/`](docs/plans/completed/).
+
+## License
+
+MIT. See [LICENSE](LICENSE).

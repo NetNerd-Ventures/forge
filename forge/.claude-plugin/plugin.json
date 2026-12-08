@@ -5,5 +5,6 @@
   "author": {
     "name": "Andy Bass",
     "email": "andy@netnerdventures.com"
-  }
+  },
+  "license": "MIT"
 }
