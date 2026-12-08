@@ -117,7 +117,7 @@ that fires on ordinary work gets switched off, and then it protects nothing.
 
 Do not work around it by disabling the hook.
 
-## Migrating from `andybass-forge`
+## Migrating from the old marketplace name
 
 forge 1.7.0 renamed the marketplace from `andybass-forge` to `netnerd-forge` (plugin id
 `forge@netnerd-forge`). An install made under the old name does not follow the rename; do

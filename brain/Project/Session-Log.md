@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-08 — Claude Code (Opus 5.5) — `feat/public-netnerd-forge` (forge 1.7.0)
+
+- Andy: make forge public and rename the marketplace to `netnerd-forge`. Audit: gitleaks clean over all history; author emails, client names and `/Users/andybass` paths in docs/history stay (accepted, not rewritten); wiki to turn off; merged branches to delete.
+- MIT license; marketplace renamed (breaking; migration section in `docs/runbooks/forge-maintenance.md`); project templates say "a maintainer" instead of Andy and drop the LLM Wiki / portfolio-reporter lines.
+- Next: Andy applies the guard-protected settings template change, merges, tags `v1.7.0`, flips the repo public, migrates machines and projects.
+
 ## 2026-12-08 — Claude Code (Opus 5.5) — `feat/any-org-pipeline` (forge 1.6.0)
 
 - Andy: fsmgmt developers will use forge; forge-ci goes public (audited; MIT and example.com fixtures in forge-ci PR #15; stale forge-ci branches and PRs #7, #9 closed).

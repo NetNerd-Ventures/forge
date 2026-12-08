@@ -12,7 +12,7 @@ for a in spec-interviewer supabase-guardian deploy-verifier vault-librarian; do
   assert_contains "$(cat "$R")" "$a" "README documents the $a agent"
 done
 assert_contains "$(cat "$R")" "free tier" "README carries the Supabase cost warning"
-assert_eq "1.6.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 1.6.0"
+assert_eq "1.7.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 1.7.0"
 
 # Every skill on disk must be documented
 for f in forge/skills/*/SKILL.md; do
@@ -79,7 +79,7 @@ assert_contains "$(cat "$R")" "## License" "README has a License section"
 old_hits="$(grep -n 'andybass-forge' AGENTS.md CLAUDE.md README.md docs/runbooks/*.md 2>/dev/null \
   | grep -v '^docs/runbooks/forge-maintenance.md:' || true)"
 assert_eq "" "$old_hits" "user-facing docs use netnerd-forge"
-mig="$(awk '/^## Migrating from `andybass-forge`/{f=1} f' docs/runbooks/forge-maintenance.md)"
+mig="$(awk '/^## Migrating from the old marketplace name/{f=1} f' docs/runbooks/forge-maintenance.md)"
 assert_contains "$mig" "/plugin marketplace remove andybass-forge" "migration removes the old marketplace"
 assert_contains "$mig" "/plugin install forge@netnerd-forge" "migration installs forge@netnerd-forge"
-assert_eq "" "$(awk '/^## Migrating from `andybass-forge`/{exit} {print}' docs/runbooks/forge-maintenance.md | grep -n 'andybass-forge' || true)" "forge-maintenance.md names andybass-forge only in its migration section"
+assert_eq "" "$(awk '/^## Migrating from the old marketplace name/{exit} {print}' docs/runbooks/forge-maintenance.md | grep -n 'andybass-forge' || true)" "forge-maintenance.md names andybass-forge only in its migration section"

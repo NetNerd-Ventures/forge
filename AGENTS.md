@@ -47,7 +47,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 | Part | Path | Purpose |
 |------|------|---------|
 | marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `netnerd-forge` → plugin source `./forge` |
-| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.6.0), author |
+| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.7.0), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
 | skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), vault-sync, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
 | workflows | `forge/workflows/*.js` | `factory-run.js`, invoked as `Workflow({name: "forge:factory-run", args})` by the factory skill |

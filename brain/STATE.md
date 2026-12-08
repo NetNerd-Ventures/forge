@@ -3,15 +3,16 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-08 by Claude Code (feat/any-org-pipeline)
+**Last updated:** 2026-12-08 by Claude Code (feat/public-netnerd-forge)
 **Last pruned:** 2026-12-08
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
 
-Plugin `forge` **v1.2.0** on `main` (`aae9ee0`, pre-commit protected-branch guard). Repo
+Plugin `forge` **v1.6.0** on `main` (`52c8763`, tag `v1.6.0`). Repo
 **transferred to `NetNerd-Ventures/forge` on 2026-10-18** (Andy's decision; old
-`andybass/forge` URLs redirect). Marketplace name stays `andybass-forge`. This is the plugin
+`andybass/forge` URLs redirect). Marketplace renamed to `netnerd-forge` in 1.7.0 (branch
+below); MIT. This is the plugin
 source, not a generated forge project: no `.forge/config.json`, hooks no-op. **Forge CI is
 wired**: `gates.yml` + dispatch-only `open-pr.yml` calling `NetNerd-Ventures/forge-ci@v1`,
 `auto-merge: false`, no cross-model-review. ADRs in `brain/Decisions/` (statusline installed
@@ -20,7 +21,8 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `feat/any-org-pipeline` -> forge 1.6.0** (plan `docs/plans/2026-12-08-any-org-pipeline.md`): `pipeline-github.sh` scopes org secrets in the repo's own organization (any org, first `fsmgmt`), skills/README updated, new `docs/runbooks/org-onboarding.md`. **Depends on** forge-ci public with `v1` at 1.4.0 (forge-ci branch `wip/public-checkout`, PR #15 first). Provisioning needs one `FORGE_REVIEW_*` key, not three (Andy, 2026-12-08); same-vendor review with one key needs forge-ci `wip/review-key-availability`.
+- **Branch `feat/public-netnerd-forge` -> forge 1.7.0** (plan `docs/plans/2026-12-08-public-netnerd-forge.md`): MIT license; marketplace renamed `netnerd-forge` (**breaking**: reinstall, migration in `docs/runbooks/forge-maintenance.md`); generated AGENTS.md/STATE.md name no person or personal wiki. The project settings template is guard-protected: Andy edits it. Then: repo public (wiki off), delete merged branches, decide #3, migrate machines and projects.
+- **forge 1.6.0 shipped (PR #11, `52c8763`, tag `v1.6.0`):** any GitHub organization on the forge-ci pipeline; one review key is enough; `docs/runbooks/org-onboarding.md`.
 - **Branch `fix/allow-pr-create` -> forge 1.5.3:** PR creation is never denied: the template drops the PR-create deny, `merge-settings.sh` removes it anywhere, guard rule 5 is gone, and dispatch-only `open-pr.yml` repos get the factory's `gh` mode (ADR amendment in `2026-12-05-factory-repos-open-and-merge-prs`). **Open:** release on Andy's go, then re-run `merge-settings.sh --apply` in adopted repos; foundry and council settings PRs wait on it.
 - **forge 1.5.2 shipped (PR #9, `3cb7366`, tag `v1.5.2`):** no blanket merge deny in any repo; `--admin`/`--auto` stay denied.
 - **forge 1.5.1 shipped (PR #8, `a828831`, tag `v1.5.1`):** the guard strips quoted strings with a shell-aware scanner that fails closed, so a multi-line commit message naming a banned command is no longer refused. Installed at user scope and four project scopes.
