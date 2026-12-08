@@ -33,3 +33,9 @@ for f in forge/templates/repo/AGENTS.md forge/skills/project-brain/templates/AGE
   assert_eq "0" "$(grep -c 'Outside the org\|Outside `NetNerd-Ventures`\|owned by \*\*NetNerd-Ventures\*\*' "$f")" "$f: no NetNerd-only refusal"
   assert_contains "$(cat "$f")" "personal account" "$f: only personal-account private repos need a transfer"
 done
+
+# Generated projects name no one: no person, no personal wiki or reporter.
+for f in forge/templates/repo/AGENTS.md forge/skills/project-brain/templates/AGENTS.md forge/skills/project-brain/templates/STATE.md; do
+  assert_eq "0" "$(grep -c -E 'Andy|LLM Wiki|portfolio reporter' "$f" || true)" "$f names no person, personal wiki or reporter"
+done
+assert_contains "$(cat forge/templates/repo/AGENTS.md)" "never merge unless a maintainer approved the merge" "template: merge needs a maintainer's approval"

@@ -6,23 +6,22 @@
 
 Every tool (Claude Code, Codex, Cursor, Grok Bot, cloud agents) reads `brain/STATE.md`
 first. At session end, update STATE.md (open threads, next step, branch/PR) **in the
-same PR** as the work, and run the portfolio reporter if it is available locally. The
-repo is canonical for engineering facts, state and ADRs. Business context lives on the
-wiki page `LLM Wiki/Projects/{{PROJECT}}.md` (Obsidian `[[Projects/{{PROJECT}}]]`),
-which links here.
+same PR** as the work. The repo is canonical for engineering facts, state and ADRs.
+Business context, if the project keeps any, lives in its notes (the vault folder
+`/forge-init` set up), which link here.
 
 ## Hard constraints
 
-Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-hard-constraints.md`):
+Standing rules for all code work:
 
 - **Forge CI** comes from `NetNerd-Ventures/forge-ci` reusable workflows pinned `@v1`
   (`forge-ci-ref: v1`), with `open-pr` `auto-merge: false`. forge-ci is public: callers
   work for repos owned by any GitHub organization that holds its own `FORGE_CI_APP_*`
   secrets. A private repo owned by a personal account: stop and flag a transfer to an
   organization; do not copy forge-ci files in. Never add `cross-model-review` (needs vendor API keys)
-  unless Andy already wired it.
+  unless a maintainer already wired it.
 - **Superpowers** (`obra/superpowers`) is mandatory. Unattended runs treat the written
-  brief as the approved design. Draft PRs only; never merge unless Andy said ship.
+  brief as the approved design. Draft PRs only; never merge unless a maintainer approved the merge.
 - **Ponytail** (`DietrichGebert/ponytail`) is mandatory in `full` mode: smallest change
   that meets the criteria, reuse before writing, no speculative abstraction.
 
@@ -33,7 +32,7 @@ Guaranteed minimum, every session:
 - **Forge CI** — caller workflows from `NetNerd-Ventures/forge-ci` (`gates`, `open-pr`, …).
 - **Superpowers** — `obra/superpowers` (`using-superpowers`, TDD, verification-before-completion).
 - **Ponytail** — `DietrichGebert/ponytail`, `full` mode.
-- **Forge** — Andy's Claude plugin `forge@netnerd-forge` (repo `NetNerd-Ventures/forge`): `/catchup`, `/wrap`, `project-brain`.
+- **Forge** — the forge Claude plugin `forge@netnerd-forge` (repo `NetNerd-Ventures/forge`): `/catchup`, `/wrap`, `project-brain`.
 
 ## Branches
 Feature branches (`<you>/<topic>`) branch from `origin/{{INTEGRATION}}`. Pushing opens the PR; the pipeline merges it through the merge queue when the gates are green. Nobody pushes to `{{INTEGRATION}}` or `{{PRODUCTION}}`. The full loop: `docs/runbooks/developer-workflow.md`.
