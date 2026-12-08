@@ -60,7 +60,8 @@ _pipeline_env() {
   export PATH="$FAKE_GH_DIR:$PATH"
   export XDG_CACHE_HOME; XDG_CACHE_HOME="$(mktemp -d)"
   export FAKE_GH_LOG; FAKE_GH_LOG="$(mktemp)"
-  unset FAKE_GH_VISIBILITY FAKE_GH_ORG_SECRETS FAKE_GH_REPO_ID FAKE_GH_VARIABLE_PIPELINE_ENABLED FAKE_GH_FAIL
+  unset FAKE_GH_VISIBILITY FAKE_GH_ORG_SECRETS FAKE_GH_REPO_ID FAKE_GH_VARIABLE_PIPELINE_ENABLED FAKE_GH_FAIL \
+    FAKE_GH_OWNER_TYPE FAKE_GH_MISSING_SECRETS
 }
 
 _pipeline_mk() { # _pipeline_mk <dir> <mode> <owner>
@@ -196,6 +197,80 @@ bash forge/scripts/pipeline-github.sh "$D7" >/dev/null 2>&1
 assert_eq "1" "$(jq -r '.deviations | length' "$D7/.forge/config.json")" "re-running does not duplicate the per-repo deviation"
 unset FAKE_GH_VISIBILITY
 
+# any organization owner scopes the org secrets in its own org
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=Organization FAKE_GH_ORG_SECRETS=200
+DO1="$(mktemp -d)"; _pipeline_mk "$DO1" single-tier fsmgmt
+rc=0
+OUTO1="$(bash forge/scripts/pipeline-github.sh "$DO1" 2>&1)" || rc=$?
+assert_eq "0" "$rc" "other org: pipeline succeeds"
+assert_eq "5" "$(grep -c 'orgs/fsmgmt/actions/secrets/FORGE_' <<< "$OUTO1")" "other org: five secrets scoped in its own org"
+assert_eq "0" "$(grep -c 'NetNerd-Ventures' <<< "$OUTO1")" "other org: NetNerd-Ventures never named"
+assert_eq "0" "$(jq '(.deviations // []) | length' "$DO1/.forge/config.json")" "other org: no per-repo deviation"
+
+# ... one review key is enough: the missing ones are not scoped
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=Organization FAKE_GH_ORG_SECRETS=200 FAKE_GH_MISSING_SECRETS=FORGE_REVIEW_XAI_API_KEY,FORGE_REVIEW_OPENAI_API_KEY
+DO2="$(mktemp -d)"; _pipeline_mk "$DO2" single-tier fsmgmt
+rc=0
+OUTO2="$(bash forge/scripts/pipeline-github.sh "$DO2" 2>&1)" || rc=$?
+assert_eq "0" "$rc" "other org, one review key: pipeline succeeds"
+assert_contains "$OUTO2" "review keys on fsmgmt: FORGE_REVIEW_ANTHROPIC_API_KEY (one vendor: it reviews its own changes)" "other org, one review key: says the review is same-vendor"
+assert_eq "0" "$(grep -cE 'FORGE_REVIEW_(XAI|OPENAI)_API_KEY/repositories/' "$FAKE_GH_LOG")" "other org, one review key: missing keys are not scoped"
+assert_eq "3" "$(grep -c 'orgs/fsmgmt/actions/secrets/FORGE_[A-Z_]*/repositories/' "$FAKE_GH_LOG")" "other org, one review key: App secrets and the one key are scoped"
+
+# ... two review keys: no same-vendor line
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=Organization FAKE_GH_ORG_SECRETS=200 FAKE_GH_MISSING_SECRETS=FORGE_REVIEW_XAI_API_KEY
+DO2B="$(mktemp -d)"; _pipeline_mk "$DO2B" single-tier fsmgmt
+rc=0
+OUTO2B="$(bash forge/scripts/pipeline-github.sh "$DO2B" 2>&1)" || rc=$?
+assert_eq "0" "$rc" "other org, two review keys: pipeline succeeds"
+assert_eq "0" "$(grep -c 'one vendor' <<< "$OUTO2B")" "other org, two review keys: no same-vendor warning"
+
+# ... no review key at all stops, naming the org and the three names
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=Organization FAKE_GH_ORG_SECRETS=200 FAKE_GH_MISSING_SECRETS=FORGE_REVIEW_XAI_API_KEY,FORGE_REVIEW_OPENAI_API_KEY,FORGE_REVIEW_ANTHROPIC_API_KEY
+DO2C="$(mktemp -d)"; _pipeline_mk "$DO2C" single-tier fsmgmt
+rc=0
+OUTO2C="$(bash forge/scripts/pipeline-github.sh "$DO2C" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "other org, no review key: exits 1"
+assert_contains "$OUTO2C" "no review key on fsmgmt: create at least one of FORGE_REVIEW_OPENAI_API_KEY FORGE_REVIEW_XAI_API_KEY FORGE_REVIEW_ANTHROPIC_API_KEY" "other org, no review key: names the org and the three keys"
+assert_contains "$OUTO2C" "--org fsmgmt" "other org, no review key: the create command targets that org"
+assert_eq "0" "$(grep -c 'repositories/' "$FAKE_GH_LOG")" "other org, no review key: nothing scoped"
+
+# ... and needs admin:org in that org
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=Organization FAKE_GH_ORG_SECRETS=403
+DO3="$(mktemp -d)"; _pipeline_mk "$DO3" single-tier fsmgmt
+rc=0
+OUTO3="$(bash forge/scripts/pipeline-github.sh "$DO3" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "other org, 403: exits 1"
+assert_contains "$OUTO3" "needs admin:org" "other org, 403: admin:org remediation"
+assert_contains "$OUTO3" "needs admin:org on fsmgmt" "other org, 403: names the org"
+
+# a private repo owned by a personal account: refused, transfer to an org of your choice
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=User FAKE_GH_VISIBILITY=PRIVATE
+DO4="$(mktemp -d)"; _pipeline_mk "$DO4" single-tier someone-else
+rc=0
+OUTO4="$(bash forge/scripts/pipeline-github.sh "$DO4" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "personal owner, private: exits 1"
+assert_contains "$OUTO4" "transfer-repo.sh" "personal owner, private: names transfer-repo.sh"
+assert_contains "$OUTO4" "<org>" "personal owner, private: transfer target is a placeholder, not NetNerd-Ventures"
+assert_eq "0" "$(grep -c 'environments/' "$FAKE_GH_LOG")" "personal owner, private: nothing written"
+
+# an owner whose type cannot be read is an error with nothing written
+_pipeline_env
+export FAKE_GH_OWNER_TYPE=missing
+DO5="$(mktemp -d)"; _pipeline_mk "$DO5" single-tier no-such-owner
+rc=0
+OUTO5="$(bash forge/scripts/pipeline-github.sh "$DO5" 2>&1)" || rc=$?
+assert_eq "1" "$rc" "unknown owner: exits 1"
+assert_contains "$OUTO5" "cannot read owner type of no-such-owner" "unknown owner: named"
+assert_eq "0" "$(grep -cE 'environments/|^repo edit' "$FAKE_GH_LOG")" "unknown owner: nothing written"
+_pipeline_env
+
 # --dry-run never mutates config: three dry-runs on a public foreign-owned repo leave
 # zero deviations
 _pipeline_env
@@ -320,6 +395,7 @@ _pipeline_env
 M="$(mktemp -d)"; _pipeline_mk "$M" two-tier NetNerd-Ventures
 out="$(FAKE_GH_VISIBILITY=PRIVATE FAKE_GH_MISSING_SECRETS=FORGE_CI_APP_ID,FORGE_REVIEW_XAI_API_KEY bash forge/scripts/pipeline-github.sh "$M" 2>&1)"; rc=$?
 assert_eq "1" "$rc" "missing org secrets -> exit 1"
-assert_contains "$out" "missing org secrets on NetNerd-Ventures: FORGE_CI_APP_ID FORGE_REVIEW_XAI_API_KEY" "missing secrets are named"
+assert_contains "$out" "missing org secrets on NetNerd-Ventures: FORGE_CI_APP_ID" "missing App secret is named"
+assert_eq "0" "$(grep -c 'missing org secrets.*FORGE_REVIEW' <<< "$out")" "a missing review key is not a missing org secret while another exists"
 assert_eq "0" "$(grep -c 'repositories/' "$FAKE_GH_LOG")" "no scoping PUT when a secret is missing"
 assert_eq "unset" "$(jq -r '.provisioned.pipeline // "unset"' "$M/.forge/config.json")" "pipeline not marked done"

@@ -19,7 +19,8 @@ wiki page `LLM Wiki/Projects/software-development-factory.md` (Obsidian `[[Proje
 Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-hard-constraints.md`):
 
 - **Forge CI** comes from `NetNerd-Ventures/forge-ci` reusable workflows pinned `@v1`
-  (`forge-ci-ref: v1`), `auto-merge: false`, org repos only. Wired here since the
+  (`forge-ci-ref: v1`), `auto-merge: false`. forge-ci is public (from 1.4.0); each consuming organization holds
+  its own `FORGE_CI_APP_*` and review secrets. Wired here since the
   2026-10-18 org transfer: `.github/workflows/gates.yml` (typecheck = `make lint json`,
   unit tests = `make test` via the dev-only `package.json` shim, `has-migrations: false`)
   and `open-pr.yml` (dispatch-only, `auto-merge: false`). No cross-model-review (needs
@@ -46,7 +47,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 | Part | Path | Purpose |
 |------|------|---------|
 | marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `andybass-forge` → plugin source `./forge` |
-| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.5.3), author |
+| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.6.0), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
 | skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), vault-sync, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
 | workflows | `forge/workflows/*.js` | `factory-run.js`, invoked as `Workflow({name: "forge:factory-run", args})` by the factory skill |
@@ -67,6 +68,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 - **`docs/specs/2026-09-05-forge-design.md`** — the validated design (decisions table, layer map, hooks, stage ladder). Superseded by a new spec, never edited.
 - **`docs/plans/`** — executable plans; finished ones are in `completed/` (phases 1–4 + statusline-ccsm-waiting). `docs/plans/README.md` indexes only phases 1–4 — update it when adding a plan. The `recall` feature (`forge/lib/recall.sh`, `/catchup`) shipped without a plan.
 - **`docs/runbooks/forge-maintenance.md`** — release, install/upgrade (two-level cache), hook debugging, rollback. A human runs these.
+- **`docs/runbooks/org-onboarding.md`** — onboarding another GitHub organization (fsmgmt first): its own App and org secrets, plugin access and per-machine install, per-repo `/forge-init` or `/forge-adopt`, human-only steps.
 - **`docs/runbooks/factory-rollout.md`** — getting `/factory` to every forge-ci repo: plugin release, per-machine `factory-machine-setup.sh` (human-run; edits settings and the autonomy guard), per-repo checks.
 - **`brain/STATE.md`** — what is open right now. Update it in the same PR as the work.
 - **`brain/Decisions/`** — dated ADRs (statusline stable path, factory auto-merge, factory repos open and merge PRs).
@@ -90,7 +92,7 @@ node, no bats. Done = `make verify` green with `0 failed`.
 ## Release / install (details in the runbook)
 
 1. `make verify`.
-2. Bump `forge/.claude-plugin/plugin.json` version **and the version assertions in both `test/test_manifests.sh` and `test/test_docs.sh`** (the runbook names only the first). Do not bump the version as a side effect of a docs/config PR.
+2. Bump `forge/.claude-plugin/plugin.json` version, the `.claude-plugin/marketplace.json` entry, **and the version assertions in `test/test_manifests.sh`, `test/test_docs.sh` and `test/test_skills.sh` (two)** (the runbook names only the first). Do not bump the version as a side effect of a docs/config PR.
 3. Commit, push, tag `vX.Y.Z`.
 4. `/plugin marketplace update andybass-forge` **then** `/plugin update forge`, then restart Claude Code. Verify with `jq -r .version ~/.claude/plugins/cache/andybass-forge/forge/<ver>/.claude-plugin/plugin.json`.
 5. If `forge/statusline/` or `forge/lib/` changed: re-run `bash forge/statusline/install.sh` (the status line is a copy, not a reference).

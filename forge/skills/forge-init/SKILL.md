@@ -40,8 +40,10 @@ from the directory, not from any argument, so a mismatch is permanent and confus
 **GitHub owner.** The merge queue forge-ci relies on and the org-scoped secrets
 (`FORGE_CI_APP_*`, the review API keys) are org-only. A **private** repo owned by a
 personal account cannot use the merge queue at all, and `pipeline-github.sh` refuses
-it; a public one falls back to per-repo secrets. Default to `NetNerd-Ventures`, and if
-the user names another owner, say what they give up before accepting it.
+it; a public one falls back to per-repo secrets. Any **organization** works: the
+secrets are scoped in that organization (it needs its own App and secrets; see
+`docs/runbooks/org-onboarding.md` in the forge repo). Default to `NetNerd-Ventures`;
+if the user names a personal account, say what they give up before accepting it.
 
 **Branch model — ask this before scaffolding, not when the Supabase script runs.**
 Say it in your own words, with the cost:
@@ -126,12 +128,13 @@ creates the production project and, in two-tier only, the staging one; it and
 the end of this step — a project with no Supabase project or no Vercel team simply never
 gets those callers.
 
-**If `pipeline-github.sh` refuses for ownership** (`repo is private and owned by
-<owner>, not NetNerd-Ventures`) it has written nothing — the check runs before any
-GitHub state is touched. Recover with, in this order:
+**If `pipeline-github.sh` refuses for ownership** (`repo is private and owned by the
+personal account <owner>`) it has written nothing — the check runs before any
+GitHub state is touched. Ask which organization to move it to, then recover with, in
+this order:
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/transfer-repo.sh" <dir> NetNerd-Ventures
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/transfer-repo.sh" <dir> <org>
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/provision-github.sh" <dir>
 ```
 

@@ -83,7 +83,8 @@ assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "transfer-repo.sh" "a
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "--bootstrap" "adopt names the migrations bootstrap flag"
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "bootstrap=true" "adopt names the one-off bootstrap dispatch"
 assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "hasMigrations=false" "adopt states the no-migrations ledger case"
-assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "NetNerd-Ventures" "adopt names the org the merge queue requires"
+assert_contains "$(cat forge/skills/forge-adopt/SKILL.md)" "owned by an organization" "adopt states the merge queue and org secrets need an org owner"
+assert_contains "$(cat README.md)" "/plugin marketplace add NetNerd-Ventures/forge" "README install line names the current repo"
 
 assert_eq "1" "$([ -f forge/skills/catchup/SKILL.md ] && echo 1 || echo 0)" "catchup skill exists"
 assert_contains "$(cat forge/skills/catchup/SKILL.md)" "forge_recall" "catchup uses the recall lib"
@@ -93,6 +94,6 @@ assert_eq "1" "$([ -f forge/commands/catchup.md ] && echo 1 || echo 0)" "/catchu
 assert_contains "$(cat forge/agents/vault-librarian.md)" "Right now" "the librarian maintains the Right now block"
 assert_contains "$(cat forge/agents/vault-librarian.md)" "rendered view, not a source" "the Right now block is not a second source of truth"
 
-assert_eq "1.5.3" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "plugin version is 1.5.3"
-assert_eq "1.5.3" "$(jq -r '.plugins[0].version // empty' .claude-plugin/marketplace.json)" "marketplace entry pins forge 1.5.3"
+assert_eq "1.6.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "plugin version is 1.6.0"
+assert_eq "1.6.0" "$(jq -r '.plugins[0].version // empty' .claude-plugin/marketplace.json)" "marketplace entry pins forge 1.6.0"
 assert_contains "$(cat README.md)" "NetNerd-Ventures/forge-ci" "README names the forge-ci repo"

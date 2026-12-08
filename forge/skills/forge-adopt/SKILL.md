@@ -119,15 +119,17 @@ The session **never** runs `migrate.sh --bootstrap` itself — that command esta
 ledger against a live database and is a one-off human action, not something an agent
 initiates.
 
-**Org transfer is a precondition for a private repo outside `NetNerd-Ventures`.** The
-merge queue and the org-scoped secrets `pipeline-github.sh` sets up are org-only. If the
-repo is private and owned by anyone else:
+**Org transfer is a precondition for a private repo that is not owned by an organization.**
+`pipeline-github.sh` scopes the org secrets in whichever organization owns the repo (any
+organization, not only `NetNerd-Ventures`). If the repo is private and owned by a personal
+account:
 
-- State the consequence plainly: without the transfer, there is no merge queue and no
-  org secrets — `pipeline-github.sh` will refuse.
-- Get an explicit yes before running `transfer-repo.sh <root> NetNerd-Ventures`.
+- State the consequence plainly: without the transfer, there are no org secrets —
+  `pipeline-github.sh` will refuse.
+- Ask which organization, then get an explicit yes before running
+  `transfer-repo.sh <root> <org>`.
 
-A **public** repo owned outside the org may decline the transfer. That is a real answer:
+A **public** repo owned by a personal account may decline the transfer. That is a real answer:
 `pipeline-github.sh` falls back to per-repo secrets and records the choice as a
 deviation in `.forge/config.json` (`"secrets":"per-repo"`).
 

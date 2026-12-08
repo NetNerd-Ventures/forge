@@ -15,8 +15,9 @@ wiki page `LLM Wiki/Projects/<slug>.md` (Obsidian `[[Projects/<slug>]]`), which 
 Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-hard-constraints.md`):
 
 - **Forge CI** comes from `NetNerd-Ventures/forge-ci` reusable workflows pinned `@v1`
-  (`forge-ci-ref: v1`), `auto-merge: false`, org repos only. Outside `NetNerd-Ventures`:
-  do not copy forge-ci files in; flag a transfer.
+  (`forge-ci-ref: v1`), `auto-merge: false`, any GitHub organization (forge-ci is
+  public). A private repo owned by a personal account: flag a transfer to an
+  organization; do not copy forge-ci files in.
 - **Superpowers** (`obra/superpowers`) is mandatory. Draft PRs only; never merge unless
   Andy said ship.
 - **Ponytail** (`DietrichGebert/ponytail`) is mandatory in `full` mode.

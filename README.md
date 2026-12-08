@@ -15,7 +15,7 @@ rather than requests; and shows you where you are in the process with a status l
 ## Install
 
 ```
-/plugin marketplace add andybass/forge
+/plugin marketplace add NetNerd-Ventures/forge
 /plugin install forge
 ```
 
@@ -150,7 +150,9 @@ organisation needs a paid plan (~$25/month). `/forge-init` asks this in the inte
 before scaffolding, and a decline scaffolds single-tier from the first render
 (`scaffold.sh <dir> <name> --single-tier`): one Supabase project, no `promote.yml`, no
 promote runbook. The GitHub owner is asked at the same time (default `NetNerd-Ventures`,
-via `FORGE_GITHUB_OWNER`); a private repo outside the org cannot use the merge queue.
+via `FORGE_GITHUB_OWNER`); any GitHub organization works, with the org secrets scoped
+in that organization ([`docs/runbooks/org-onboarding.md`](docs/runbooks/org-onboarding.md)).
+A private repo owned by a personal account gets no org secrets and is refused.
 
 **Repos that share one database** set `pipeline.ledgerTable` to a schema-qualified name (e.g. `aiplatform._migration_log`) so their `migrate.yml` ledgers never collide in `public`.
 

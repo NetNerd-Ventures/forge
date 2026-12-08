@@ -24,3 +24,10 @@ assert_contains "$(cat "$T/.worktreeinclude")" ".env.local" ".worktreeinclude ca
 assert_eq "0" "$(grep -vE '^#|^$' "$T/.worktreeinclude" | grep -ciE 'prod|preview|backup' || true)" ".worktreeinclude never names a production, preview or backup env file"
 assert_contains "$(cat "$T/.gitignore.append")" ".claude/worktrees/" "gitignore.append ignores .claude/worktrees/"
 assert_contains "$(cat "$T/.worktreeinclude")" ".forge/local.json" ".worktreeinclude carries the vault pointer so /wrap works in a worktree"
+
+# Generated AGENTS.md must not tell agents to refuse repos owned by other organizations
+for f in forge/templates/repo/AGENTS.md forge/skills/project-brain/templates/AGENTS.md; do
+  # shellcheck disable=SC2016  # backticks are literal Markdown, not expansion
+  assert_eq "0" "$(grep -c 'Outside the org\|Outside `NetNerd-Ventures`\|owned by \*\*NetNerd-Ventures\*\*' "$f")" "$f: no NetNerd-only refusal"
+  assert_contains "$(cat "$f")" "personal account" "$f: only personal-account private repos need a transfer"
+done

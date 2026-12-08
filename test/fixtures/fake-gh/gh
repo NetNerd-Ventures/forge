@@ -183,18 +183,29 @@ case "$CMD" in
         fi
         echo '{}'
         ;;
-      orgs/NetNerd-Ventures/actions/secrets)
+      # owner type for `gh api users/<owner> -q .type`; FAKE_GH_OWNER_TYPE overrides,
+      # default Organization for NetNerd-Ventures and User otherwise; "missing" 404s
+      users/*)
+        owner="${path#users/}"
+        otype="${FAKE_GH_OWNER_TYPE:-}"
+        if [ -z "$otype" ]; then
+          if [ "$owner" = "NetNerd-Ventures" ]; then otype=Organization; else otype=User; fi
+        fi
+        if [ "$otype" = "missing" ]; then echo "fake gh: Not Found (HTTP 404)" >&2; exit 1; fi
+        echo "$otype"
+        ;;
+      orgs/*/actions/secrets)
         if [ "$ORG_SECRETS" = "403" ]; then
           echo "fake gh: 403 Forbidden — token lacks admin:org" >&2
           exit 1
         fi
         echo '{"total_count":0,"secrets":[]}'
         ;;
-      orgs/NetNerd-Ventures/actions/secrets/*/repositories/*)
+      orgs/*/actions/secrets/*/repositories/*)
         echo '{}'
         ;;
       # existence probe for one org secret; FAKE_GH_MISSING_SECRETS lists names that 404
-      orgs/NetNerd-Ventures/actions/secrets/*)
+      orgs/*/actions/secrets/*)
         name="${path##*/}"
         case ",${FAKE_GH_MISSING_SECRETS:-}," in
           *",$name,"*) echo "fake gh: Not Found (HTTP 404)" >&2; exit 1 ;;
