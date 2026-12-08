@@ -27,7 +27,7 @@ Standing rules for all code work (why: `LLM Wiki/Decisions/2026-10-17-ai-swe-har
 - **Forge CI** — caller workflows from `NetNerd-Ventures/forge-ci`.
 - **Superpowers** — `obra/superpowers`.
 - **Ponytail** — `DietrichGebert/ponytail`, `full` mode.
-- **Forge** — Andy's Claude plugin `forge@andybass-forge` (repo `andybass/forge`): `/catchup`, `/wrap`, `project-brain`.
+- **Forge** — Andy's Claude plugin `forge@netnerd-forge` (repo `NetNerd-Ventures/forge`): `/catchup`, `/wrap`, `project-brain`.
 
 ## Layout
 

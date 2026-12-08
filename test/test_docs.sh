@@ -73,3 +73,13 @@ assert_contains "$(cat "$O" 2>/dev/null)" "GitHub Team" "org onboarding runbook 
 assert_eq "MIT License" "$(head -1 LICENSE 2>/dev/null)" "LICENSE is MIT"
 assert_eq "MIT" "$(jq -r '.license // empty' forge/.claude-plugin/plugin.json)" "plugin.json declares the MIT license"
 assert_contains "$(cat "$R")" "## License" "README has a License section"
+
+# Marketplace renamed to netnerd-forge (1.7.0). The old name survives only in
+# the migration section of forge-maintenance.md (and in dated history).
+old_hits="$(grep -n 'andybass-forge' AGENTS.md CLAUDE.md README.md docs/runbooks/*.md 2>/dev/null \
+  | grep -v '^docs/runbooks/forge-maintenance.md:' || true)"
+assert_eq "" "$old_hits" "user-facing docs use netnerd-forge"
+mig="$(awk '/^## Migrating from `andybass-forge`/{f=1} f' docs/runbooks/forge-maintenance.md)"
+assert_contains "$mig" "/plugin marketplace remove andybass-forge" "migration removes the old marketplace"
+assert_contains "$mig" "/plugin install forge@netnerd-forge" "migration installs forge@netnerd-forge"
+assert_eq "" "$(awk '/^## Migrating from `andybass-forge`/{exit} {print}' docs/runbooks/forge-maintenance.md | grep -n 'andybass-forge' || true)" "forge-maintenance.md names andybass-forge only in its migration section"

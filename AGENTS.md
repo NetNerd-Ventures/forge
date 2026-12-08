@@ -1,6 +1,6 @@
 # forge — Project Guide
 
-The `forge` Claude Code plugin (repo `NetNerd-Ventures/forge`, moved from `andybass/forge` on 2026-10-18; marketplace name stays `andybass-forge`): scaffolds Next.js + Supabase ×2 +
+The `forge` Claude Code plugin (repo `NetNerd-Ventures/forge`, moved from `andybass/forge` on 2026-10-18; marketplace `netnerd-forge`; older installs: `docs/runbooks/forge-maintenance.md` migration): scaffolds Next.js + Supabase ×2 +
 Vercel + GitHub projects, installs guard-rail hooks, a stage-aware status line, and the
 `brain/`/vault knowledge layer. This repo **develops the plugin**; it is not itself a forge
 project (no `.forge/config.json`, so the plugin's hooks no-op here). `README.md` is the
@@ -38,7 +38,7 @@ Guaranteed minimum, every session:
 - **Forge CI** — caller workflows from `NetNerd-Ventures/forge-ci` `@v1` (`gates.yml`, `open-pr.yml`; see Hard constraints).
 - **Superpowers** — `obra/superpowers` (`using-superpowers`, TDD, verification-before-completion).
 - **Ponytail** — `DietrichGebert/ponytail`, `full` mode.
-- **Forge** — Andy's Claude plugin `forge@andybass-forge` (this repo): `/catchup`, `/wrap`, `project-brain`.
+- **Forge** — Andy's Claude plugin `forge@netnerd-forge` (this repo): `/catchup`, `/wrap`, `project-brain`.
 
 No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/`.
 
@@ -46,7 +46,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 
 | Part | Path | Purpose |
 |------|------|---------|
-| marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `andybass-forge` → plugin source `./forge` |
+| marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `netnerd-forge` → plugin source `./forge` |
 | plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.6.0), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
 | skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), vault-sync, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
@@ -94,7 +94,7 @@ node, no bats. Done = `make verify` green with `0 failed`.
 1. `make verify`.
 2. Bump `forge/.claude-plugin/plugin.json` version, the `.claude-plugin/marketplace.json` entry, **and the version assertions in `test/test_manifests.sh`, `test/test_docs.sh` and `test/test_skills.sh` (two)** (the runbook names only the first). Do not bump the version as a side effect of a docs/config PR.
 3. Commit, push, tag `vX.Y.Z`.
-4. `/plugin marketplace update andybass-forge` **then** `/plugin update forge`, then restart Claude Code. Verify with `jq -r .version ~/.claude/plugins/cache/andybass-forge/forge/<ver>/.claude-plugin/plugin.json`.
+4. `/plugin marketplace update netnerd-forge` **then** `/plugin update forge`, then restart Claude Code. Verify with `jq -r .version ~/.claude/plugins/cache/netnerd-forge/forge/<ver>/.claude-plugin/plugin.json`.
 5. If `forge/statusline/` or `forge/lib/` changed: re-run `bash forge/statusline/install.sh` (the status line is a copy, not a reference).
 
 ## Git

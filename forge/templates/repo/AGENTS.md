@@ -33,7 +33,7 @@ Guaranteed minimum, every session:
 - **Forge CI** — caller workflows from `NetNerd-Ventures/forge-ci` (`gates`, `open-pr`, …).
 - **Superpowers** — `obra/superpowers` (`using-superpowers`, TDD, verification-before-completion).
 - **Ponytail** — `DietrichGebert/ponytail`, `full` mode.
-- **Forge** — Andy's Claude plugin `forge@andybass-forge` (repo `andybass/forge`): `/catchup`, `/wrap`, `project-brain`.
+- **Forge** — Andy's Claude plugin `forge@netnerd-forge` (repo `NetNerd-Ventures/forge`): `/catchup`, `/wrap`, `project-brain`.
 
 ## Branches
 Feature branches (`<you>/<topic>`) branch from `origin/{{INTEGRATION}}`. Pushing opens the PR; the pipeline merges it through the merge queue when the gates are green. Nobody pushes to `{{INTEGRATION}}` or `{{PRODUCTION}}`. The full loop: `docs/runbooks/developer-workflow.md`.
