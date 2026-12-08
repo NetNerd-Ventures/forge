@@ -92,7 +92,7 @@ node, no bats. Done = `make verify` green with `0 failed`.
 ## Release / install (details in the runbook)
 
 1. `make verify`.
-2. Bump `forge/.claude-plugin/plugin.json` version **and the version assertions in both `test/test_manifests.sh` and `test/test_docs.sh`** (the runbook names only the first). Do not bump the version as a side effect of a docs/config PR.
+2. Bump `forge/.claude-plugin/plugin.json` version, the `.claude-plugin/marketplace.json` entry, **and the version assertions in `test/test_manifests.sh`, `test/test_docs.sh` and `test/test_skills.sh` (two)** (the runbook names only the first). Do not bump the version as a side effect of a docs/config PR.
 3. Commit, push, tag `vX.Y.Z`.
 4. `/plugin marketplace update andybass-forge` **then** `/plugin update forge`, then restart Claude Code. Verify with `jq -r .version ~/.claude/plugins/cache/andybass-forge/forge/<ver>/.claude-plugin/plugin.json`.
 5. If `forge/statusline/` or `forge/lib/` changed: re-run `bash forge/statusline/install.sh` (the status line is a copy, not a reference).
