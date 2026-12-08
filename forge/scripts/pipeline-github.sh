@@ -27,7 +27,11 @@ FORGE_ROOT="$(cd "$HERE/.." && pwd)"
 # shellcheck disable=SC1091  # path is resolved at runtime from BASH_SOURCE
 . "$FORGE_ROOT/lib/pipeline.sh"
 
-ORG_SECRETS=(FORGE_CI_APP_ID FORGE_CI_APP_PRIVATE_KEY FORGE_REVIEW_OPENAI_API_KEY FORGE_REVIEW_XAI_API_KEY FORGE_REVIEW_ANTHROPIC_API_KEY)
+APP_SECRETS=(FORGE_CI_APP_ID FORGE_CI_APP_PRIVATE_KEY)
+# Cross-model review keys: at least one. With two or more, a vendor that did
+# not write a change reviews it; with one, that vendor reviews its own changes.
+REVIEW_SECRETS=(FORGE_REVIEW_OPENAI_API_KEY FORGE_REVIEW_XAI_API_KEY FORGE_REVIEW_ANTHROPIC_API_KEY)
+ORG_SECRETS=("${APP_SECRETS[@]}" "${REVIEW_SECRETS[@]}")
 
 _gh() { gh "$@"; }
 
@@ -177,16 +181,28 @@ else
   # check existence first and stop with the list of missing names: creating
   # them (App id/key, review vendor keys) is a human step.
   MISSING_SECRETS=()
-  for s in "${ORG_SECRETS[@]}"; do
+  for s in "${APP_SECRETS[@]}"; do
     _gh api "orgs/$OWNER/actions/secrets/$s" >/dev/null 2>&1 || MISSING_SECRETS+=("$s")
+  done
+  REVIEW_PRESENT=()
+  for s in "${REVIEW_SECRETS[@]}"; do
+    if _gh api "orgs/$OWNER/actions/secrets/$s" >/dev/null 2>&1; then REVIEW_PRESENT+=("$s"); fi
   done
   if [ "${#MISSING_SECRETS[@]}" -gt 0 ]; then
     echo "missing org secrets on $OWNER: ${MISSING_SECRETS[*]}" >&2
+  fi
+  if [ "${#REVIEW_PRESENT[@]}" -eq 0 ]; then
+    echo "no review key on $OWNER: create at least one of ${REVIEW_SECRETS[*]}" >&2
+  fi
+  if [ "${#MISSING_SECRETS[@]}" -gt 0 ] || [ "${#REVIEW_PRESENT[@]}" -eq 0 ]; then
     echo "create them (visibility: selected repositories) with: gh secret set <NAME> --org $OWNER --visibility selected --repos $REPO" >&2
     echo "then re-run this script (nothing marked done)" >&2
     exit 1
   fi
-  for s in "${ORG_SECRETS[@]}"; do
+  if [ "${#REVIEW_PRESENT[@]}" -eq 1 ]; then
+    echo "review keys on $OWNER: ${REVIEW_PRESENT[0]} (one vendor: it reviews its own changes)"
+  fi
+  for s in "${APP_SECRETS[@]}" "${REVIEW_PRESENT[@]}"; do
     act _gh api -X PUT "orgs/$OWNER/actions/secrets/$s/repositories/$REPO_ID" \
       || { echo "pipeline: could not scope $s to $SLUG" >&2; exit 1; }
   done

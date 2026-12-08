@@ -34,8 +34,13 @@ are `/forge-init` and `/forge-adopt`.
    adds each repo to the selection):
    - `FORGE_CI_APP_ID`, `FORGE_CI_APP_PRIVATE_KEY`: the App above.
    - `FORGE_REVIEW_OPENAI_API_KEY`, `FORGE_REVIEW_XAI_API_KEY`,
-     `FORGE_REVIEW_ANTHROPIC_API_KEY`: cross-model review. These bill at API rates; the
-     organization decides. `pipeline-github.sh` stops until all five exist.
+     `FORGE_REVIEW_ANTHROPIC_API_KEY`: cross-model review, **at least one**. These bill
+     at API rates; the organization decides how many. With two or more, a vendor that
+     did not write a change reviews it. With exactly one, that vendor also reviews its
+     own changes, and the PR comment says "Same-vendor review". Needs forge-ci with
+     key-aware reviewer selection; on older forge-ci a missing key fails the review.
+     `pipeline-github.sh` stops until both App secrets and one review key exist, and
+     adds the repo only to the review keys that exist.
 
    Per repo, not org: `VERCEL_TOKEN` if the project deploys on Vercel. The developer
    running `pipeline-github.sh` must be an owner of the organization (the org-secret

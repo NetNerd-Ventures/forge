@@ -101,16 +101,16 @@ Andy, 2026-12-08: with more than one key the review uses a vendor that did not w
 **Files:**
 - Modify: `forge/scripts/pipeline-github.sh` (step 4, org branch), `test/test_provision.sh` (cases near `:213` and `:375`), `docs/runbooks/org-onboarding.md` (section 2), `brain/STATE.md`
 
-- [ ] **Step 1: Failing tests** in `test/test_provision.sh`:
+- [x] **Step 1: Failing tests** in `test/test_provision.sh`:
   - fsmgmt with `FAKE_GH_MISSING_SECRETS=FORGE_REVIEW_XAI_API_KEY,FORGE_REVIEW_OPENAI_API_KEY` → rc 0. Output contains `review keys on fsmgmt: FORGE_REVIEW_ANTHROPIC_API_KEY (one vendor: it reviews its own changes)`. No PUT for the two missing names is logged.
   - All three review keys missing → rc 1, output contains `no review key on fsmgmt: create at least one of FORGE_REVIEW_OPENAI_API_KEY FORGE_REVIEW_XAI_API_KEY FORGE_REVIEW_ANTHROPIC_API_KEY`.
   - `FORGE_CI_APP_ID` missing → rc 1, `missing org secrets on <org>: FORGE_CI_APP_ID` (unchanged).
   - The existing case at `:213`, with only xAI missing, now passes (rc 0) instead of stopping.
-- [ ] **Step 2:** Run `bash test/test_provision.sh` → the new cases fail.
-- [ ] **Step 3: Implement.** Split `ORG_SECRETS` into `APP_SECRETS` and `REVIEW_SECRETS`. Missing App secrets stop as today. Present review keys are collected; none present stops with the message above. With exactly one present, print the one-vendor line. Scope only the present secrets. The per-repo fallback branch lists all five names, unchanged.
-- [ ] **Step 4:** Runbook section 2: replace "stops until all five exist" with the rule (App secrets required, at least one review key, two or more for an independent reviewer). Requires forge-ci with the key-availability change; until then a missing key fails the review check.
-- [ ] **Step 5: Gate:** `make verify` → `0 failed`.
-- [ ] **Step 6: Commit:** `feat: provisioning needs one review key, not three`
+- [x] **Step 2:** Run `bash test/test_provision.sh` → the new cases fail.
+- [x] **Step 3: Implement.** Split `ORG_SECRETS` into `APP_SECRETS` and `REVIEW_SECRETS`. Missing App secrets stop as today. Present review keys are collected; none present stops with the message above. With exactly one present, print the one-vendor line. Scope only the present secrets. The per-repo fallback branch lists all five names, unchanged.
+- [x] **Step 4:** Runbook section 2: replace "stops until all five exist" with the rule (App secrets required, at least one review key, two or more for an independent reviewer). Requires forge-ci with the key-availability change; until then a missing key fails the review check.
+- [x] **Step 5: Gate:** `make verify` → `0 failed`.
+- [x] **Step 6: Commit:** `feat: provisioning needs one review key, not three`
 
 ## Post-merge verification (human only)
 
