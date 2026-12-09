@@ -3,8 +3,8 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-09 by Claude Code (fix/docs-test-factory-specs)
-**Last pruned:** 2026-12-08
+**Last updated:** 2026-12-09 by Claude Code (chore/release-1.8.1)
+**Last pruned:** 2026-12-09
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
@@ -20,10 +20,9 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **PR #16 merged (`0d2ad62`):** README install and Documentation index; `_forge_uid` reads the uid under GNU stat (CI on `main` green again). Linux guards need a 1.8.1 release on Andy's go.
-- **Branch `fix/docs-test-factory-specs`:** the README spec-link check skips `/factory` item specs (`docs/specs/factory-*`), which failed every factory PR (PR #15: `/factory` issue #14, concurrent Linear items, `factory:needs-human`; branch updated with `main`).
+- **Branch `chore/release-1.8.1` -> forge 1.8.1 (Andy's go, 2026-12-09):** ships `_forge_uid` under GNU stat (ship approvals work on Linux, PR #16), the README install/Documentation refresh (#16), the factory-spec skip in the docs check (#17) and concurrent Linear items docs/tests (#15, issue #14). Open: merge, tag `v1.8.1`, then `/plugin marketplace update netnerd-forge` + `/plugin update forge` per machine.
 - **Autonomy guard false positives (agent-config, 2026-12-09):** `self-modify` fired on a `printf | tr | sed | cut` slug pipeline, `pr-draft` on a `grep` for the PR-create string, `env-file` on a heredoc mentioning `.env`.
-- **Branch `feat/ship-approval-merge` -> forge 1.8.0:** guard rule 6 honours a root-owned per-PR approval in /etc/forge/ship pinned to the head SHA (ADR `2026-12-08-ship-approval-merge`). Pair: an approval helper in agent-config (Andy). Open: Andy's review and release go.
+- **forge 1.8.0 shipped (PR #13, `27f3110`, tag `v1.8.0`):** guard rule 6 honours a root-owned per-PR approval in /etc/forge/ship pinned to the head SHA (ADR `2026-12-08-ship-approval-merge`). Open: the approval helper in agent-config (Andy).
 - **forge 1.7.0 shipped (PR #12, `27b1dcc`, tag `v1.7.0`):** public as `netnerd-forge`. Project migration PRs open (draft) in netnerd-revival, forge-ci, foundry, council, foresight-workflow, aiplatform, loom, tedx-macatawa-platform; then each machine. PR #3 still open.
 - **Branch `fix/allow-pr-create` -> forge 1.5.3:** PR creation is never denied: the template drops the PR-create deny, `merge-settings.sh` removes it anywhere, guard rule 5 is gone, and dispatch-only `open-pr.yml` repos get the factory's `gh` mode (ADR amendment in `2026-12-05-factory-repos-open-and-merge-prs`). **Open:** release on Andy's go, then re-run `merge-settings.sh --apply` in adopted repos; foundry and council settings PRs wait on it.
 - **forge 1.5.2 shipped (PR #9, `3cb7366`, tag `v1.5.2`):** no blanket merge deny in any repo; `--admin`/`--auto` stay denied.

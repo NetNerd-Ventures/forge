@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-09 — Claude Code (Opus 5.5) — `chore/release-1.8.1`
+
+- #17 and #15 merged; `/factory cleanup` closed out issue #14 (`factory:merged`, worktree removed).
+- Andy: release 1.8.1. Version bumped in `plugin.json`, `marketplace.json`, `AGENTS.md` and the four test assertions; STATE pruned (1.8.0 shipped line, merged-branch lines).
+- Next: merge, tag `v1.8.1`, update each machine.
+
 ## 2026-12-09 — Claude Code (Opus 5.5) — `fix/docs-test-factory-specs`
 
 - PR #16 merged. PR #15 updated with `main`; its unit tests then failed one new assertion: the README spec-link check from #16 required a link to the factory item spec `docs/specs/factory-14-….md`.
