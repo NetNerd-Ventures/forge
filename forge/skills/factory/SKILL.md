@@ -23,7 +23,7 @@ Invoking `/factory` authorizes only: creating issues, labels and comments; pushi
 
 - `status` or `cleanup` alone: go to that section.
 - Otherwise items plus an optional `--force`. An item is `#N`, `N`, an issue URL (take the number), or `"quoted feature text"`. `--force` runs items past an untrusted-author check (step 5) and past an intake no-go.
-- Linear mode (step 2a): an item is `ENG-123` (any case; upper-case it first), a bare `123` (becomes `<TEAM>-123`), a `https://linear.app/<ws>/issue/<ID>/…` URL (take `<ID>`), or quoted feature text. Valid ids match `^[A-Z][A-Z0-9]*-[0-9]+$`. Report and skip a GitHub-style item (`#N`, a GitHub URL) and any id whose prefix is not the configured team. In GitHub mode a Linear-style item is reported and skipped.
+- Linear mode (step 2a): an item is `ENG-123` (any case; upper-case it first), a bare `123` (becomes `<TEAM>-123`), a `https://linear.app/<ws>/issue/<ID>/…` URL (take `<ID>`), or quoted feature text. Valid ids match `^[A-Z][A-Z0-9]*-[0-9]+$`. Report and skip a GitHub-style item (`#N`, a GitHub URL) and any id whose prefix is not the configured team. In GitHub mode a Linear-style item is reported and skipped. Several Linear items may be given in one invocation, in any mix of these forms (`/factory ENG-1 ENG-2 <url>`); they go to one `forge:factory-run` call and run concurrently, one branch and worktree each. Items that normalise to the same id run once; report the repeat as skipped (`duplicate of ENG-1`).
 
 ## 2. Repo and base branch
 

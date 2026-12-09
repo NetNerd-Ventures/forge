@@ -35,6 +35,8 @@ assert_contains "$S" "node <cli> trusted" "factory skill runs the Linear trust c
 assert_contains "$S" "node <cli> create" "factory skill creates Linear issues"
 assert_contains "$S" "node <cli> list" "factory skill lists Linear issues for status"
 assert_contains "$S" "issues: {provider" "factory skill passes issues args"
+assert_contains "$S" "run concurrently" "factory skill runs several Linear items concurrently"
+assert_contains "$(cat README.md)" "/factory ENG-1 ENG-2" "README shows a multi-id Linear example"
 # shellcheck disable=SC2016
 assert_eq "" "$(grep -n 'echo \$LINEAR_API_KEY\|printenv LINEAR' forge/skills/factory/SKILL.md)" "factory skill never prints the Linear key"
 view_ln="$(grep -n 'node <cli> view' forge/skills/factory/SKILL.md | head -1 | cut -d: -f1)"
