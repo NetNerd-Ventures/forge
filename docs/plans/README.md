@@ -14,7 +14,7 @@ Execute in order with `/plan-execute`. Each phase ends with something runnable.
 | Factory | `2026-11-19-factory.md` | `/factory`: issue-to-merge workflow with parallel reviews, fix loop and approver (Tasks 0-5 done; live smoke run pending) |
 | Factory-Linear | `2026-12-03-factory-linear-provider.md` | `/factory` Linear issue provider, forge 1.5.0 (Tasks 1-6 done; live Linear smoke pending) |
 | Any-org | `2026-12-08-any-org-pipeline.md` | forge pipeline in any GitHub org (fsmgmt first), onboarding runbook, forge 1.6.0. Needs forge-ci public first |
-| Vault split | `2026-12-09-vault-plugin-split.md` | Obsidian vault layer moves to the `forge-vault` plugin; forge 2.0.0 works without a vault |
+| Vault split | `completed/2026-12-09-vault-plugin-split.md` | Obsidian vault layer moves to the `forge-vault` plugin; forge 2.0.0 works without a vault |
 
 Spec: `docs/specs/2026-09-05-forge-design.md`
 CI spec: `docs/specs/2026-09-18-forge-ci-pipeline-design.md`
