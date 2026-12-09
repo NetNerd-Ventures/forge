@@ -150,9 +150,13 @@ _forge_is_factory_merge() {
 # The boundary is file ownership, not text: the file and <ship-dir> must belong to
 # <owner-uid> (default 0, root) and be unwritable by the caller, so an agent running as the
 # user cannot forge one however it spells the path. ADR 2026-12-08-ship-approval-merge.
-# _forge_uid <path> — the owner's numeric uid, exactly (BSD stat, then GNU stat).
+# _forge_uid <path> — the owner's numeric uid, exactly (GNU stat, then BSD stat). Only a
+# successful call's output counts: GNU `stat -f` is filesystem status and prints a block
+# before failing, and BSD `stat -c` fails with nothing on stdout.
 _forge_uid() {
-  stat -f %u -- "$1" 2>/dev/null || stat -c %u -- "$1" 2>/dev/null
+  local u
+  u="$(stat -c %u -- "$1" 2>/dev/null)" || u="$(stat -f %u -- "$1" 2>/dev/null)" || return 1
+  printf '%s\n' "$u"
 }
 
 forge_ship_approved() {
