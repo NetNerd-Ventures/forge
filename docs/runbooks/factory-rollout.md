@@ -49,8 +49,11 @@ It is idempotent and backs up every file it touches. It:
   rewrites an older `--squash` form to `--merge`.
 
 Only `~/.claude/settings.json` is required. A machine without the separate guard or a global
-`CLAUDE.md` gets a "not found: skipped" line for each; the forge plugin's own guard still
-admits only the pinned factory merge form. Restart Claude Code afterwards.
+`CLAUDE.md` gets a "not found: skipped" line for each. Without the guard the setup fails
+closed: it keeps any blanket `gh pr merge*` / `gh pr ready*` denies, does not allow
+`gh pr merge factory/*` or `gh pr ready factory/*` (and removes those allows if an earlier run
+added them). A refused merge leaves the item labelled `factory:approved-merge` for a human to
+merge. Restart Claude Code afterwards.
 
 **Second guard copy.** If the machine has `~/.config/agentic-guardrails/claude-forge`, sync it to
 the released forge guard (`forge/lib/guardrules.sh`, plugin ≥ 1.4.0). It is a separate copy of

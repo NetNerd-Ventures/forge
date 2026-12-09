@@ -28,9 +28,12 @@ MERGE_FORM='gh pr merge factory/<name> --merge --delete-branch --match-head-comm
 
 # Guard first: settings.json is narrowed only after the patched guard passes its self-test.
 # 4. autonomy_guard.py
+ALLOW_MERGE=false
 if [ ! -f "$G" ]; then
-  echo "autonomy guard not found at $G: skipped (the forge plugin guard still applies)"
+  # Fail closed: the merge/ready allows below are only safe behind this guard's pinned-merge check.
+  echo "autonomy guard not found at $G: skipped; merge/ready permissions left unwidened (a human merges factory PRs)"
 else
+ALLOW_MERGE=true
 python3 - "$G" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
@@ -105,21 +108,24 @@ fi
 OLD_SOFT='Never merge a pull request, enable auto-merge, mark a draft PR ready for review, or approve a PR; PRs stay draft until Andy says ship for that PR.'
 NEW_SOFT="$OLD_SOFT Exception (Andy, 2026-11-19): the /factory skill may mark ready and merge its own factory/* PRs with a standalone \`gh pr ready factory/<name>\` / \`$MERGE_FORM\` (pinned to the reviewed commit) after its Approver approved and required checks passed."
 tmp="$S.tmp.$$"
-jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" '
+jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" --argjson allowMerge "$ALLOW_MERGE" '
   # gh workflow run stays denied outright (an earlier version narrowed it; restore it): a glob
   # cannot pin the workflow name, so dispatch-only repos need a push trigger on open-pr.yml.
   # No git push allow: a glob * crosses spaces and flags, so `git push -u origin factory/*` would
   # also admit `factory/x:main`, `--mirror`, `-uf` ...; the push goes through the auto-mode
   # judgment instead. gh pr merge/ready factory/* are safe as allows because the autonomy guard
   # fullmatches them. Push allows and push denies written by earlier versions are removed.
-  .permissions.deny |= ((. // []) | map(select(. as $r | ["Bash(gh pr merge*)", "Bash(gh pr ready*)",
+  # The blanket merge/ready denies are narrowed only when the pinned-merge guard check is in place.
+  .permissions.deny |= ((. // []) | map(select(. as $r |
+       (if $allowMerge then ["Bash(gh pr merge*)", "Bash(gh pr ready*)"] else [] end) + [
        "Bash(git push*:*)", "Bash(git push*+*)", "Bash(git push* --*)", "Bash(git push* -f*)",
        "Bash(git push* -d*)"] | index($r) | not))
     + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)"] | unique)
   | .permissions.allow |= ((. // []) | map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)"
                                       and . != "Bash(gh pr comment *)" and . != "Bash(gh pr edit *)"
-                                      and . != "Bash(git push -u origin factory/*)" and . != "Bash(git push origin factory/*)")) + [
-       "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)",
+                                      and . != "Bash(git push -u origin factory/*)" and . != "Bash(git push origin factory/*)"
+                                      and ($allowMerge or (. != "Bash(gh pr merge factory/*)" and . != "Bash(gh pr ready factory/*)")))) + [
+       (if $allowMerge then "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)" else empty end),
        "Bash(gh issue create *)", "Bash(gh issue edit *)", "Bash(gh issue comment *)", "Bash(gh issue close *)",
        "Bash(gh label create *)", "Bash(gh pr comment factory/*)"] | unique)
   # an earlier version wrote the exception sentence with --squash; replace it as well
