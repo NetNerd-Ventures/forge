@@ -23,8 +23,10 @@ forge's guard ignored it, so in pipeline repos the merge stayed refused.
   and the approval file holds that same SHA.
 - Unlike the autonomy guard, an empty file approves nothing. The pin is what stops a push
   made after the approval from riding on it.
-- Rule 10 and the Write/Edit rule refuse any agent command or write that names
-  `agentic-guardrails/ship`.
+- Exactly one `--match-head-commit` (gh uses the last, the check the first), and the
+  `origin` host must be github.com.
+- Rule 10 refuses any agent command naming `agentic-guardrails`; Write/Edit refuse a path
+  under it, also after resolving symlinks in the parent.
 
 ## Consequences
 
@@ -33,5 +35,11 @@ forge's guard ignored it, so in pipeline repos the merge stayed refused.
 - Rule 10 matches text, as the other rules do. A script that writes the file without naming
   the directory gets past it, as `bash -c` gets past every rule. The machine's autonomy
   guard, and the maintainer reading the command, remain the boundary.
+- The repo is read from `origin`; gh may resolve another (a `gh repo set-default`). The SHA
+  pin covers it: the approved SHA is the head of one PR, so a merge elsewhere fails.
+- A commit security review (2026-12-08) rated the text-matched store HIGH. Accepted: a
+  signed approval needs a key the agent's account cannot read, which no rule here can
+  promise either. Upgrade path: an approval signed with a key in the macOS keychain,
+  which the autonomy guard already denies to agents.
 - On a machine without the autonomy guard, `gh pr ready` is never refused by forge, and
   repos off the pipeline were never covered by rule 6.

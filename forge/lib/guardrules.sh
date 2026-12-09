@@ -157,9 +157,11 @@ forge_ship_approved() {
   local pin=$'[ \t]--match-head-commit[ \t]+([0-9a-f]{40})([ \t]|$)'
   [[ "$payload" =~ $pin ]] || return 1
   sha="${BASH_REMATCH[1]}"
-  local slug='github\.com[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$'
+  # Exactly one pin: gh takes the last --match-head-commit, this check the first.
+  [[ "${payload#*--match-head-commit}" != *--match-head-commit* ]] || return 1
+  local slug='^(https://|ssh://git@|git@)github\.com[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$'
   [[ "${url%.git}" =~ $slug ]] || return 1
-  owner="${BASH_REMATCH[1]}" repo="${BASH_REMATCH[2]}"
+  owner="${BASH_REMATCH[2]}" repo="${BASH_REMATCH[3]}"
   [ -f "$dir/${owner}__${repo}__${n}" ] || return 1
   pinned="$(tr -d '[:space:]' < "$dir/${owner}__${repo}__${n}")"
   [ -n "$pinned" ] && [ "$pinned" = "$sha" ]
@@ -316,8 +318,10 @@ forge_guard_check() {
       fi
 
       # 10. Merge approvals are written by a maintainer, never from a session. Any mention
-      #     of the directory is refused: over-matching costs a rephrase, not a protection.
-      if printf '%s' "$payload" | grep -qF 'agentic-guardrails/ship'; then
+      #     of the guardrails directory is refused (a symlink to the parent would dodge a
+      #     narrower match): over-matching costs a rephrase, not a protection. Text match
+      #     only: a name assembled from variables gets past it, as bash -c gets past every rule.
+      if printf '%s' "$payload" | grep -qF 'agentic-guardrails'; then
         echo "Merge approvals are written by a maintainer outside the session. Ask for one."
         return 1
       fi
@@ -344,7 +348,16 @@ forge_guard_check() {
             echo "Files under .git and git's config hold forge's protected-branch hook. They are not edited from a session."
             return 1
             ;;
-          */agentic-guardrails/ship/*)
+          */agentic-guardrails/*)
+            echo "Merge approvals are written by a maintainer outside the session. Ask for one."
+            return 1
+            ;;
+        esac
+        # The same check on the resolved parent, so a symlink cannot hide the directory.
+        local real
+        real="$(cd "$(dirname -- "$payload")" 2>/dev/null && pwd -P)" || real=""
+        case "$real/" in
+          */agentic-guardrails/*)
             echo "Merge approvals are written by a maintainer outside the session. Ask for one."
             return 1
             ;;
