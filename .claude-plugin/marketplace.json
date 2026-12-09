@@ -7,6 +7,12 @@
       "source": "./forge",
       "version": "1.8.0",
       "description": "AI development project framework: scaffolding, knowledge layer, guard rails, status line."
+    },
+    {
+      "name": "forge-vault",
+      "source": "./forge-vault",
+      "version": "1.0.0",
+      "description": "Obsidian vault layer for forge projects: prompt archive, session notes, project MOC."
     }
   ]
 }

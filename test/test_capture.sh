@@ -1,6 +1,6 @@
 # shellcheck shell=bash
-# shellcheck source=forge/lib/secrets.sh
-. forge/lib/secrets.sh
+# shellcheck source=forge-vault/lib/secrets.sh
+. forge-vault/lib/secrets.sh
 
 assert_eq "0" "$(forge_looks_secret 'my key is sk-ant-api03-xxxxxxxxxxxxxxxx'; echo $?)" "detects an sk- key"
 assert_eq "0" "$(forge_looks_secret 'ghp_0123456789abcdefghij'; echo $?)" "detects a github token"
@@ -19,7 +19,7 @@ jq -n --arg v "$VAULT" '{vault:$v}' > "$PROJ/.forge/local.json"
 fire() {
   jq -n --arg c "$PROJ" --arg p "$1" \
     '{cwd:$c,session_id:"s1",hook_event_name:"UserPromptSubmit",prompt:$p,source:"user"}' \
-    | bash forge/hooks/scripts/capture-prompt.sh
+    | bash forge-vault/hooks/scripts/capture-prompt.sh
 }
 fire "add a login page"
 LOG="$VAULT/Prompts/$(date +%Y-%m).md"
@@ -37,7 +37,7 @@ assert_eq "0" "$(grep -c '^line two' "$LOG" || true)" "newlines are collapsed, n
 assert_contains "$(cat "$LOG")" "line one line two line three" "the whole prompt survives on one line"
 
 BEFORE="$(wc -l < "$LOG")"
-jq -n '{cwd:"/tmp",session_id:"s1",prompt:"outside"}' | bash forge/hooks/scripts/capture-prompt.sh
+jq -n '{cwd:"/tmp",session_id:"s1",prompt:"outside"}' | bash forge-vault/hooks/scripts/capture-prompt.sh
 assert_eq "$BEFORE" "$(wc -l < "$LOG")" "no-ops outside a forge project"
 
 # A forge project with no local.json must no-op rather than error
@@ -47,9 +47,20 @@ assert_eq "exit=0" "$NOVAULT" "no local.json means a clean no-op"
 assert_eq "0" "$(grep -c 'should not be captured' "$LOG" || true)" "nothing written without a vault path"
 
 # Malformed input must never break the hook
-assert_eq "exit=0" "$(printf 'not json' | bash forge/hooks/scripts/capture-prompt.sh; echo "exit=$?")" "malformed input exits 0"
+assert_eq "exit=0" "$(printf 'not json' | bash forge-vault/hooks/scripts/capture-prompt.sh; echo "exit=$?")" "malformed input exits 0"
 
 rm -rf "$PROJ" "$VAULT"
+
+# forge-vault is installed as its own plugin: nothing it sources may live outside it.
+while IFS= read -r f; do
+  # shellcheck disable=SC2016  # matching a literal $HERE in the sourced scripts
+  while IFS= read -r rel; do
+    p="$(cd "$(dirname "$f")" && cd "$(dirname "$rel")" 2>/dev/null && pwd)/$(basename "$rel")"
+    assert_contains "$p" "/forge-vault/" "$(basename "$f") sources $rel from inside forge-vault"
+    assert_eq "1" "$([ -f "$p" ] && echo 1 || echo 0)" "$(basename "$f") sources $rel, which exists"
+  done < <(grep -oE '^\. "\$HERE/[^"]+' "$f" | sed 's#^\. "\$HERE/##')
+done < <(find forge-vault -name '*.sh' 2>/dev/null)
+assert_eq "1" "$([ -f forge-vault/hooks/scripts/capture-prompt.sh ] && echo 1 || echo 0)" "forge-vault ships the capture hook"
 
 # A connection string with an inline password is a likely paste on a Supabase project
 # and a real leak. Found by probing beyond the written assertions.

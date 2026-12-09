@@ -30,20 +30,15 @@ for f in forge_config_get forge_git_state forge_root; do
   assert_contains "$TRANSITIVE" "have:$f" "sourcing hookenv also provides $f"
 done
 
-# vault path resolution
-VAULT="$(printf '{"cwd":"%s"}' "$FIX/src" \
-  | bash -c '. forge/lib/hookenv.sh; forge_hook_read; forge_hook_vault')"
-assert_eq "$FIX/vault" "$VAULT" "resolves the vault path from local.json"
+# forge knows nothing about a vault; forge-vault owns that.
+assert_eq "" "$(bash -c '. forge/lib/hookenv.sh; type -t forge_hook_vault')" "forge has no forge_hook_vault"
 
 ROOT="$(printf '{"cwd":"%s"}' "$FIX/src" \
   | bash -c '. forge/lib/hookenv.sh; forge_hook_read; forge_hook_root')"
 assert_eq "$FIX" "$ROOT" "resolves the project root from the cwd field"
 
-# No local.json means no vault, but the project is still active
+# A project with no local.json is still active
 rm -f "$FIX/.forge/local.json"
-NOVAULT="$(printf '{"cwd":"%s"}' "$FIX/src" \
-  | bash -c '. forge/lib/hookenv.sh; forge_hook_read; forge_hook_vault; echo "exit=$?"')"
-assert_contains "$NOVAULT" "exit=1" "no local.json means forge_hook_vault fails"
 assert_eq "ACTIVE" "$(probe "$FIX/src")" "a project with no local.json is still active"
 
 rm -rf "$FIX"

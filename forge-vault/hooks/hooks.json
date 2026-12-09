@@ -1,0 +1,13 @@
+{
+  "description": "forge-vault prompt archive. No-ops unless the project has a .forge/config.json and a .vault path in .forge/local.json.",
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "matcher": "",
+        "hooks": [
+          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/capture-prompt.sh", "timeout": 10 }
+        ]
+      }
+    ]
+  }
+}

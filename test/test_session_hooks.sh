@@ -63,6 +63,6 @@ assert_eq "exit=0" "$QO" "a non-repo directory injects nothing at all"
 
 # The write-path hooks keep their gate — relaxing recall must not relax capture
 CO="$(jq -n --arg c "$PLAIN" '{cwd:$c,session_id:"s",hook_event_name:"UserPromptSubmit",prompt:"hello"}' \
-  | bash forge/hooks/scripts/capture-prompt.sh; echo "exit=$?")"
+  | bash forge-vault/hooks/scripts/capture-prompt.sh; echo "exit=$?")"
 assert_eq "exit=0" "$CO" "prompt capture still no-ops outside a forge project"
 rm -rf "$PLAIN" "$QUIET"
