@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-for s in project-brain forge-init vault-sync factory; do
+for s in project-brain forge-init factory; do
   f="forge/skills/$s/SKILL.md"
   assert_eq "1" "$([ -f "$f" ] && echo 1 || echo 0)" "$s SKILL.md exists"
   if head -1 "$f" 2>/dev/null | grep -q '^---$'; then
@@ -28,13 +28,22 @@ assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "render-callers.sh" "f
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "PIPELINE_ENABLED" "forge-init hands off PIPELINE_ENABLED"
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "bootstrap=true" "forge-init names the adopted-repo bootstrap dispatch"
 
-A=forge/agents/vault-librarian.md
+A=forge-vault/agents/vault-librarian.md
 assert_eq "1" "$([ -f "$A" ] && echo 1 || echo 0)" "vault-librarian agent exists"
 assert_contains "$(sed -n '1,20p' "$A")" "description:" "agent has a description"
 assert_contains "$(sed -n '1,20p' "$A")" "tools:" "agent declares its tools"
-assert_contains "$(cat forge/templates/vault/session-note.md)" "Decisions" "session note template has a decisions section"
+assert_contains "$(cat forge-vault/templates/vault/session-note.md)" "Decisions" "session note template has a decisions section"
 assert_contains "$(cat "$A")" "never invent" "the librarian is told not to invent decisions"
-assert_contains "$(cat "$A")" "STATE.md" "the librarian prunes STATE.md"
+# STATE.md pruning and ADR promotion are forge's /wrap; the librarian keeps to the vault.
+assert_eq "0" "$(grep -c 'Prune STATE.md\|brain/Decisions' "$A" 2>/dev/null || true)" "the librarian leaves STATE.md and ADRs to /wrap"
+assert_contains "$(cat "$A" 2>/dev/null)" "/wrap" "the librarian points at /wrap for the repo side"
+
+# forge-vault ships the vault skill and its own command; forge has neither.
+V=forge-vault/skills/vault-sync/SKILL.md
+assert_contains "$(sed -n '1,20p' "$V" 2>/dev/null)" "name: vault-sync" "forge-vault ships the vault-sync skill"
+assert_contains "$(cat forge-vault/commands/vault-wrap.md 2>/dev/null)" "vault-sync" "/vault-wrap invokes vault-sync"
+assert_contains "$(sed -n '1,10p' forge-vault/commands/vault-wrap.md 2>/dev/null)" "description:" "/vault-wrap has frontmatter"
+assert_eq "1" "$([ -x forge-vault/scripts/vault-bootstrap.sh ] && echo 1 || echo 0)" "forge-vault ships the bootstrap script"
 assert_eq "1" "$([ -f forge/commands/wrap.md ] && echo 1 || echo 0)" "/wrap command exists"
 assert_contains "$(sed -n '1,10p' forge/commands/wrap.md)" "description:" "/wrap has frontmatter"
 
@@ -91,8 +100,8 @@ assert_contains "$(cat forge/skills/catchup/SKILL.md)" "forge_recall" "catchup u
 assert_contains "$(cat forge/skills/catchup/SKILL.md)" "any git repo" "catchup states it works outside forge projects"
 assert_contains "$(cat forge/skills/catchup/SKILL.md)" "One concrete next action" "catchup commits to one next action"
 assert_eq "1" "$([ -f forge/commands/catchup.md ] && echo 1 || echo 0)" "/catchup command exists"
-assert_contains "$(cat forge/agents/vault-librarian.md)" "Right now" "the librarian maintains the Right now block"
-assert_contains "$(cat forge/agents/vault-librarian.md)" "rendered view, not a source" "the Right now block is not a second source of truth"
+assert_contains "$(cat forge-vault/agents/vault-librarian.md)" "Right now" "the librarian maintains the Right now block"
+assert_contains "$(cat forge-vault/agents/vault-librarian.md)" "rendered view, not a source" "the Right now block is not a second source of truth"
 
 assert_eq "1.8.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "plugin version is 1.8.0"
 assert_eq "1.8.0" "$(jq -r '.plugins[0].version // empty' .claude-plugin/marketplace.json)" "marketplace entry pins forge 1.8.0"

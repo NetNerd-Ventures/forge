@@ -12,9 +12,7 @@
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-FORGE_ROOT="$(cd "$HERE/.." && pwd)"
-# shellcheck disable=SC1091
-. "$FORGE_ROOT/lib/config.sh"
+FORGE_ROOT="$(cd "$HERE/.." && pwd)"  # the forge-vault plugin root
 
 PROJ="${1:-}"
 VAULT="${2:-}"
@@ -31,7 +29,7 @@ fi
 PROJ="$(cd "$PROJ" && pwd)"
 VAULT="$(cd "$VAULT" && pwd)"
 
-NAME="$(forge_config_get "$PROJ" '.project')"
+NAME="$(jq -r '.project // ""' "$PROJ/.forge/config.json" 2>/dev/null)"
 if [ -z "$NAME" ]; then
   echo "config has no .project" >&2
   exit 1
