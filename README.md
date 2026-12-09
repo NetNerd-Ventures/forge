@@ -14,18 +14,34 @@ rather than requests; and shows you where you are in the process with a status l
 
 ## Install
 
+### Prerequisites
+
+- [Claude Code](https://claude.com/claude-code), plus `git`, `jq` and the GitHub CLI `gh`,
+  logged in (`gh auth login`). Run `gh auth refresh -h github.com -s admin:org` if you
+  provision pipelines: the org-secret probe needs it.
+- For the projects forge creates or adopts: `pnpm`, the Supabase CLI (`supabase`) and the
+  Vercel CLI (`vercel`), each logged in.
+- For `/factory`: `node` (it runs the workflow and the Linear client) and, in Linear mode,
+  `LINEAR_API_KEY` in your shell profile.
+- Recommended companions: the [Superpowers](https://github.com/obra/superpowers) and
+  [Ponytail](https://github.com/DietrichGebert/ponytail) plugins.
+
+### Plugin
+
 ```
 /plugin marketplace add NetNerd-Ventures/forge
 /plugin install forge@netnerd-forge
 ```
 
-Installed before 1.7.0 (marketplace `andybass-forge`)? Follow the migration in
+Restart Claude Code afterwards. Installed before 1.7.0 (marketplace `andybass-forge`)?
+Follow the migration in
 [`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenance.md#migrating-from-the-old-marketplace-name).
 
-Then, once, from a clone of this repo:
+### Status line (once per machine)
 
 ```bash
-bash forge/statusline/install.sh
+gh repo clone NetNerd-Ventures/forge
+bash forge/forge/statusline/install.sh
 ```
 
 That copies the status line to `~/.claude/statusline/` and adds a `statusLine` key to
@@ -33,9 +49,32 @@ That copies the status line to `~/.claude/statusline/` and adds a `statusLine` k
 `statusLine` is a settings key, not a plugin component type, and plugin install paths
 are version-stamped, so pointing at the cache would break on every upgrade. See
 [the decision record](brain/Decisions/2026-09-05-statusline-installed-to-stable-path.md).
+Re-run it after any upgrade that changes `forge/statusline/` or `forge/lib/`: it installs a
+copy, not a link.
 
-Upgrading has a **two-level cache** and it will catch you out — see
-[`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenance.md).
+### `/factory` (once per machine that runs it)
+
+Run `bash docs/runbooks/factory-machine-setup.sh` from the clone, in your own terminal rather
+than from an agent: it edits the agent's own settings and guard. Per-repo checks are in
+[`docs/runbooks/factory-rollout.md`](docs/runbooks/factory-rollout.md).
+
+### Upgrade
+
+```
+/plugin marketplace update netnerd-forge
+/plugin update forge
+```
+
+Then restart Claude Code. Order matters: `/plugin update` installs from the local marketplace
+clone, so updating the plugin first reinstalls the old version. This **two-level cache** is
+covered in [`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenance.md).
+
+### Start a project
+
+- New project: `/forge-init <name>`.
+- Existing repo: clone it, then `/forge-adopt <path>`.
+- A new GitHub organization needs its own App and org secrets first:
+  [`docs/runbooks/org-onboarding.md`](docs/runbooks/org-onboarding.md).
 
 ## Commands
 
@@ -46,7 +85,7 @@ Upgrading has a **two-level cache** and it will catch you out — see
 | `/wrap` | Ends a session: writes the session note, promotes real decisions to dated ADRs, prunes `STATE.md`, refreshes the MOC. |
 | `/promote` | Seven-check preflight, deploy and migration verdicts, then comments on the standing promote PR. Does not apply the production migration and never merges the PR itself. |
 | `/catchup` | What you were last doing, what you planned next, and one concrete next action. Works in any git repo, not just forge projects. |
-| `/factory <items> [--force]` | Runs GitHub issues (or quoted feature text) through intake, design, build, five reviews, a fix loop, PR, approver and merge, one worktree per item. `/factory status` shows a dashboard; `/factory cleanup` removes finished worktrees. |
+| `/factory <items> [--force]` | Runs GitHub or Linear issues (or quoted feature text) through intake, design, build, five reviews, a fix loop, PR, approver and merge, one worktree per item. `/factory status` shows a dashboard; `/factory cleanup` removes finished worktrees. |
 
 ### Factory issue provider
 
@@ -99,7 +138,7 @@ instead of refusing.
 
 | Event | What it does |
 |---|---|
-| `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`, and, for the pipeline: `gh pr create` (the pipeline opens PRs on push), `gh pr merge` (humans merge in the GitHub UI, unless a maintainer approved that exact merge: see "Approving a merge" below), `supabase db push` (migrations only ever reach a remote database through `migrate.yml`), `migrate.sh production` without `--dry-run`, and deleting a forge-ci ruleset via `gh api … -X DELETE …/rulesets/…`. |
+| `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, ways around the pre-commit hook (`--no-verify`/`-n`, `core.hooksPath`, `GIT_DIR`-style overrides, edits under `.git/` or the global git config), and `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`. On a pipeline repo it also blocks `gh pr merge` (humans merge in the GitHub UI, unless a maintainer approved that exact merge: see "Approving a merge" below; `/factory` merges its own `factory/*` PRs), `supabase db push` (migrations only ever reach a remote database through `migrate.yml`), `migrate.sh production` without `--dry-run`, deleting a forge-ci ruleset via `gh api … -X DELETE …/rulesets/…`, and writes under `/etc/forge/`. Opening a PR is never blocked. |
 | `UserPromptSubmit` | Appends every prompt to `Prompts/YYYY-MM.md` in the vault, one line each, with secret-shaped strings redacted. |
 | `SessionStart` | Injects project, branch, stage, plan progress, open items from `STATE.md`, and the last session's title. **This is the one hook not gated on `.forge/config.json`** — recall is useful everywhere, so it degrades: a plain git repo gets branch and last commit, a directory with nothing to say gets nothing. |
 | `PostToolUse` | Formats the changed file with Prettier. |
@@ -194,6 +233,7 @@ name is reported `stale:` and left alone):
   that establishes the migrations ledger on a repo `/forge-adopt` brings onto the
   pipeline with existing migrations
 - flipping `PIPELINE_ENABLED` to `true` once the rulesets are confirmed live
+- installing the `FORGE_CI_APP` on the repo
 
 **Approving a merge (optional).** To let an agent merge one PR in a pipeline repo, a
 maintainer writes the PR's current head SHA, as root, to
@@ -215,7 +255,6 @@ directory belong to root and the user cannot write them, so an agent running as 
 cannot forge one. Do not give an agent passwordless `sudo`. Without `/etc/forge/ship`,
 nothing is approved and every merge stays with a human. ADR:
 `brain/Decisions/2026-12-08-ship-approval-merge.md`.
-- installing the `FORGE_CI_APP` on the repo
 
 **Consumer prerequisites** (the App, the org secrets, `gh auth refresh -h github.com -s
 admin:org` for the org-secret probe) are documented in `forge-ci`'s own README — read it
@@ -247,14 +286,33 @@ pnpm verify      # all five, then stamps .forge/last-verify
 make verify   # shellcheck + JSON validation + the test suite
 ```
 
-The suite is dependency-free bash — no bats, no npm. Test files under `test/` are
-**sourced**, so each must open with `# shellcheck shell=bash`.
+You need `shellcheck` and `jq`; `node` is optional and, when present, also runs the
+`/factory` workflow and Linear client tests (`node --test test/*.test.mjs`). The suite
+is otherwise dependency-free bash — no bats, no npm install. `package.json` is only a shim
+so forge-ci's `gates` can run `make lint json` and `make test`. Test files under `test/`
+are **sourced**, so each must open with `# shellcheck shell=bash`. Run one file with
+`bash -c '. test/lib.sh; . test/test_guard.sh'`.
 
 Scripts target **bash 3.2** (what macOS ships at `/bin/bash`): no associative arrays,
 no `${var,,}`, no `mapfile`.
 
-Design: [`docs/specs/2026-09-05-forge-design.md`](docs/specs/2026-09-05-forge-design.md).
-Implementation history: [`docs/plans/completed/`](docs/plans/completed/).
+Working on the plugin itself (layout, standing rules, release steps): [`AGENTS.md`](AGENTS.md).
+
+## Documentation
+
+| Topic | Where |
+|---|---|
+| Plugin design (decisions, layer map, hooks, stage ladder) | [`docs/specs/2026-09-05-forge-design.md`](docs/specs/2026-09-05-forge-design.md) |
+| The forge-ci pipeline design | [`docs/specs/2026-09-18-forge-ci-pipeline-design.md`](docs/specs/2026-09-18-forge-ci-pipeline-design.md) |
+| `/factory` design | [`docs/specs/2026-11-19-factory-design.md`](docs/specs/2026-11-19-factory-design.md) |
+| `/factory` Linear provider design | [`docs/specs/2026-12-03-factory-linear-provider-design.md`](docs/specs/2026-12-03-factory-linear-provider-design.md) |
+| Release, install/upgrade, hook debugging, rollback | [`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenance.md) |
+| Onboarding another GitHub organization | [`docs/runbooks/org-onboarding.md`](docs/runbooks/org-onboarding.md) |
+| Rolling `/factory` out to machines and repos | [`docs/runbooks/factory-rollout.md`](docs/runbooks/factory-rollout.md) |
+| Decision records | [`brain/Decisions/`](brain/Decisions/) |
+| What is open right now | [`brain/STATE.md`](brain/STATE.md) |
+| Plans (finished ones in `completed/`) | [`docs/plans/`](docs/plans/) |
+| forge-ci inputs, secrets and consumer prerequisites | [`NetNerd-Ventures/forge-ci`](https://github.com/NetNerd-Ventures/forge-ci) README |
 
 ## License
 
