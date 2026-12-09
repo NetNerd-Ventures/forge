@@ -393,6 +393,9 @@ assert_eq "1" "$(sa "gh pr merge 15 --match-head-commit $SHA")" "ship: an approv
 WDIR="$(mktemp -d)"; printf '%s\n' "$SHA" > "$WDIR/Acme__app__12"; chmod 444 "$WDIR/Acme__app__12"
 assert_eq "1" "$(forge_ship_approved "gh pr merge 12 --match-head-commit $SHA" "$URL" "$WDIR" "$ME" >/dev/null 2>&1; echo $?)" "ship: an approval in a directory the caller can write is refused"
 rm -rf "$WDIR"
+# GNU stat (Linux CI): -f is filesystem status and %u a file name, so it prints a block and fails.
+assert_eq "4242" "$( (stat() { if [ "$1" = -c ]; then echo 4242; else printf 'File: x\nID: 1\n'; return 1; fi; }; _forge_uid /x) )" "ship: _forge_uid prints only the uid under GNU stat"
+assert_eq "4242" "$( (stat() { if [ "$1" = -f ]; then echo 4242; else return 1; fi; }; _forge_uid /x) )" "ship: _forge_uid prints only the uid under BSD stat"
 assert_eq "0" "$(sa "gh pr merge 12 --squash --delete-branch --match-head-commit $SHA")" "ship: approved PR merged at the approved SHA"
 assert_eq "0" "$(sa "gh pr merge 12 --match-head-commit $SHA" git@github.com:Acme/app.git)" "ship: ssh remote resolves the same repo"
 assert_eq "1" "$(sa "gh pr merge 12 --squash --match-head-commit $OTHER")" "ship: a different head SHA is refused"

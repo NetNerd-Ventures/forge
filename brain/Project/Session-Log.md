@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-09 — Claude Code (Opus 5.5) — `docs/readme-refresh`
+
+- `/factory` ran issue #14 (run several Linear items at once): PR #15, `factory:needs-human` because `main`'s unit tests are red since 1.8.0 (two `ship:` guard tests fail on the Ubuntu runner).
+- Andy: bring the README up to date for install and documentation. Added prerequisites, status line clone, `/factory` machine setup, upgrade order and a Documentation index; corrected the hooks row (opening a PR is never blocked; hook-bypass and `/etc/forge` writes are). `test/test_docs.sh` now asserts these. `org-onboarding.md` no longer says forge is private.
+- Next: Andy reviews; fix the two red `ship:` tests on `main`; report the autonomy-guard false positives.
+
 ## 2026-12-08 — Claude Code (Opus 5.5) — `feat/ship-approval-merge` (forge 1.8.0)
 
 - forge 1.7.0 merged (PR #12) and tagged; repo public. Eight project migration PRs opened as drafts.
