@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# /factory machine setup. Andy runs this in his own terminal on each machine that runs /factory;
+# /factory machine setup. Run it in your own terminal on each machine that runs /factory;
 # agents must not run it (it edits the agent's own settings and guard). See factory-rollout.md.
 # Idempotent: safe to re-run, also on a machine set up by an earlier version. Backs up every
 # file it touches as <file>.bak.<timestamp>.
@@ -19,12 +19,18 @@ ts="$(date +%Y%m%d-%H%M%S)"
 S="${FACTORY_SETTINGS:-$HOME/.claude/settings.json}"
 G="${FACTORY_GUARD:-$HOME/.config/agentic-guardrails/autonomy_guard.py}"
 C="${FACTORY_CLAUDEMD:-$HOME/.claude/CLAUDE.md}"
-for f in "$S" "$G" "$C"; do [ -f "$f" ] || { echo "missing $f"; exit 1; }; cp "$f" "$f.bak.$ts"; done
+[ -f "$S" ] || { echo "missing $S"; exit 1; }
+# The autonomy guard and global CLAUDE.md are optional (Andy's agent-config); without them the
+# forge plugin's own guard still only admits the pinned factory merge form.
+for f in "$S" "$G" "$C"; do [ -f "$f" ] && cp "$f" "$f.bak.$ts"; done
 
 MERGE_FORM='gh pr merge factory/<name> --merge --delete-branch --match-head-commit <sha>'
 
 # Guard first: settings.json is narrowed only after the patched guard passes its self-test.
 # 4. autonomy_guard.py
+if [ ! -f "$G" ]; then
+  echo "autonomy guard not found at $G: skipped (the forge plugin guard still applies)"
+else
 python3 - "$G" <<'PY'
 import sys
 p = sys.argv[1]; s = open(p).read()
@@ -93,6 +99,7 @@ check $'gh pr merge\nfactory/x' deny
 check 'gh pr merge factory/x --auto' deny
 check 'gh pr merge factory/../x' deny
 [ "$FAILED" = 0 ] || { echo "guard self-test failed: restore $G.bak.$ts"; exit 1; }
+fi
 
 # 1-3. settings.json
 OLD_SOFT='Never merge a pull request, enable auto-merge, mark a draft PR ready for review, or approve a PR; PRs stay draft until Andy says ship for that PR.'
@@ -105,23 +112,26 @@ jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" '
   # also admit `factory/x:main`, `--mirror`, `-uf` ...; the push goes through the auto-mode
   # judgment instead. gh pr merge/ready factory/* are safe as allows because the autonomy guard
   # fullmatches them. Push allows and push denies written by earlier versions are removed.
-  .permissions.deny |= (map(select(. as $r | ["Bash(gh pr merge*)", "Bash(gh pr ready*)",
+  .permissions.deny |= ((. // []) | map(select(. as $r | ["Bash(gh pr merge*)", "Bash(gh pr ready*)",
        "Bash(git push*:*)", "Bash(git push*+*)", "Bash(git push* --*)", "Bash(git push* -f*)",
        "Bash(git push* -d*)"] | index($r) | not))
     + ["Bash(gh pr merge*--admin*)", "Bash(gh pr merge*--auto*)", "Bash(gh workflow run*)"] | unique)
-  | .permissions.allow |= (map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)"
+  | .permissions.allow |= ((. // []) | map(select(. != "Bash(gh workflow run open-pr.yml --ref factory/*)"
                                       and . != "Bash(gh pr comment *)" and . != "Bash(gh pr edit *)"
                                       and . != "Bash(git push -u origin factory/*)" and . != "Bash(git push origin factory/*)")) + [
        "Bash(gh pr merge factory/*)", "Bash(gh pr ready factory/*)",
        "Bash(gh issue create *)", "Bash(gh issue edit *)", "Bash(gh issue comment *)", "Bash(gh issue close *)",
        "Bash(gh label create *)", "Bash(gh pr comment factory/*)"] | unique)
   # an earlier version wrote the exception sentence with --squash; replace it as well
-  | .autoMode.soft_deny |= map(if . == $old or (startswith($old) and test("Exception \\(Andy, 2026-11-19\\)")) then $new else . end)
+  | if .autoMode.soft_deny then .autoMode.soft_deny |= map(if . == $old or (startswith($old) and test("Exception \\(Andy, 2026-11-19\\)")) then $new else . end) else . end
   | .sandbox.filesystem.allowWrite |= (. + ["~/Development/**/.git/worktrees"] | unique)
 ' "$S" > "$tmp" && mv "$tmp" "$S"
-echo "settings.json updated; factory soft_deny sentences: $(jq '[.autoMode.soft_deny[] | select(test("factory"))] | length' "$S")"
+echo "settings.json updated; factory soft_deny sentences: $(jq '[(.autoMode.soft_deny // [])[] | select(test("factory"))] | length' "$S")"
 
 # 5. CLAUDE.md ship-rule exception
+if [ ! -f "$C" ]; then
+  echo "CLAUDE.md not found at $C: skipped"
+else
 python3 - "$C" "$MERGE_FORM" <<'PY'
 import sys
 p, form = sys.argv[1], sys.argv[2]; s = open(p).read()
@@ -138,6 +148,7 @@ The ship rules above ("no merge without Andy's go", "keep PRs draft") do not app
 """
 open(p, "w").write(s); print("CLAUDE.md: exception appended")
 PY
+fi
 
 echo
 echo "Done. Restart Claude Code, then from a repo's main checkout run: gh auth status (standalone)."

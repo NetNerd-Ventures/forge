@@ -39,15 +39,18 @@ It is idempotent and backs up every file it touches. It:
   create item worktrees. Tradeoff: sandboxed commands can then write any repo's worktree
   metadata (including per-worktree config) under `~/Development`; narrow the glob to the repos
   you run `/factory` on if that matters on a machine;
-- adds the factory exception to the `autoMode.soft_deny` "never merge" rule;
-- patches the autonomy guard to allow only a standalone, unquoted
+- adds the factory exception to the `autoMode.soft_deny` "never merge" rule, if that rule exists;
+- if a separate autonomy guard is installed (`FACTORY_GUARD`, default
+  `~/.config/agentic-guardrails/autonomy_guard.py`), patches it to allow only a standalone, unquoted
   `gh pr merge factory/<name> --merge --delete-branch --match-head-commit <sha>` and
   `gh pr ready factory/<name>`, with the SHA pin required on every merge, then self-tests that
   everything else (an unpinned merge included) is still denied;
-- adds the `/factory exception` paragraph to `~/.claude/CLAUDE.md`, or rewrites an older
-  `--squash` form to `--merge`.
+- adds the `/factory exception` paragraph to `~/.claude/CLAUDE.md` if that file exists, or
+  rewrites an older `--squash` form to `--merge`.
 
-Restart Claude Code afterwards.
+Only `~/.claude/settings.json` is required. A machine without the separate guard or a global
+`CLAUDE.md` gets a "not found: skipped" line for each; the forge plugin's own guard still
+admits only the pinned factory merge form. Restart Claude Code afterwards.
 
 **Second guard copy.** If the machine has `~/.config/agentic-guardrails/claude-forge`, sync it to
 the released forge guard (`forge/lib/guardrules.sh`, plugin ≥ 1.4.0). It is a separate copy of
