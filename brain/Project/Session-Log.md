@@ -7,6 +7,24 @@
 - Also checked the Linear provider: 38/38 stub tests, and all 14 GraphQL documents validate against Linear's published schema; the live smoke is still open.
 - Next: Andy reviews the draft branch and releases both plugins; install forge-vault where the vault is wanted.
 
+## 2026-12-09 — Claude Code (Opus 5.5) — `chore/release-1.8.1`
+
+- #17 and #15 merged; `/factory cleanup` closed out issue #14 (`factory:merged`, worktree removed).
+- Andy: release 1.8.1. Version bumped in `plugin.json`, `marketplace.json`, `AGENTS.md` and the four test assertions; STATE pruned (1.8.0 shipped line, merged-branch lines).
+- Next: merge, tag `v1.8.1`, update each machine.
+
+## 2026-12-09 — Claude Code (Opus 5.5) — `fix/docs-test-factory-specs`
+
+- PR #16 merged. PR #15 updated with `main`; its unit tests then failed one new assertion: the README spec-link check from #16 required a link to the factory item spec `docs/specs/factory-14-….md`.
+- The check now skips `docs/specs/factory-*` (one spec per `/factory` item, per `factory-run.js`). Probe spec red before, green after.
+- Next: Andy merges this; PR #15 then needs another branch update and green CI.
+
+## 2026-12-09 — Claude Code (Opus 5.5) — `docs/readme-refresh`
+
+- `/factory` ran issue #14 (run several Linear items at once): PR #15, `factory:needs-human` because `main`'s unit tests are red since 1.8.0 (two `ship:` guard tests fail on the Ubuntu runner).
+- Andy: bring the README up to date for install and documentation. Added prerequisites, status line clone, `/factory` machine setup, upgrade order and a Documentation index; corrected the hooks row (opening a PR is never blocked; hook-bypass and `/etc/forge` writes are). `test/test_docs.sh` now asserts these. `org-onboarding.md` no longer says forge is private.
+- Next: Andy reviews; fix the two red `ship:` tests on `main`; report the autonomy-guard false positives.
+
 ## 2026-12-08 — Claude Code (Opus 5.5) — `feat/ship-approval-merge` (forge 1.8.0)
 
 - forge 1.7.0 merged (PR #12) and tagged; repo public. Eight project migration PRs opened as drafts.

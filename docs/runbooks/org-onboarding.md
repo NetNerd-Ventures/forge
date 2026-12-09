@@ -45,23 +45,22 @@ are `/forge-init` and `/forge-adopt`.
    Per repo, not org: `VERCEL_TOKEN` if the project deploys on Vercel. The developer
    running `pipeline-github.sh` must be an owner of the organization (the org-secret
    calls need `admin:org`).
-3. **Access to the plugin:** `NetNerd-Ventures/forge` is private. Give each developer
-   read access (a NetNerd-Ventures team with read on `forge`, or outside-collaborator
-   read).
+3. **Access to the plugin:** `NetNerd-Ventures/forge` is public (since 1.7.0), so
+   developers need no grant to install it.
 
 ## 3. Once per developer machine
 
-1. `gh auth login` (the account with read access to `NetNerd-Ventures/forge`), and
-   `gh auth refresh -h github.com -s admin:org` if this developer provisions pipelines.
+1. `gh auth login`, and `gh auth refresh -h github.com -s admin:org` if this developer
+   provisions pipelines.
 2. In Claude Code:
    ```
    /plugin marketplace add NetNerd-Ventures/forge
-   /plugin install forge
+   /plugin install forge@netnerd-forge
    ```
-3. Export `GITHUB_TOKEN` (or `GH_TOKEN`) in the shell profile, e.g.
-   `export GITHUB_TOKEN="$(gh auth token)"`. Background marketplace updates of a private
-   repo need it.
-4. From a clone of `NetNerd-Ventures/forge`: `bash forge/statusline/install.sh`.
+3. Only if you install from a private fork instead: export `GITHUB_TOKEN` (or `GH_TOKEN`)
+   in the shell profile, e.g. `export GITHUB_TOKEN="$(gh auth token)"`. Background
+   marketplace updates of a private repo need it.
+4. `gh repo clone NetNerd-Ventures/forge`, then `bash forge/forge/statusline/install.sh`.
 5. Install the Superpowers and Ponytail plugins.
 
 Upgrades: `/plugin marketplace update netnerd-forge`, then `/plugin update forge`, then
