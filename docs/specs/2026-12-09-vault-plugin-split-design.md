@@ -62,7 +62,7 @@ Andy picked 1, and the vault-free `/wrap` in `forge`.
 | `templates/vault/` | `templates/vault/` |
 | `hooks/scripts/capture-prompt.sh` + `UserPromptSubmit` entry | `hooks/scripts/capture-prompt.sh`, `hooks/hooks.json` with only `UserPromptSubmit` |
 | `lib/secrets.sh` | `lib/secrets.sh` (forge has no other user) |
-| `forge_hook_vault` in `lib/hookenv.sh` | `forge-vault/lib/hookenv.sh` |
+| `forge_hook_vault` in `lib/hookenv.sh` | `fv_vault` in `forge-vault/lib/vault.sh` (see below) |
 | `test/test_vault.sh`, `test/test_capture.sh` | stay in `test/`, pointed at `forge-vault/` |
 
 Installed plugins cannot share files. `forge-vault` needs very little: the hook needs

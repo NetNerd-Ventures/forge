@@ -112,6 +112,8 @@ assert_contains "$(cat README.md)" "/plugin marketplace add NetNerd-Ventures/for
 assert_eq "1" "$([ -f forge/skills/catchup/SKILL.md ] && echo 1 || echo 0)" "catchup skill exists"
 assert_contains "$(cat forge/skills/catchup/SKILL.md)" "forge_recall" "catchup uses the recall lib"
 assert_contains "$(cat forge/skills/catchup/SKILL.md)" "any git repo" "catchup states it works outside forge projects"
+assert_eq "0" "$(grep -ci 'session note' forge/skills/catchup/SKILL.md)" "catchup describes Session-Log entries, not vault session notes"
+assert_contains "$(cat forge/skills/catchup/SKILL.md)" "Session-Log" "catchup names the Session-Log as its session source"
 assert_contains "$(cat forge/skills/catchup/SKILL.md)" "One concrete next action" "catchup commits to one next action"
 assert_eq "1" "$([ -f forge/commands/catchup.md ] && echo 1 || echo 0)" "/catchup command exists"
 assert_contains "$(cat forge-vault/agents/vault-librarian.md)" "Right now" "the librarian maintains the Right now block"

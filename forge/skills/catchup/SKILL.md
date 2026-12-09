@@ -1,6 +1,6 @@
 ---
 name: catchup
-description: Answer "what was I doing, and what did I plan next?" for the current repo — last work, last session note, open threads, and the next action. Use when the user says "catch me up", "/catchup", "where was I", "what was I doing", or returns to a project after time away.
+description: Answer "what was I doing, and what did I plan next?" for the current repo — last work, last Session-Log entry, open threads, and the next action. Use when the user says "catch me up", "/catchup", "where was I", "what was I doing", or returns to a project after time away.
 disable-model-invocation: true
 ---
 
@@ -16,7 +16,8 @@ bash -c '. "${CLAUDE_PLUGIN_ROOT}/lib/recall.sh"; forge_recall "$PWD"'
 ```
 
 Returns `key=value` lines: `branch`, `dirty`, `last_kind`, `last`, `last_session`,
-`unwrapped`, `next_kind`, `next` (repeated), `plan`, `plan_progress`.
+`unwrapped`, `next_kind`, `next` (repeated), `plan`, `plan_progress`. `last_session` is
+the newest `## ` heading of `brain/Project/Session-Log.md`.
 
 ## 2. Answer, in this shape
 
@@ -43,7 +44,7 @@ and say why. This is the part that makes it worth running.
 
 ## 3. Flag the traps
 
-- `unwrapped=yes` — there are commits newer than the last session note. Mention `/wrap`
+- `unwrapped=yes` — there are commits newer than the last Session-Log commit. Mention `/wrap`
   once, at the end. Do not nag.
 - A dirty tree on `main` or `staging` — the guard will block a commit there. Say so
   before the user hits it.
