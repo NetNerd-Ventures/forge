@@ -8,8 +8,8 @@
 #   branch=          dirty=
 #   last_kind=       in_progress | commit | none
 #   last=            one line describing the last thing done
-#   last_session=    title of the newest vault session note   (optional)
-#   unwrapped=       yes | no    — work committed since the last session note
+#   last_session=    newest `## ` heading of brain/Project/Session-Log.md (optional)
+#   unwrapped=       yes | no    — work committed since the Session-Log was last committed
 #   next_kind=       state | plan | stage | none
 #   next=            repeated, one per open item              (0..3)
 #   plan=            path to the active plan                  (optional)
@@ -17,7 +17,7 @@
 
 # ${BASH_SOURCE[0]} is empty under zsh, which made dirname "" resolve to the CWD and
 # silently fail to find the sibling libs — producing plausible but incomplete output.
-# Fall back to $0, and below, do not depend on those libs for the vault read at all.
+# Fall back to $0, and below, do not depend on those libs for the Session-Log read at all.
 FORGE_RECALL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd)" || FORGE_RECALL_DIR="."
 # shellcheck disable=SC1091
 . "$FORGE_RECALL_DIR/config.sh" 2>/dev/null || true
@@ -103,30 +103,25 @@ EOF
     echo "last=nothing recorded yet"
   fi
 
-  # ── the last session note, and whether work outran it ───────────────────────
-  local vault last_note note_date commit_date
-  # Read local.json directly rather than via forge_local_get: recall must not go
-  # silently blind when it is sourced somewhere its sibling libs did not load.
-  vault=""
-  if [ -f "$root/.forge/local.json" ]; then
-    vault="$(jq -r '.vault // ""' "$root/.forge/local.json" 2>/dev/null)"
-  fi
-  if [ -n "$vault" ] && [ -d "$vault/Sessions" ]; then
-    last_note="$(find "$vault/Sessions" -maxdepth 1 -name '*.md' 2>/dev/null | sort | tail -1)"
-    if [ -n "$last_note" ]; then
-      local title
-      title="$(grep -m1 '^# ' "$last_note" 2>/dev/null | sed 's/^# //')"
-      [ -n "$title" ] || title="$(basename "$last_note" .md)"
-      echo "last_session=$title"
-      # Timestamps, not dates. Comparing YYYY-MM-DD meant this could only fire when
-      # you committed on a later DAY than the note — never same-day, which is exactly
-      # when "you never wrote this up" is worth saying.
-      note_date="$(stat -c %Y "$last_note" 2>/dev/null || stat -f %m "$last_note" 2>/dev/null || echo 0)"
-      commit_date="$(git -C "$root" log -1 --format=%ct 2>/dev/null || echo '')"
-      if [ -n "$commit_date" ] && [ "$commit_date" -gt "$note_date" ] 2>/dev/null; then
-        echo "unwrapped=yes"
-      else
-        echo "unwrapped=no"
+  # ── the last session, and whether work outran it ────────────────────────────
+  # Read from the repo, not a vault: brain/Project/Session-Log.md is the newest-first
+  # log /wrap prepends to. Plain git and grep, so it works without the sibling libs.
+  local slog="brain/Project/Session-Log.md" heading last_ct log_ct
+  if [ -f "$root/$slog" ]; then
+    heading="$(grep -m1 '^## ' "$root/$slog" 2>/dev/null | sed 's/^## //')"
+    [ -n "$heading" ] && echo "last_session=$heading"
+    # Commit timestamps, not dates, so a same-day commit after the wrap still counts.
+    # An uncommitted Session-Log edit means /wrap just ran: wrapped.
+    # No commits at all: no verdict.
+    last_ct="$(git -C "$root" log -1 --format=%ct 2>/dev/null)"
+    if [ -z "$last_ct" ]; then
+      :
+    elif [ -n "$(git -C "$root" status --porcelain -- "$slog" 2>/dev/null)" ]; then
+      echo "unwrapped=no"
+    else
+      log_ct="$(git -C "$root" log -1 --format=%ct -- "$slog" 2>/dev/null)"
+      if [ -n "$log_ct" ]; then
+        if [ "$last_ct" -gt "$log_ct" ]; then echo "unwrapped=yes"; else echo "unwrapped=no"; fi
       fi
     fi
   fi

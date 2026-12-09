@@ -106,7 +106,7 @@ EOF
     IFS=$'\t' read -r stage color nudge <<EOF
 $(forge_stage "$branch" "$dirty" "$has_spec" "$has_plan" "$ticked" "$total" "$fresh")
 EOF
-    # Did work get committed since the last session note? A cheap "you never wrote
+    # Did work get committed since the last Session-Log entry? A cheap "you never wrote
     # this up" signal, computed here so it rides the same 3s cache as the git facts.
     unwrapped="$(forge_recall "$root" 2>/dev/null | grep '^unwrapped=' | head -1 | cut -d= -f2-)"
     [ -n "$unwrapped" ] || unwrapped=no
