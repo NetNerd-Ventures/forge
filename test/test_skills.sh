@@ -47,6 +47,16 @@ assert_eq "1" "$([ -x forge-vault/scripts/vault-bootstrap.sh ] && echo 1 || echo
 assert_eq "1" "$([ -f forge/commands/wrap.md ] && echo 1 || echo 0)" "/wrap command exists"
 assert_contains "$(sed -n '1,10p' forge/commands/wrap.md)" "description:" "/wrap has frontmatter"
 
+# forge's /wrap is the repo side only: STATE.md, Session-Log, ADRs. No vault.
+W=forge/skills/wrap/SKILL.md
+assert_contains "$(sed -n '1,10p' "$W" 2>/dev/null)" "name: wrap" "forge ships a wrap skill"
+for k in "brain/STATE.md" "Session-Log.md" "brain/Decisions/" "Do not commit" "## YYYY-MM-DD"; do
+  assert_contains "$(cat "$W" 2>/dev/null)" "$k" "wrap skill covers $k"
+done
+assert_eq "0" "$(grep -ci 'vault' "$W" forge/commands/wrap.md 2>/dev/null | awk -F: '{s+=$2} END {print s+0}')" "wrap skill and command never mention a vault"
+assert_contains "$(cat forge/commands/wrap.md)" "wrap" "/wrap invokes the wrap skill"
+assert_eq "0" "$(grep -rl 'vault-sync' forge/commands forge/skills 2>/dev/null | wc -l | tr -d ' ')" "nothing in forge invokes vault-sync"
+
 A2=forge/agents/spec-interviewer.md
 assert_eq "1" "$([ -f "$A2" ] && echo 1 || echo 0)" "spec-interviewer agent exists"
 assert_contains "$(cat "$A2")" "docs/specs/" "writes specs to docs/specs/"
