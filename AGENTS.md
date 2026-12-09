@@ -2,7 +2,8 @@
 
 The `forge` Claude Code plugin (repo `NetNerd-Ventures/forge`, moved from `andybass/forge` on 2026-10-18; marketplace `netnerd-forge`; older installs: `docs/runbooks/forge-maintenance.md` migration): scaffolds Next.js + Supabase ×2 +
 Vercel + GitHub projects, installs guard-rail hooks, a stage-aware status line, and the
-`brain/`/vault knowledge layer. This repo **develops the plugin**; it is not itself a forge
+`brain/` knowledge layer. The optional Obsidian vault layer is a second plugin,
+`forge-vault`, in the same repo and marketplace (split out in 2.0.0). This repo **develops the plugin**; it is not itself a forge
 project (no `.forge/config.json`, so the plugin's hooks no-op here). `README.md` is the
 user-facing reference and is accurate — read it first; this file covers working on the code.
 
@@ -46,17 +47,18 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 
 | Part | Path | Purpose |
 |------|------|---------|
-| marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `netnerd-forge` → plugin source `./forge` |
-| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (1.8.0), author |
+| marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `netnerd-forge` → plugin sources `./forge` and `./forge-vault` |
+| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (2.0.0), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
-| skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), vault-sync, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
+| skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), wrap, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
 | workflows | `forge/workflows/*.js` | `factory-run.js`, invoked as `Workflow({name: "forge:factory-run", args})` by the factory skill |
-| agents | `forge/agents/*.md` | spec-interviewer, supabase-guardian, deploy-verifier, vault-librarian |
-| hooks | `forge/hooks/hooks.json` → `hooks/scripts/{guard,capture-prompt,session-start,post-edit}.sh` | PreToolUse / UserPromptSubmit / SessionStart / PostToolUse / Stop |
-| shared bash | `forge/lib/*.sh` | `config` (.forge JSON accessors), `guardrules` (pure matcher), `hookenv` (sources the rest), `project` (git/fs probes), `recall`, `secrets` (redaction), `stage` (pure stage ladder) |
-| provisioning | `forge/scripts/*.sh` | scaffold, provision-{github,supabase,vercel,common}, adopt-audit, deploy-facts, migration-facts, promote-preflight, vault-bootstrap, `linear.mjs` (Node CLI for the factory Linear provider; needs `LINEAR_API_KEY`) |
+| agents | `forge/agents/*.md` | spec-interviewer, supabase-guardian, deploy-verifier |
+| hooks | `forge/hooks/hooks.json` → `hooks/scripts/{guard,session-start,post-edit}.sh` | PreToolUse / SessionStart / PostToolUse / Stop |
+| shared bash | `forge/lib/*.sh` | `config` (.forge JSON accessors), `guardrules` (pure matcher), `hookenv` (sources the rest), `project` (git/fs probes), `recall` (git + `brain/Project/Session-Log.md`), `stage` (pure stage ladder) |
+| forge-vault plugin | `forge-vault/` | Own `.claude-plugin/plugin.json` (1.0.0), `hooks/hooks.json` (UserPromptSubmit → `capture-prompt.sh`), `lib/{vault,secrets}.sh`, `commands/vault-wrap.md`, `skills/vault-sync/`, `agents/vault-librarian.md`, `scripts/vault-bootstrap.sh`, `templates/vault/`. Never sources anything under `forge/` |
+| provisioning | `forge/scripts/*.sh` | scaffold, provision-{github,supabase,vercel,common}, adopt-audit, deploy-facts, migration-facts, promote-preflight, `linear.mjs` (Node CLI for the factory Linear provider; needs `LINEAR_API_KEY`) |
 | status line | `forge/statusline/` | `forge-statusline.sh` + `install.sh` (copies to `~/.claude/statusline/`) |
-| templates | `forge/templates/repo/` (overlay incl. generated-project `AGENTS.md` + thin `CLAUDE.md`), `forge/templates/vault/` | What `/forge-init` and `/forge-adopt` copy into *target* projects — not this repo's own config |
+| templates | `forge/templates/repo/` (overlay incl. generated-project `AGENTS.md` + thin `CLAUDE.md`) | What `/forge-init` and `/forge-adopt` copy into *target* projects — not this repo's own config |
 | tests | `test/run.sh`, `test/lib.sh`, `test/test_*.sh`, `test/fixtures/` | Dependency-free bash harness |
 | knowledge | `brain/STATE.md`, `brain/Decisions/`, `docs/specs/`, `docs/plans/` (+ `completed/`), `docs/runbooks/forge-maintenance.md` | See below |
 
@@ -92,7 +94,7 @@ node, no bats. Done = `make verify` green with `0 failed`.
 ## Release / install (details in the runbook)
 
 1. `make verify`.
-2. Bump `forge/.claude-plugin/plugin.json` version, the `.claude-plugin/marketplace.json` entry, **and the version assertions in `test/test_manifests.sh`, `test/test_docs.sh` and `test/test_skills.sh` (two)** (the runbook names only the first). Do not bump the version as a side effect of a docs/config PR.
+2. Bump `forge/.claude-plugin/plugin.json` version (and `forge-vault/.claude-plugin/plugin.json` if `forge-vault/` changed), the matching `.claude-plugin/marketplace.json` entries, **and the version assertions in `test/test_manifests.sh`, `test/test_docs.sh` and `test/test_skills.sh` (two)** (the runbook names only the first). Do not bump the version as a side effect of a docs/config PR.
 3. Commit, push, tag `vX.Y.Z`.
 4. `/plugin marketplace update netnerd-forge` **then** `/plugin update forge`, then restart Claude Code. Verify with `jq -r .version ~/.claude/plugins/cache/netnerd-forge/forge/<ver>/.claude-plugin/plugin.json`.
 5. If `forge/statusline/` or `forge/lib/` changed: re-run `bash forge/statusline/install.sh` (the status line is a copy, not a reference).
@@ -121,7 +123,8 @@ Keep PRs draft until Andy says ship; never merge from the agent.
 - **Every hook write path exits 0 without `.forge/config.json`**; only `SessionStart` degrades instead of refusing. Keep that gate — plugin hooks fire in every repo on the machine.
 - **Never point `settings.json` into `~/.claude/plugins/cache/`** — paths are version-stamped and break on upgrade (`brain/Decisions/2026-09-05-statusline-installed-to-stable-path.md`).
 - **`/plugin update forge` installs from the marketplace clone, not GitHub.** On 2026-09-05 three pushed phases were "installed" with no `hooks/` directory at all. Always `marketplace update` first.
-- Anything forge writes to the Obsidian vault goes through `forge/lib/secrets.sh` redaction — the vault syncs off-machine.
+- Anything forge-vault writes to the Obsidian vault goes through `forge-vault/lib/secrets.sh` redaction — the vault syncs off-machine.
+- **forge never reads or writes a vault**; `test/test_docs.sh` fails if vault references reappear under `forge/` beyond the forge-vault pointer lines in forge-init and forge-adopt.
 
 ## Conventions
 

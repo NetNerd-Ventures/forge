@@ -57,6 +57,23 @@ M=~/.claude/plugins/marketplaces/netnerd-forge
 git -C "$M" fetch origin && git -C "$M" merge --ff-only origin/main
 ```
 
+## forge-vault (the 2.0.0 split)
+
+Since forge 2.0.0 the Obsidian vault layer is a separate plugin in the same marketplace.
+forge alone **stops archiving prompts** and no longer writes session notes or MOCs; on a
+machine that wants the vault, install it next to forge:
+
+```
+/plugin marketplace update netnerd-forge
+/plugin update forge
+/plugin install forge-vault@netnerd-forge
+```
+
+Restart Claude Code. Existing projects keep `.vault` in `.forge/local.json`, so capture
+resumes without re-running the bootstrap. `/wrap` is now repo-only; `/vault-wrap` writes
+the vault note. Verify with
+`jq -r .version ~/.claude/plugins/cache/netnerd-forge/forge-vault/<ver>/.claude-plugin/plugin.json`.
+
 ## Re-running the status line installer
 
 The status line is a **copy** at `~/.claude/statusline/`, not a reference into the

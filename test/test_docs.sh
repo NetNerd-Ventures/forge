@@ -12,10 +12,20 @@ for a in spec-interviewer supabase-guardian deploy-verifier vault-librarian; do
   assert_contains "$(cat "$R")" "$a" "README documents the $a agent"
 done
 assert_contains "$(cat "$R")" "free tier" "README carries the Supabase cost warning"
-assert_eq "1.8.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 1.8.0"
+assert_eq "2.0.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 2.0.0"
 
-# Every skill on disk must be documented
-for f in forge/skills/*/SKILL.md; do
+# Every skill and agent on disk, in both plugins, must be documented
+for f in forge/agents/*.md forge-vault/agents/*.md; do
+  n="$(basename "$f" .md)"
+  assert_contains "$(cat "$R")" "$n" "README documents the $n agent file"
+done
+assert_contains "$(cat "$R")" "## forge-vault" "README has a forge-vault section"
+assert_contains "$(cat "$R")" "/vault-wrap" "README documents /vault-wrap"
+assert_contains "$(cat "$R")" "forge-vault@netnerd-forge" "README says how to install forge-vault"
+assert_contains "$(cat docs/runbooks/forge-maintenance.md)" "forge-vault@netnerd-forge" "runbook installs forge-vault"
+assert_contains "$(cat docs/runbooks/forge-maintenance.md)" "stops archiving prompts" "runbook warns 2.0.0 stops prompt capture without forge-vault"
+assert_contains "$(cat AGENTS.md)" "forge-vault/" "AGENTS.md layout lists forge-vault/"
+for f in forge/skills/*/SKILL.md forge-vault/skills/*/SKILL.md; do
   n="$(basename "$(dirname "$f")")"
   assert_contains "$(cat "$R")" "$n" "README documents the $n skill"
 done

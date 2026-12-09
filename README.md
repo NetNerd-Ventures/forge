@@ -5,7 +5,7 @@ same knowledge structure, and follow the same path from idea to production.
 
 It scaffolds a Next.js app on Vercel backed by one or two Supabase environments and a GitHub
 repo with `staging` and `main`; keeps durable context in the repo where it travels with
-clones and PRs; keeps the thinking in an Obsidian vault; enforces its rules with hooks
+clones and PRs; enforces its rules with hooks
 rather than requests; and shows you where you are in the process with a status line.
 
 > **Naming:** unrelated to Atlassian Forge. If you also use the `forge-skills` plugin,
@@ -43,7 +43,7 @@ Upgrading has a **two-level cache** and it will catch you out — see
 |---|---|
 | `/forge-init [name]` | Scaffolds a new project and provisions GitHub, Supabase (×2 in two-tier), Vercel and the forge-ci pipeline, confirming before each external action. Greenfield only. |
 | `/forge-adopt [path]` | Brings an existing repo onto the conventions and the forge-ci pipeline. Audits first, backfills only what is missing, never overwrites. |
-| `/wrap` | Ends a session: writes the session note, promotes real decisions to dated ADRs, prunes `STATE.md`, refreshes the MOC. |
+| `/wrap` | Ends a session in the repo: prunes `brain/STATE.md`, prepends a `brain/Project/Session-Log.md` entry, promotes real decisions to dated ADRs. |
 | `/promote` | Seven-check preflight, deploy and migration verdicts, then comments on the standing promote PR. Does not apply the production migration and never merges the PR itself. |
 | `/catchup` | What you were last doing, what you planned next, and one concrete next action. Works in any git repo, not just forge projects. |
 | `/factory <items> [--force]` | Runs GitHub issues (or quoted feature text) through intake, design, build, five reviews, a fix loop, PR, approver and merge, one worktree per item. `/factory status` shows a dashboard; `/factory cleanup` removes finished worktrees. |
@@ -74,24 +74,22 @@ by a bot; otherwise the item is skipped (`--force` overrides the skip).
 | `forge-init` | The greenfield scaffold-and-provision procedure. |
 | `forge-adopt` | The audit-and-backfill procedure for existing repos. |
 | `project-brain` | Creates or repairs the knowledge structure. INIT and AUDIT modes. |
-| `vault-sync` | Turns a session into durable notes. |
+| `wrap` | The repo side of ending a session: `STATE.md`, Session-Log, ADRs. |
 | `promote` | The staging→production gate. |
-| `catchup` | Answers "what was I doing, what did I plan next" from git, `brain/STATE.md` and the vault. |
+| `catchup` | Answers "what was I doing, what did I plan next" from git, `brain/STATE.md` and `brain/Project/Session-Log.md`. |
 | `factory` | Prepares issues and worktrees, then calls the `forge:factory-run` workflow (`forge/workflows/factory-run.js`) with the stage prompts in `forge/skills/factory/stages/`. |
 
 ## Agents
 
 | Agent | Role |
 |---|---|
-| `spec-interviewer` | Interviews you idea→spec; writes the full dialogue to the vault as the thought-partnership record. |
+| `spec-interviewer` | Interviews you idea→spec; writes the full dialogue to `docs/specs/<date>-<topic>-dialogue.md` as the thought-partnership record. |
 | `supabase-guardian` | Audits migrations for RLS coverage, unconstrained policies, destructive statements, missing pgTAP tests, and environment drift. Read-only. |
 | `deploy-verifier` | Reports observed deployment facts — build state, health codes, deployed SHA vs branch head, migration counts. Read-only, values not adjectives. |
-| `vault-librarian` | Curates the vault: session notes, ADR promotion, `STATE.md` pruning, MOC upkeep. |
 
 ## Hooks
 
-Plugin hooks fire in *every* repo, so the **write** paths — prompt capture, guard rails,
-formatting — exit 0 and do nothing unless `.forge/config.json` exists at or above the
+Plugin hooks fire in *every* repo, so the **write** paths — guard rails, formatting — exit 0 and do nothing unless `.forge/config.json` exists at or above the
 working directory. That guard is what keeps forge out of repos it does not manage.
 
 `SessionStart` is the deliberate exception: recall is useful everywhere, so it degrades
@@ -100,8 +98,7 @@ instead of refusing.
 | Event | What it does |
 |---|---|
 | `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`, and, for the pipeline: `gh pr create` (the pipeline opens PRs on push), `gh pr merge` (humans merge in the GitHub UI, unless a maintainer approved that exact merge: see "Approving a merge" below), `supabase db push` (migrations only ever reach a remote database through `migrate.yml`), `migrate.sh production` without `--dry-run`, and deleting a forge-ci ruleset via `gh api … -X DELETE …/rulesets/…`. |
-| `UserPromptSubmit` | Appends every prompt to `Prompts/YYYY-MM.md` in the vault, one line each, with secret-shaped strings redacted. |
-| `SessionStart` | Injects project, branch, stage, plan progress, open items from `STATE.md`, and the last session's title. **This is the one hook not gated on `.forge/config.json`** — recall is useful everywhere, so it degrades: a plain git repo gets branch and last commit, a directory with nothing to say gets nothing. |
+| `SessionStart` | Injects project, branch, stage, plan progress, open items from `STATE.md`, and the newest Session-Log heading. **This is the one hook not gated on `.forge/config.json`** — recall is useful everywhere, so it degrades: a plain git repo gets branch and last commit, a directory with nothing to say gets nothing. |
 | `PostToolUse` | Formats the changed file with Prettier. |
 | `Stop` | Runs `tsc` once per turn — not per edit, which would add seconds to every edit. |
 
@@ -123,12 +120,29 @@ denies are what still works if the plugin is uninstalled.
 | The daily pipeline loop, the promote PR, what to do when a check is red | `docs/runbooks/developer-workflow.md` | yes |
 | What every agent may not do, including in cloud sessions and routines that never read `~/.claude` | `.claude/settings.json` `permissions.deny` (added to an existing file by `scripts/merge-settings.sh`, never replaced) | yes |
 | Which local env files a new worktree gets, so parallel agents can run the gates | `.worktreeinclude` (local and test env only); `.claude/worktrees/` is gitignored | yes |
-| Raw prompt archive | `Projects/<name>/Prompts/` | no |
-| Brainstorms and spec interviews | `Projects/<name>/Thinking/` | no |
-| Curated session notes | `Projects/<name>/Sessions/` | no |
+| What each session did, newest first | `brain/Project/Session-Log.md` (one `## date — tool — branch` entry per `/wrap`) | yes |
+| Spec interviews | `docs/specs/<date>-<topic>-dialogue.md` | yes |
 
-The vault symlinks `brain/` and `docs/` — never the repo root, which would drag
-`node_modules` into the Obsidian index.
+## forge-vault
+
+An optional second plugin in the same marketplace for people who keep project notes in
+an Obsidian vault. forge works fully without it.
+
+```
+/plugin install forge-vault@netnerd-forge
+bash <plugin>/scripts/vault-bootstrap.sh <project-root> "<vault>"   # once per project
+```
+
+The bootstrap creates `<vault>/Projects/<name>/` (prompt archive, `Thinking/`, `Sessions/`,
+the MOC note) and records the path in `.forge/local.json`. The vault symlinks `brain/` and
+`docs/` — never the repo root, which would drag `node_modules` into the Obsidian index.
+
+| Part | What it does |
+|---|---|
+| `/vault-wrap` | Invokes `vault-sync`: writes the session note and refreshes the MOC. Run forge's `/wrap` for the repo side. |
+| `vault-sync` skill | Resolves the vault, checks there is something to record, delegates to the librarian. |
+| `vault-librarian` agent | Writes the session note, keeps the MOC's "Right now" block, reports broken links. |
+| `UserPromptSubmit` hook | Appends every prompt to `Prompts/YYYY-MM.md` in the vault, one line each, with secret-shaped strings redacted. No-ops outside a forge project or without a vault path. |
 
 ## Environments
 
