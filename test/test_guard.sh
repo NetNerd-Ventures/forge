@@ -286,14 +286,11 @@ assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOu
 jq 'del(.pipeline)' "$PFIX/.forge/config.json" > "$PFIX/t" && mv "$PFIX/t" "$PFIX/.forge/config.json"
 mkdir -p "$PFIX/.github/workflows"; touch "$PFIX/.github/workflows/open-pr.yml"
 assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies gh pr merge when open-pr.yml exists even without pipeline.mode"
-# The wrapper reads approvals from FORGE_SHIP_DIR (default /etc/forge/ship) and the repo from
-# origin, and trusts only root-owned approvals: one the user (so the agent) could write is ignored.
+# The wrapper reads approvals only from root-owned /etc/forge/ship (forge_ship_approved
+# tests cover ownership); with no approval there, a pinned merge is still denied.
 git -C "$PFIX" remote add origin https://github.com/Acme/app.git
-SDIR="$(mktemp -d)"
-printf '%s\n' "$SHA40" > "$SDIR/Acme__app__7"; chmod 444 "$SDIR/Acme__app__7"; chmod 555 "$SDIR"
-assert_eq "deny" "$(FORGE_SHIP_DIR="$SDIR" pfire "{\"command\":\"gh pr merge 7 --squash --match-head-commit $SHA40\"}" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper ignores an approval that is not root-owned"
-assert_eq "deny" "$(FORGE_SHIP_DIR="$SDIR" pfire "{\"command\":\"gh pr merge 8 --squash --match-head-commit $SHA40\"}" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a merge with no approval"
-chmod 755 "$SDIR"; rm -rf "$PFIX" "$SDIR"
+assert_eq "deny" "$(pfire "{\"command\":\"gh pr merge 987654 --squash --match-head-commit $SHA40\"}" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a pinned merge with no approval"
+rm -rf "$PFIX"
 assert_eq "1" "$(forge_guard_check Bash 'supabase db push --linked' prd feat main,staging staging >/dev/null; echo $?)" "supabase db push blocked"
 assert_eq "0" "$(forge_guard_check Bash 'supabase db reset' prd feat main,staging staging >/dev/null; echo $?)" "supabase db reset allowed"
 assert_eq "1" "$(forge_guard_check Bash 'bash scripts/migrate.sh production --yes' prd feat main,staging staging >/dev/null; echo $?)" "migrate.sh production blocked"

@@ -59,11 +59,11 @@ if [ -n "$(forge_config_get "$root" '.pipeline.mode')" ] || [ -f "$root/.github/
 fi
 
 # A maintainer's per-PR merge approval (ADR 2026-12-08-ship-approval-merge): root-owned
-# files under /etc/forge/ship (FORGE_SHIP_DIR, for tests; ownership is checked either way).
+# files under /etc/forge/ship, always that directory.
 # Looked up only for a payload that is already exactly one pinned `gh pr merge <n>`.
 ship=0
 if [ "$tool" = "Bash" ] && forge_ship_approved "$payload" \
-  "$(git -C "$root" remote get-url origin 2>/dev/null)" "${FORGE_SHIP_DIR:-/etc/forge/ship}" 0; then
+  "$(git -C "$root" remote get-url origin 2>/dev/null)" /etc/forge/ship 0; then
   ship=1
 fi
 

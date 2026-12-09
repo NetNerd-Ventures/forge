@@ -150,6 +150,11 @@ _forge_is_factory_merge() {
 # The boundary is file ownership, not text: the file and <ship-dir> must belong to
 # <owner-uid> (default 0, root) and be unwritable by the caller, so an agent running as the
 # user cannot forge one however it spells the path. ADR 2026-12-08-ship-approval-merge.
+# _forge_uid <path> — the owner's numeric uid, exactly (BSD stat, then GNU stat).
+_forge_uid() {
+  stat -f %u -- "$1" 2>/dev/null || stat -c %u -- "$1" 2>/dev/null
+}
+
 forge_ship_approved() {
   local payload="$1" url="$2" dir="$3" uid="${4:-0}" n sha owner repo pinned f
   # Space and tab only, as in _forge_is_factory_merge.
@@ -166,7 +171,7 @@ forge_ship_approved() {
   owner="${BASH_REMATCH[2]}" repo="${BASH_REMATCH[3]}"
   f="$dir/${owner}__${repo}__${n}"
   [ -f "$f" ] && [ ! -L "$f" ] && [ ! -w "$f" ] && [ ! -w "$dir" ] || return 1
-  [ -n "$(find "$f" "$dir/" -maxdepth 0 -user "$uid" 2>/dev/null | sed -n 2p)" ] || return 1
+  [ "$(_forge_uid "$f")" = "$uid" ] && [ "$(_forge_uid "$dir")" = "$uid" ] || return 1
   pinned="$(tr -d '[:space:]' < "$f")"
   [ -n "$pinned" ] && [ "$pinned" = "$sha" ]
 }

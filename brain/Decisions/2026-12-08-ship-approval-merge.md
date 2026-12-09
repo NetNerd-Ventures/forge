@@ -39,5 +39,9 @@ the boundary.
   on GitHub.
 - The repo is read from `origin`; gh may resolve another (`gh repo set-default`). The SHA
   pin covers it: the approved SHA is the head of one PR, so a merge elsewhere fails.
+  The autonomy guard's unpinned ready-for-review approval can mark the same number ready in
+  another repo; that does not merge anything.
+- Ownership is compared exactly per path (`stat`), and the directory is fixed: no
+  environment variable can point the guard elsewhere.
 - Andy's machines: the autonomy guard (agent-config) reads the same directory with the same
   ownership check, and `scripts/ship` writes approvals with `sudo`.
