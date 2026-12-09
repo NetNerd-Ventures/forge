@@ -321,6 +321,7 @@ Working on the plugin itself (layout, standing rules, release steps): [`AGENTS.m
 | The forge-ci pipeline design | [`docs/specs/2026-09-18-forge-ci-pipeline-design.md`](docs/specs/2026-09-18-forge-ci-pipeline-design.md) |
 | `/factory` design | [`docs/specs/2026-11-19-factory-design.md`](docs/specs/2026-11-19-factory-design.md) |
 | `/factory` Linear provider design | [`docs/specs/2026-12-03-factory-linear-provider-design.md`](docs/specs/2026-12-03-factory-linear-provider-design.md) |
+| Vault plugin split design | [`docs/specs/2026-12-09-vault-plugin-split-design.md`](docs/specs/2026-12-09-vault-plugin-split-design.md) |
 | Release, install/upgrade, hook debugging, rollback | [`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenance.md) |
 | Onboarding another GitHub organization | [`docs/runbooks/org-onboarding.md`](docs/runbooks/org-onboarding.md) |
 | Rolling `/factory` out to machines and repos | [`docs/runbooks/factory-rollout.md`](docs/runbooks/factory-rollout.md) |
