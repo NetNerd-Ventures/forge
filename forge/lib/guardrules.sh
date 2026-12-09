@@ -142,6 +142,29 @@ _forge_is_factory_merge() {
   [[ "$1" != *..* ]] && [[ "$1" =~ $re ]] && [[ "$1" =~ $pin ]]
 }
 
+# forge_ship_approved <payload> <origin-url> <ship-dir> — a maintainer approved this merge.
+# The RAW payload is exactly one standalone `gh pr merge <n>` with only --squash/--merge/
+# --rebase/--delete-branch and a required `--match-head-commit <40-hex sha>`, and
+# <ship-dir>/<owner>__<repo>__<n> (repo from the origin URL) holds that same SHA. An empty
+# file approves nothing: the pin is what stops a later push from riding on an old approval.
+# Agents cannot write <ship-dir> (rule 10 and the Write/Edit rule). ADR 2026-12-08-ship-approval-merge.
+forge_ship_approved() {
+  local payload="$1" url="$2" dir="$3" n sha owner repo pinned
+  # Space and tab only, as in _forge_is_factory_merge.
+  local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+([1-9][0-9]*)([ \t]+(--(squash|merge|rebase|delete-branch)|--match-head-commit[ \t]+[0-9a-f]{40}))*[ \t]*$'
+  [[ "$payload" =~ $re ]] || return 1
+  n="${BASH_REMATCH[1]}"
+  local pin=$'[ \t]--match-head-commit[ \t]+([0-9a-f]{40})([ \t]|$)'
+  [[ "$payload" =~ $pin ]] || return 1
+  sha="${BASH_REMATCH[1]}"
+  local slug='github\.com[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$'
+  [[ "${url%.git}" =~ $slug ]] || return 1
+  owner="${BASH_REMATCH[1]}" repo="${BASH_REMATCH[2]}"
+  [ -f "$dir/${owner}__${repo}__${n}" ] || return 1
+  pinned="$(tr -d '[:space:]' < "$dir/${owner}__${repo}__${n}")"
+  [ -n "$pinned" ] && [ "$pinned" = "$sha" ]
+}
+
 # _forge_has_word <payload> <regex> — word-boundary containment check. The boundary
 # is "not an identifier character" rather than whitespace-only, so it still matches
 # a path like `scripts/migrate.sh production` (preceded by `/`) or a flag glued to
@@ -175,7 +198,7 @@ forge_guard_check() {
   # repo may be trunk-based (main only) or use develop; telling someone to open a PR
   # into a branch that does not exist is worse than saying nothing.
   local protected="${5:-main,staging}" integration="${6:-staging}" pipeline="${7:-0}"
-  local commit_hook="${8:-0}" stripped="" dequoted seg
+  local commit_hook="${8:-0}" ship="${9:-0}" stripped="" dequoted seg
 
   # CI is where production migrations legitimately run, behind the GitHub
   # environment approval. Nothing below applies there.
@@ -254,8 +277,9 @@ forge_guard_check() {
       #    their own PRs (ADR 2026-12-05-factory-repos-open-and-merge-prs).
 
       # 6. Merging by hand. Humans merge in the GitHub UI after checks and approval.
-      # factory/* exception: docs/specs/2026-11-19-factory-design.md (Andy, 2026-11-19)
-      if [ "$pipeline" = "1" ] && ! _forge_is_factory_merge "$payload" \
+      # factory/* exception: docs/specs/2026-11-19-factory-design.md (2026-11-19).
+      # ship=1: a maintainer approved this exact merge (forge_ship_approved, guard.sh).
+      if [ "$pipeline" = "1" ] && [ "$ship" != "1" ] && ! _forge_is_factory_merge "$payload" \
         && _forge_is_gh_pr_verb "$payload" merge; then
         echo "Merging happens in the GitHub UI after the required checks and approval. Do not gh pr merge."
         return 1
@@ -290,6 +314,13 @@ forge_guard_check() {
         echo "Rulesets are managed by forge (scripts/rulesets.sh). Deleting one removes the merge gate."
         return 1
       fi
+
+      # 10. Merge approvals are written by a maintainer, never from a session. Any mention
+      #     of the directory is refused: over-matching costs a rephrase, not a protection.
+      if printf '%s' "$payload" | grep -qF 'agentic-guardrails/ship'; then
+        echo "Merge approvals are written by a maintainer outside the session. Ask for one."
+        return 1
+      fi
       ;;
 
     mcp__*Supabase__apply_migration | mcp__*Supabase__execute_sql)
@@ -311,6 +342,10 @@ forge_guard_check() {
         case "/$payload/" in
           */.git/* | */.gitconfig/* | */.config/git/*)
             echo "Files under .git and git's config hold forge's protected-branch hook. They are not edited from a session."
+            return 1
+            ;;
+          */agentic-guardrails/ship/*)
+            echo "Merge approvals are written by a maintainer outside the session. Ask for one."
             return 1
             ;;
         esac

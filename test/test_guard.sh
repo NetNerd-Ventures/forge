@@ -286,7 +286,13 @@ assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOu
 jq 'del(.pipeline)' "$PFIX/.forge/config.json" > "$PFIX/t" && mv "$PFIX/t" "$PFIX/.forge/config.json"
 mkdir -p "$PFIX/.github/workflows"; touch "$PFIX/.github/workflows/open-pr.yml"
 assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies gh pr merge when open-pr.yml exists even without pipeline.mode"
-rm -rf "$PFIX"
+# The wrapper reads a maintainer's approval from $HOME and the repo from origin.
+git -C "$PFIX" remote add origin https://github.com/Acme/app.git
+SHOME="$(mktemp -d)"; mkdir -p "$SHOME/.config/agentic-guardrails/ship"
+printf '%s\n' "$SHA40" > "$SHOME/.config/agentic-guardrails/ship/Acme__app__7"
+assert_eq "" "$(HOME="$SHOME" pfire "{\"command\":\"gh pr merge 7 --squash --match-head-commit $SHA40\"}")" "wrapper allows a merge the maintainer approved at that SHA"
+assert_eq "deny" "$(HOME="$SHOME" pfire "{\"command\":\"gh pr merge 8 --squash --match-head-commit $SHA40\"}" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a merge with no approval"
+rm -rf "$PFIX" "$SHOME"
 assert_eq "1" "$(forge_guard_check Bash 'supabase db push --linked' prd feat main,staging staging >/dev/null; echo $?)" "supabase db push blocked"
 assert_eq "0" "$(forge_guard_check Bash 'supabase db reset' prd feat main,staging staging >/dev/null; echo $?)" "supabase db reset allowed"
 assert_eq "1" "$(forge_guard_check Bash 'bash scripts/migrate.sh production --yes' prd feat main,staging staging >/dev/null; echo $?)" "migrate.sh production blocked"
@@ -368,3 +374,40 @@ ML_CONT2=$'foo\\\n\\\n#x; supabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_CONT2" prd feat main,staging staging 1 >/dev/null; echo $?)" "chained continuations keep the joined # inside the word"
 ML_REAL=$'git commit -m "first\nsecond"\nsupabase db push'
 assert_eq "1" "$(forge_guard_check Bash "$ML_REAL" prd feat main,staging staging 1 >/dev/null; echo $?)" "a real supabase db push after a multi-line message still blocks"
+
+# ─── ship approval (ADR 2026-12-08-ship-approval-merge) ─────────────────────────
+# A maintainer approves one PR by writing <ship_dir>/<owner>__<repo>__<n> holding the
+# 40-hex head SHA. forge_ship_approved <payload> <origin-url> <ship-dir>.
+SHIPD="$(mktemp -d)"
+SHA=0123456789abcdef0123456789abcdef01234567
+OTHER=fedcba9876543210fedcba9876543210fedcba98
+URL=https://github.com/Acme/app.git
+printf '%s\n' "$SHA" > "$SHIPD/Acme__app__12"
+: > "$SHIPD/Acme__app__13"
+sa() { forge_ship_approved "$1" "${2:-$URL}" "$SHIPD" >/dev/null 2>&1; echo $?; }
+assert_eq "0" "$(sa "gh pr merge 12 --squash --delete-branch --match-head-commit $SHA")" "ship: approved PR merged at the approved SHA"
+assert_eq "0" "$(sa "gh pr merge 12 --match-head-commit $SHA" git@github.com:Acme/app.git)" "ship: ssh remote resolves the same repo"
+assert_eq "1" "$(sa "gh pr merge 12 --squash --match-head-commit $OTHER")" "ship: a different head SHA is refused"
+assert_eq "1" "$(sa "gh pr merge 12 --squash")" "ship: an unpinned merge is refused"
+assert_eq "1" "$(sa "gh pr merge 13 --squash --match-head-commit $SHA")" "ship: an empty approval file approves nothing"
+assert_eq "1" "$(sa "gh pr merge 14 --squash --match-head-commit $SHA")" "ship: an unapproved PR is refused"
+assert_eq "1" "$(sa "gh pr merge 12 --squash --match-head-commit $SHA" https://github.com/Other/app.git)" "ship: the approval is for one repo only"
+assert_eq "1" "$(sa "gh pr merge 12 --admin --match-head-commit $SHA")" "ship: --admin is refused"
+assert_eq "1" "$(sa "gh pr merge 12 --auto --match-head-commit $SHA")" "ship: --auto is refused"
+assert_eq "1" "$(sa "gh pr merge 12 -R Other/app --match-head-commit $SHA")" "ship: -R is refused"
+assert_eq "1" "$(sa "gh pr merge 12 --match-head-commit $SHA; gh pr merge 14")" "ship: a second command after ; is refused"
+assert_eq "1" "$(sa "gh pr merge 12 --match-head-commit $SHA && gh pr merge 14")" "ship: a second command after && is refused"
+assert_eq "1" "$(sa $'gh pr merge 12 --match-head-commit '"$SHA"$'\ngh pr merge 14')" "ship: a second command on the next line is refused"
+assert_eq "1" "$(sa "gh pr merge 12 --match-head-commit $SHA \$(gh pr merge 14)")" "ship: command substitution is refused"
+assert_eq "1" "$(sa "gh pr merge ../12 --match-head-commit $SHA")" "ship: a path in the PR number is refused"
+assert_eq "1" "$(forge_ship_approved "gh pr merge 12 --match-head-commit $SHA" "" "$SHIPD" >/dev/null 2>&1; echo $?)" "ship: no origin remote approves nothing"
+assert_eq "1" "$(forge_ship_approved "gh pr merge 12 --match-head-commit $SHA" "$URL" "$SHIPD/missing" >/dev/null 2>&1; echo $?)" "ship: a missing approval directory approves nothing"
+# Rule 6 honours an approval passed as the 9th argument (guard.sh computes it).
+assert_eq "0" "$(forge_guard_check Bash "gh pr merge 12 --squash --match-head-commit $SHA" prd feat/x main,staging staging 1 0 1 >/dev/null 2>&1; echo $?)" "ship: rule 6 allows an approved merge"
+assert_eq "1" "$(forge_guard_check Bash "gh pr merge 12 --squash --match-head-commit $SHA" prd feat/x main,staging staging 1 0 0 >/dev/null 2>&1; echo $?)" "ship: rule 6 still blocks without an approval"
+# Agents never write approvals.
+assert_eq "1" "$(deny Bash "touch ~/.config/agentic-guardrails/ship/Acme__app__12")" "ship: a shell write to the approval directory is blocked"
+assert_eq "1" "$(deny Bash "echo $SHA > \$HOME/.config/agentic-guardrails/ship/Acme__app__12")" "ship: a redirect into the approval directory is blocked"
+assert_eq "1" "$(deny Write "/Users/x/.config/agentic-guardrails/ship/Acme__app__12")" "ship: Write into the approval directory is blocked"
+assert_eq "1" "$(deny Edit "/Users/x/.config/agentic-guardrails/ship/Acme__app__12")" "ship: Edit in the approval directory is blocked"
+rm -rf "$SHIPD"

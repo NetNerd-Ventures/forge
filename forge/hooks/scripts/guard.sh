@@ -58,7 +58,15 @@ if [ -n "$(forge_config_get "$root" '.pipeline.mode')" ] || [ -f "$root/.github/
   pipeline=1
 fi
 
-if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" "$pipeline" "$commit_hook" 2>&1)"; then
+# A maintainer's per-PR merge approval (ADR 2026-12-08-ship-approval-merge). The file is
+# looked up only for a payload that is already exactly one pinned `gh pr merge <n>`.
+ship=0
+if [ "$tool" = "Bash" ] && forge_ship_approved "$payload" \
+  "$(git -C "$root" remote get-url origin 2>/dev/null)" "$HOME/.config/agentic-guardrails/ship"; then
+  ship=1
+fi
+
+if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" "$pipeline" "$commit_hook" "$ship" 2>&1)"; then
   exit 0
 fi
 

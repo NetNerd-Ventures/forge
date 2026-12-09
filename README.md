@@ -99,7 +99,7 @@ instead of refusing.
 
 | Event | What it does |
 |---|---|
-| `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`, and, for the pipeline: `gh pr create` (the pipeline opens PRs on push), `gh pr merge` (humans merge in the GitHub UI), `supabase db push` (migrations only ever reach a remote database through `migrate.yml`), `migrate.sh production` without `--dry-run`, and deleting a forge-ci ruleset via `gh api … -X DELETE …/rulesets/…`. |
+| `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`, and, for the pipeline: `gh pr create` (the pipeline opens PRs on push), `gh pr merge` (humans merge in the GitHub UI, unless a maintainer approved that exact merge: see "Approving a merge" below), `supabase db push` (migrations only ever reach a remote database through `migrate.yml`), `migrate.sh production` without `--dry-run`, and deleting a forge-ci ruleset via `gh api … -X DELETE …/rulesets/…`. |
 | `UserPromptSubmit` | Appends every prompt to `Prompts/YYYY-MM.md` in the vault, one line each, with secret-shaped strings redacted. |
 | `SessionStart` | Injects project, branch, stage, plan progress, open items from `STATE.md`, and the last session's title. **This is the one hook not gated on `.forge/config.json`** — recall is useful everywhere, so it degrades: a plain git repo gets branch and last commit, a directory with nothing to say gets nothing. |
 | `PostToolUse` | Formats the changed file with Prettier. |
@@ -187,12 +187,28 @@ name is reported `stale:` and left alone):
 
 **What is human-only, always:**
 
-- merging any PR — the pipeline opens PRs, a human merges them in the GitHub UI
+- merging any PR — the pipeline opens PRs, a human merges them in the GitHub UI, or approves
+  one merge for an agent to run (below)
 - approving the standing promote PR (two-tier)
 - the one-off `gh workflow run migrate.yml -f bootstrap=true --ref <branch>` dispatch
   that establishes the migrations ledger on a repo `/forge-adopt` brings onto the
   pipeline with existing migrations
 - flipping `PIPELINE_ENABLED` to `true` once the rulesets are confirmed live
+
+**Approving a merge.** To let an agent merge one PR in a pipeline repo, a maintainer writes
+the PR's current head SHA to `~/.config/agentic-guardrails/ship/<owner>__<repo>__<number>`,
+outside the agent session:
+
+```bash
+gh pr view 12 -R Acme/app --json headRefOid -q .headRefOid \
+  > ~/.config/agentic-guardrails/ship/Acme__app__12
+```
+
+The guard then allows exactly `gh pr merge 12 --match-head-commit <that sha>` (with
+`--squash`, `--merge`, `--rebase` or `--delete-branch`), run alone from that repo. A new push
+changes the head, so the approval no longer matches. `--admin`, `--auto` and `-R` never
+pass, and the guard refuses any agent command or file write that names the approvals
+directory. ADR: `brain/Decisions/2026-12-08-ship-approval-merge.md`.
 - installing the `FORGE_CI_APP` on the repo
 
 **Consumer prerequisites** (the App, the org secrets, `gh auth refresh -h github.com -s

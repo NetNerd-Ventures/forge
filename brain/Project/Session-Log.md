@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-08 — Claude Code (Opus 5.5) — `feat/ship-approval-merge` (forge 1.8.0)
+
+- forge 1.7.0 merged (PR #12) and tagged; repo public. Eight project migration PRs opened as drafts.
+- Andy: let the agent merge once he has approved a PR. Guard rule 6 now honours the autonomy guard's ship-approval file, pinned to the head SHA; agents cannot name or write the approvals directory (ADR `2026-12-08-ship-approval-merge`).
+- Next: Andy reviews and releases 1.8.0, adds the approval helper to agent-config, then approves the migration PRs.
+
 ## 2026-12-08 — Claude Code (Opus 5.5) — `feat/public-netnerd-forge` (forge 1.7.0)
 
 - Andy: make forge public and rename the marketplace to `netnerd-forge`. Audit: gitleaks clean over all history; author emails, client names and `/Users/andybass` paths in docs/history stay (accepted, not rewritten); wiki to turn off; merged branches to delete.
