@@ -59,6 +59,8 @@ done
 # The documentation index links every runbook and spec that exists
 assert_contains "$(cat "$R")" "## Documentation" "README has a Documentation section"
 for f in docs/runbooks/*.md docs/specs/*.md; do
+  # /factory writes one spec per item (factory-run.js spec_path); those stay out of the index.
+  case "$f" in docs/specs/factory-*) continue ;; esac
   assert_contains "$(cat "$R")" "($f)" "README links $f"
 done
 assert_contains "$(cat "$R")" "supabase db push" "README's hooks table names the supabase db push guard"

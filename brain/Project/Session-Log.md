@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-09 — Claude Code (Opus 5.5) — `fix/docs-test-factory-specs`
+
+- PR #16 merged. PR #15 updated with `main`; its unit tests then failed one new assertion: the README spec-link check from #16 required a link to the factory item spec `docs/specs/factory-14-….md`.
+- The check now skips `docs/specs/factory-*` (one spec per `/factory` item, per `factory-run.js`). Probe spec red before, green after.
+- Next: Andy merges this; PR #15 then needs another branch update and green CI.
+
 ## 2026-12-09 — Claude Code (Opus 5.5) — `docs/readme-refresh`
 
 - `/factory` ran issue #14 (run several Linear items at once): PR #15, `factory:needs-human` because `main`'s unit tests are red since 1.8.0 (two `ship:` guard tests fail on the Ubuntu runner).
