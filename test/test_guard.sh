@@ -416,5 +416,8 @@ assert_eq "1" "$(deny Bash "ln -s ~/.config/agentic-guardrails /tmp/g")" "ship: 
 assert_eq "1" "$(sa "gh pr merge 12 --match-head-commit $SHA" https://evil.example/github.com/Acme/app.git)" "ship: github.com must be the URL host"
 SLD="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$SLD/real/agentic-guardrails/ship"; ln -s "$SLD/real/agentic-guardrails/ship" "$SLD/link"
 assert_eq "1" "$(deny Write "$SLD/link/Acme__app__12")" "ship: Write through a symlink into the approval directory is blocked"
+assert_eq "1" "$(deny Write "$SLD/link/new/dir/Acme__app__12")" "ship: Write below a symlinked directory that does not exist yet is blocked"
+assert_eq "1" "$(deny Bash "touch ~/.config/Agentic-Guardrails/ship/Acme__app__12")" "ship: a differently cased directory name is blocked (case-insensitive filesystems)"
+assert_eq "1" "$(deny Write "/Users/x/.config/AGENTIC-GUARDRAILS/ship/Acme__app__12")" "ship: Write to a differently cased directory is blocked"
 rm -rf "$SLD"
 rm -rf "$SHIPD"

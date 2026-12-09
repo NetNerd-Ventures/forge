@@ -321,7 +321,7 @@ forge_guard_check() {
       #     of the guardrails directory is refused (a symlink to the parent would dodge a
       #     narrower match): over-matching costs a rephrase, not a protection. Text match
       #     only: a name assembled from variables gets past it, as bash -c gets past every rule.
-      if printf '%s' "$payload" | grep -qF 'agentic-guardrails'; then
+      if printf '%s' "$payload" | grep -qiF 'agentic-guardrails'; then
         echo "Merge approvals are written by a maintainer outside the session. Ask for one."
         return 1
       fi
@@ -348,15 +348,14 @@ forge_guard_check() {
             echo "Files under .git and git's config hold forge's protected-branch hook. They are not edited from a session."
             return 1
             ;;
-          */agentic-guardrails/*)
-            echo "Merge approvals are written by a maintainer outside the session. Ask for one."
-            return 1
-            ;;
         esac
-        # The same check on the resolved parent, so a symlink cannot hide the directory.
-        local real
-        real="$(cd "$(dirname -- "$payload")" 2>/dev/null && pwd -P)" || real=""
-        case "$real/" in
+        # The approvals directory: on the path as given and on its nearest existing ancestor
+        # resolved, so a symlink cannot hide it. Lowercased: macOS paths ignore case.
+        local real dir
+        dir="$(dirname -- "$payload")"
+        while [ ! -d "$dir" ] && [ "$dir" != "/" ] && [ "$dir" != "." ]; do dir="$(dirname -- "$dir")"; done
+        real="$(cd "$dir" 2>/dev/null && pwd -P)" || real=""
+        case "$(printf '%s\n%s' "/$payload/" "$real/" | tr '[:upper:]' '[:lower:]')" in
           */agentic-guardrails/*)
             echo "Merge approvals are written by a maintainer outside the session. Ask for one."
             return 1

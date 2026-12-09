@@ -26,7 +26,8 @@ forge's guard ignored it, so in pipeline repos the merge stayed refused.
 - Exactly one `--match-head-commit` (gh uses the last, the check the first), and the
   `origin` host must be github.com.
 - Rule 10 refuses any agent command naming `agentic-guardrails`; Write/Edit refuse a path
-  under it, also after resolving symlinks in the parent.
+  under it, also after resolving the nearest existing ancestor. Both matches ignore case
+  (macOS paths do).
 
 ## Consequences
 
@@ -41,5 +42,6 @@ forge's guard ignored it, so in pipeline repos the merge stayed refused.
   signed approval needs a key the agent's account cannot read, which no rule here can
   promise either. Upgrade path: an approval signed with a key in the macOS keychain,
   which the autonomy guard already denies to agents.
+  A glob (`~/.config/a*/ship`) also gets past the text match; same ceiling, same upgrade.
 - On a machine without the autonomy guard, `gh pr ready` is never refused by forge, and
   repos off the pipeline were never covered by rule 6.
