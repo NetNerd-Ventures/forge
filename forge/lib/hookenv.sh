@@ -49,18 +49,7 @@ forge_hook_root() {
 
 # forge_hook_active — true only inside a forge project.
 # Plugin hooks fire in EVERY repo; without this guard, opening an unrelated project
-# would append prompts to a vault folder that does not exist.
+# would run guard rails and formatters against a repo forge never set up.
 forge_hook_active() {
   forge_hook_root >/dev/null 2>&1
-}
-
-# forge_hook_vault — the vault folder for this project, or fail.
-# Absent local.json is normal (a fresh clone on another machine); the caller no-ops.
-forge_hook_vault() {
-  local root vault
-  root="$(forge_hook_root)" || return 1
-  [ -f "$root/.forge/local.json" ] || return 1
-  vault="$(forge_local_get "$root" '.vault')"
-  [ -n "$vault" ] || return 1
-  printf '%s\n' "$vault"
 }

@@ -25,7 +25,7 @@ assert_eq "1" "$([ -f "$T/.worktreeinclude" ] && echo 1 || echo 0)" "template .w
 assert_contains "$(cat "$T/.worktreeinclude")" ".env.local" ".worktreeinclude carries .env.local"
 assert_eq "0" "$(grep -vE '^#|^$' "$T/.worktreeinclude" | grep -ciE 'prod|preview|backup' || true)" ".worktreeinclude never names a production, preview or backup env file"
 assert_contains "$(cat "$T/.gitignore.append")" ".claude/worktrees/" "gitignore.append ignores .claude/worktrees/"
-assert_contains "$(cat "$T/.worktreeinclude")" ".forge/local.json" ".worktreeinclude carries the vault pointer so /wrap works in a worktree"
+assert_contains "$(cat "$T/.worktreeinclude")" ".forge/local.json" ".worktreeinclude carries local.json so forge-vault works in a worktree"
 
 # Generated AGENTS.md must not tell agents to refuse repos owned by other organizations
 for f in forge/templates/repo/AGENTS.md forge/skills/project-brain/templates/AGENTS.md; do

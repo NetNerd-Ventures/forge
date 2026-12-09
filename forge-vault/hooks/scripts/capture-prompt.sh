@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # UserPromptSubmit hook. Appends every prompt to an append-only monthly archive in
-# the vault. This is the raw evidence layer; /wrap writes the curated notes.
+# the vault. This is the raw evidence layer; /vault-wrap writes the curated notes.
 #
 # No-ops silently unless the project is a forge project AND a vault path is recorded.
 # Always exits 0 — a capture failure must never cost you a turn.
@@ -8,15 +8,18 @@ set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck disable=SC1091
-. "$HERE/../../lib/hookenv.sh" 2>/dev/null || exit 0
+. "$HERE/../../lib/vault.sh" 2>/dev/null || exit 0
 # shellcheck disable=SC1091
 . "$HERE/../../lib/secrets.sh" 2>/dev/null || exit 0
 
-forge_hook_read
-forge_hook_active || exit 0
-vault="$(forge_hook_vault)" || exit 0
+input="$(cat)"
+field() { printf '%s' "$input" | jq -r "$1 // \"\"" 2>/dev/null || true; }
 
-prompt="$(forge_hook_field '.prompt')"
+cwd="$(field '.cwd')"
+root="$(fv_root "${cwd:-$PWD}")" || exit 0
+vault="$(fv_vault "$root")" || exit 0
+
+prompt="$(field '.prompt')"
 [ -n "$prompt" ] || exit 0
 
 # One prompt is one line, or the archive stops being scannable.

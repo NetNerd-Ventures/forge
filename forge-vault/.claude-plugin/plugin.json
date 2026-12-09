@@ -1,0 +1,10 @@
+{
+  "name": "forge-vault",
+  "version": "1.0.0",
+  "description": "Obsidian vault layer for forge projects: prompt archive, session notes, project MOC.",
+  "author": {
+    "name": "Andy Bass",
+    "email": "andy@netnerdventures.com"
+  },
+  "license": "MIT"
+}

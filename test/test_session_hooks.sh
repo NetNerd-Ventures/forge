@@ -1,11 +1,10 @@
 # shellcheck shell=bash
-PROJ="$(cd "$(mktemp -d)" && pwd)"; VAULT="$(cd "$(mktemp -d)" && pwd)"
-mkdir -p "$PROJ/.forge" "$PROJ/brain" "$PROJ/src" "$PROJ/docs/plans" "$VAULT/Sessions"
+PROJ="$(cd "$(mktemp -d)" && pwd)"
+mkdir -p "$PROJ/.forge" "$PROJ/brain" "$PROJ/src" "$PROJ/docs/plans" "$PROJ/brain/Project"
 jq -n '{project:"acme"}' > "$PROJ/.forge/config.json"
-jq -n --arg v "$VAULT" '{vault:$v}' > "$PROJ/.forge/local.json"
 printf '# State\n\n- [ ] finish the login flow\n- [ ] decide on rate limiting\n- [x] pick a router\n' > "$PROJ/brain/STATE.md"
 printf -- '- [x] a\n- [ ] b\n' > "$PROJ/docs/plans/2026-01-01-feature-login.md"
-printf -- '---\ndate: 2026-01-02\n---\n# Session: wired up auth\n' > "$VAULT/Sessions/2026-01-02-wired-up-auth.md"
+printf -- '# Session Log\n\n## 2026-01-02 — wired up auth\n' > "$PROJ/brain/Project/Session-Log.md"
 git -C "$PROJ" init -q -b feature/login
 git -C "$PROJ" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
 
@@ -17,7 +16,7 @@ assert_contains "$CTX" "finish the login flow" "injects open items"
 assert_contains "$CTX" "feature/login" "injects the branch"
 assert_contains "$CTX" "acme" "names the project"
 assert_contains "$CTX" "BUILD 1/2" "injects the current stage"
-assert_contains "$CTX" "wired up auth" "injects the last session note"
+assert_contains "$CTX" "wired up auth" "injects the last Session-Log heading"
 assert_eq "0" "$(printf '%s' "$CTX" | grep -c 'pick a router' || true)" "ticked items are not injected as open"
 
 # The payload must be valid JSON built by jq, so quoting in STATE.md cannot break it
@@ -42,7 +41,7 @@ assert_contains "$R3" "exit=0" "post-edit exits 0 on malformed input"
 R4="$(jq -n '{cwd:"/tmp",hook_event_name:"Stop"}' | bash forge/hooks/scripts/post-edit.sh --typecheck; echo "exit=$?")"
 assert_contains "$R4" "exit=0" "the Stop typecheck no-ops outside a forge project"
 
-rm -rf "$PROJ" "$VAULT"
+rm -rf "$PROJ"
 
 # ── recall works OUTSIDE a forge project (the gate is relaxed on this hook only) ──
 PLAIN="$(cd "$(mktemp -d)" && pwd)"
@@ -64,6 +63,6 @@ assert_eq "exit=0" "$QO" "a non-repo directory injects nothing at all"
 
 # The write-path hooks keep their gate — relaxing recall must not relax capture
 CO="$(jq -n --arg c "$PLAIN" '{cwd:$c,session_id:"s",hook_event_name:"UserPromptSubmit",prompt:"hello"}' \
-  | bash forge/hooks/scripts/capture-prompt.sh; echo "exit=$?")"
+  | bash forge-vault/hooks/scripts/capture-prompt.sh; echo "exit=$?")"
 assert_eq "exit=0" "$CO" "prompt capture still no-ops outside a forge project"
 rm -rf "$PLAIN" "$QUIET"

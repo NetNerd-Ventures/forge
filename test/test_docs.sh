@@ -12,10 +12,20 @@ for a in spec-interviewer supabase-guardian deploy-verifier vault-librarian; do
   assert_contains "$(cat "$R")" "$a" "README documents the $a agent"
 done
 assert_contains "$(cat "$R")" "free tier" "README carries the Supabase cost warning"
-assert_eq "1.8.1" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 1.8.1"
+assert_eq "2.0.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 2.0.0"
 
-# Every skill on disk must be documented
-for f in forge/skills/*/SKILL.md; do
+# Every skill and agent on disk, in both plugins, must be documented
+for f in forge/agents/*.md forge-vault/agents/*.md; do
+  n="$(basename "$f" .md)"
+  assert_contains "$(cat "$R")" "$n" "README documents the $n agent file"
+done
+assert_contains "$(cat "$R")" "## forge-vault" "README has a forge-vault section"
+assert_contains "$(cat "$R")" "/vault-wrap" "README documents /vault-wrap"
+assert_contains "$(cat "$R")" "forge-vault@netnerd-forge" "README says how to install forge-vault"
+assert_contains "$(cat docs/runbooks/forge-maintenance.md)" "forge-vault@netnerd-forge" "runbook installs forge-vault"
+assert_contains "$(cat docs/runbooks/forge-maintenance.md)" "stops archiving prompts" "runbook warns 2.0.0 stops prompt capture without forge-vault"
+assert_contains "$(cat AGENTS.md)" "forge-vault/" "AGENTS.md layout lists forge-vault/"
+for f in forge/skills/*/SKILL.md forge-vault/skills/*/SKILL.md; do
   n="$(basename "$(dirname "$f")")"
   assert_contains "$(cat "$R")" "$n" "README documents the $n skill"
 done
@@ -107,3 +117,13 @@ assert_eq "1" "$([ -n "$proj_line" ] && [ -n "$mach_line" ] && [ "$proj_line" -l
 assert_contains "$mig" "settings.local.json" "migration leftover check covers local-scope settings"
 assert_eq "0" "$(printf '%s' "$mig" | grep -c '[~]/Development' || true)" "migration names no personal folder layout"
 assert_contains "$mig" "two forge entries" "migration says how to spot forge loaded twice"
+
+# forge works without Obsidian: only the forge-vault pointer lines in init and adopt
+# may name the vault layer. Plain "vault" is allowed (project-brain/audit.sh uses it
+# for the repo's own brain/ folder).
+VAULT_RE='obsidian|forge-vault|vault-(bootstrap|sync|librarian)|\.vault\b|forge_hook_vault|Prompts/'
+assert_eq "forge/skills/forge-adopt/SKILL.md forge/skills/forge-init/SKILL.md" \
+  "$(grep -rliE "$VAULT_RE" forge/ | sort | tr '\n' ' ' | sed 's/ $//')" "only init and adopt mention the vault layer"
+for f in forge/skills/forge-init/SKILL.md forge/skills/forge-adopt/SKILL.md; do
+  assert_eq "1" "$(grep -ciE "$VAULT_RE" "$f")" "$f names the vault layer on one pointer line"
+done

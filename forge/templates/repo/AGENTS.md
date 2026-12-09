@@ -7,8 +7,8 @@
 Every tool (Claude Code, Codex, Cursor, Grok Bot, cloud agents) reads `brain/STATE.md`
 first. At session end, update STATE.md (open threads, next step, branch/PR) **in the
 same PR** as the work. The repo is canonical for engineering facts, state and ADRs.
-Business context, if the project keeps any, lives in its notes (the vault folder
-`/forge-init` set up), which link here.
+Business context, if the project keeps any, lives in its notes folder,
+which links here.
 
 ## Hard constraints
 

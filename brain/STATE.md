@@ -3,13 +3,13 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-09 by Claude Code (chore/release-1.8.1)
+**Last updated:** 2026-12-09 by Copilot (feat/vault-plugin-split)
 **Last pruned:** 2026-12-09
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
 
-Plugin `forge` **v1.8.0** on `main` (`27f3110`, tag `v1.8.0`); public, MIT. Repo
+Plugin `forge` **v1.8.1** on `main` (`8e6337c`, tag `v1.8.1`); public, MIT. Repo
 **transferred to `NetNerd-Ventures/forge` on 2026-10-18** (Andy's decision; old
 `andybass/forge` URLs redirect). Marketplace renamed to `netnerd-forge` in 1.7.0. This is the plugin
 source, not a generated forge project: no `.forge/config.json`, hooks no-op. **Forge CI is
@@ -20,7 +20,8 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `chore/release-1.8.1` -> forge 1.8.1 (Andy's go, 2026-12-09):** ships `_forge_uid` under GNU stat (ship approvals work on Linux, PR #16), the README install/Documentation refresh (#16), the factory-spec skip in the docs check (#17) and concurrent Linear items docs/tests (#15, issue #14). Open: merge, tag `v1.8.1`, then `/plugin marketplace update netnerd-forge` + `/plugin update forge` per machine.
+- **PR #19 `feat/vault-plugin-split` -> forge 2.0.0 + forge-vault 1.0.0:** merged `main` to resolve conflicts; awaiting Andy's review and release. Post-merge: install forge-vault and re-run `forge/statusline/install.sh`; other machines' agent-config still list `/wrap` as required. Spec `docs/specs/2026-12-09-vault-plugin-split-design.md`, plan `docs/plans/completed/2026-12-09-vault-plugin-split.md`.
+- **forge 1.8.1 shipped (PR #18, `8e6337c`, tag `v1.8.1`):** includes GNU stat support, the README refresh, the docs-check fix, and concurrent Linear items; update each machine.
 - **Autonomy guard false positives (agent-config, 2026-12-09):** `self-modify` fired on a `printf | tr | sed | cut` slug pipeline, `pr-draft` on a `grep` for the PR-create string, `env-file` on a heredoc mentioning `.env`.
 - **forge 1.8.0 shipped (PR #13, `27f3110`, tag `v1.8.0`):** guard rule 6 honours a root-owned per-PR approval in /etc/forge/ship pinned to the head SHA (ADR `2026-12-08-ship-approval-merge`). Open: the approval helper in agent-config (Andy).
 - **forge 1.7.0 shipped (PR #12, `27b1dcc`, tag `v1.7.0`):** public as `netnerd-forge`. Project migration PRs open (draft) in netnerd-revival, forge-ci, foundry, council, foresight-workflow, aiplatform, loom, tedx-macatawa-platform; then each machine. PR #3 still open.

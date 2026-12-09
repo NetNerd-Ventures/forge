@@ -87,9 +87,9 @@ Active plan: ${plan} (${progress} tasks done)"
 
 if [ -n "$last_session" ]; then
   ctx="${ctx}
-Last session note: ${last_session}"
+Last session: ${last_session}"
   [ "$unwrapped" = "yes" ] && ctx="${ctx}
-  (you have committed work since that note — /wrap when you stop)"
+  (you have committed work since that Session-Log entry — /wrap when you stop)"
 fi
 
 open="$(r_vals next)"

@@ -49,20 +49,6 @@ assert_contains "$O4" "rate limiting is unbounded" "lists open items from STATE.
 assert_eq "0" "$(vals "$O4" next | grep -c 'closed one' || true)" "ticked STATE items are not listed as open"
 assert_eq "2" "$(vals "$O4" next | grep -c . || true)" "lists both open items"
 
-# ── 5. unwrapped detection ────────────────────────────────────────────────────
-VAULT="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$VAULT/Sessions"
-jq -n --arg v "$VAULT" '{vault:$v}' > "$R3/.forge/local.json"
-printf '# Session: an old session\n' > "$VAULT/Sessions/2020-01-01-old.md"
-# Give it an mtime that matches its name. Unwrapped compares TIMESTAMPS, so a
-# 2020-named note with a 2026 mtime is a fixture that cannot happen in reality.
-touch -t 202001010900 "$VAULT/Sessions/2020-01-01-old.md"
-O5="$(forge_recall "$R3")"
-assert_eq "yes" "$(val "$O5" unwrapped)" "commits newer than the last session note means unwrapped"
-assert_contains "$O5" "an old session" "reports the last session title"
-printf '# Session: a fresh session\n' > "$VAULT/Sessions/2099-01-01-fresh.md"
-O6="$(forge_recall "$R3")"
-assert_eq "no" "$(val "$O6" unwrapped)" "a session note newer than the last commit means wrapped"
-
 # ── 6. degenerate inputs must not error ───────────────────────────────────────
 EMPTY="$(cd "$(mktemp -d)" && pwd)"; git -C "$EMPTY" init -q -b main
 O7="$(forge_recall "$EMPTY"; echo "exit=$?")"
@@ -112,42 +98,61 @@ assert_eq "0" "$(vals "$O10" next | grep -c 'this one is closed' || true)" "a ti
 assert_eq "3" "$(vals "$O10" next | grep -c . || true)" "caps the list at three items"
 rm -rf "$R4"
 
-# ── 8. unwrapped must work at TIMESTAMP granularity, not date granularity ─────
-# Comparing YYYY-MM-DD meant the marker could only fire when you committed on a later
-# DAY than your last session note — never same-day, which is when you most want it.
-R5="$(cd "$(mktemp -d)" && pwd)"; mkrepo "$R5"
-mkdir -p "$R5/.forge"
-jq -n '{project:"x"}' > "$R5/.forge/config.json"
-V5="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$V5/Sessions"
-jq -n --arg v "$V5" '{vault:$v}' > "$R5/.forge/local.json"
-TODAY="$(date +%Y-%m-%d)"
-# Session note written, THEN a commit — same day, minutes apart.
-printf '# Session: wrapped earlier today\n' > "$V5/Sessions/${TODAY}-earlier.md"
-touch -t "$(date -v-2H '+%Y%m%d%H%M' 2>/dev/null || date '+%Y%m%d%H%M')" "$V5/Sessions/${TODAY}-earlier.md"
-echo more > "$R5/later.txt"; git -C "$R5" add -A
-git -C "$R5" -c user.email=t@t -c user.name=t commit -q -m "work done after the note"
-assert_eq "yes" "$(forge_recall "$R5" | grep '^unwrapped=' | cut -d= -f2-)" \
-  "a commit made after a same-day session note counts as unwrapped"
 
-# Touch the note to now: it is newer than the commit, so the work IS wrapped.
-touch "$V5/Sessions/${TODAY}-earlier.md"
-assert_eq "no" "$(forge_recall "$R5" | grep '^unwrapped=' | cut -d= -f2-)" \
-  "a session note newer than the last commit means wrapped, same day"
-rm -rf "$R5" "$V5"
+# ── 8. session history comes from brain/Project/Session-Log.md and git ───────
+# commit_at <repo> <epoch> <msg> — commit everything with a fixed committer date,
+# because two commits in the same second would compare equal.
+commit_at() {
+  git -C "$1" add -A
+  GIT_COMMITTER_DATE="@$2 +0000" GIT_AUTHOR_DATE="@$2 +0000" \
+    git -C "$1" -c user.email=t@t -c user.name=t commit -q -m "$3"
+}
+NOW="$(date +%s)"
+R5="$(cd "$(mktemp -d)" && pwd)"; git -C "$R5" init -q -b main
+mkdir -p "$R5/brain/Project"
+# shellcheck disable=SC2016  # literal backticks, as /wrap writes them
+printf '# Session Log\n\n## 2026-12-08 — Claude Code — `feat/x`\n\nwhat changed\n\n## 2026-12-01 — older\n' \
+  > "$R5/brain/Project/Session-Log.md"
+commit_at "$R5" $((NOW - 7200)) "wrap the session"
+O8="$(forge_recall "$R5")"
+# shellcheck disable=SC2016  # literal backticks
+assert_eq '2026-12-08 — Claude Code — `feat/x`' "$(val "$O8" last_session)" "last_session is the newest Session-Log heading"
+assert_eq "no" "$(val "$O8" unwrapped)" "Session-Log in the newest commit means wrapped"
+
+# Same day, an hour later: work committed after the wrap is unwrapped.
+echo more > "$R5/later.txt"; commit_at "$R5" $((NOW - 3600)) "work done after the wrap"
+assert_eq "yes" "$(val "$(forge_recall "$R5")" unwrapped)" "a commit after the Session-Log commit, same day, is unwrapped"
+
+# /wrap just ran: the Session-Log is edited but not committed yet.
+printf '\n## 2026-12-09 — new\n' >> "$R5/brain/Project/Session-Log.md"
+assert_eq "no" "$(val "$(forge_recall "$R5")" unwrapped)" "an uncommitted Session-Log edit means wrapped"
+rm -rf "$R5"
+
+# No Session-Log: no session keys at all, and nothing on stderr.
+R7="$(cd "$(mktemp -d)" && pwd)"; mkrepo "$R7"
+assert_eq "0" "$(forge_recall "$R7" | grep -c '^last_session=\|^unwrapped=' || true)" "no Session-Log means no session keys"
+assert_eq "" "$(forge_recall "$R7" 2>&1 >/dev/null)" "no Session-Log writes nothing to stderr"
+rm -rf "$R7"
+
+# A Session-Log in a repo with no commits: a heading, but no unwrapped verdict.
+R8="$(cd "$(mktemp -d)" && pwd)"; git -C "$R8" init -q -b main
+mkdir -p "$R8/brain/Project"; printf '## 2026-01-01 — first\n' > "$R8/brain/Project/Session-Log.md"
+O9="$(forge_recall "$R8" 2>"$R8.err")"
+assert_eq "0" "$(printf '%s' "$O9" | grep -c '^unwrapped=' || true)" "no commits means no unwrapped key"
+assert_eq "" "$(cat "$R8.err")" "no commits writes nothing to stderr"
+rm -rf "$R8" "$R8.err"
 
 # ── 9. sourced without its sibling libs, it must degrade LOUDLY not silently ───
-# BASH_SOURCE is empty under zsh, so the sibling libs failed to load and the vault
-# block produced no output at all — indistinguishable from "you have no session notes".
+# BASH_SOURCE is empty under zsh, so the sibling libs fail to load. The session read
+# must still work; the plan read must say it is unknown, not "nothing recorded".
 R6="$(cd "$(mktemp -d)" && pwd)"; mkrepo "$R6"
-mkdir -p "$R6/.forge"; jq -n '{project:"z"}' > "$R6/.forge/config.json"
-V6="$(cd "$(mktemp -d)" && pwd)"; mkdir -p "$V6/Sessions"
-jq -n --arg v "$V6" '{vault:$v}' > "$R6/.forge/local.json"
-printf '# Session: it loaded\n' > "$V6/Sessions/2026-01-01-a.md"
+mkdir -p "$R6/.forge" "$R6/brain/Project"; jq -n '{project:"z"}' > "$R6/.forge/config.json"
+printf '## 2026-01-01 — it loaded\n' > "$R6/brain/Project/Session-Log.md"
 ISOLATED="$(bash -c 'unset -f forge_plan_for forge_plan_progress forge_local_get 2>/dev/null
   BASH_SOURCE=()
   . forge/lib/recall.sh 2>/dev/null
   unset -f forge_plan_for forge_local_get 2>/dev/null
   forge_recall "'"$R6"'"')"
-assert_contains "$ISOLATED" "it loaded" "the vault read works without forge_local_get"
+assert_contains "$ISOLATED" "it loaded" "the session read works without the sibling libs"
 assert_contains "$ISOLATED" "next_kind=unknown" "a missing project.sh is reported, not silently 'nothing recorded'"
-rm -rf "$R6" "$V6"
+rm -rf "$R6"

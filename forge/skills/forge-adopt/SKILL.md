@@ -174,17 +174,12 @@ tell the human to run `gh auth refresh -h github.com -s admin:org` and re-run.
 - the first smoke branch — push one small change and watch the `gates / …` checks and
   the advisory review comment appear on its PR
 
-## 7. Bootstrap the vault
-
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/vault-bootstrap.sh" <root> "<vault>"
-```
-
-## 8. Report
+## 7. Report
 
 State what you created, what you left as `.forge-proposed`, what drift you found, and
 what still needs a human — including every legacy workflow proposed for deletion and
-the `DATABASE_URL` verify line `pipeline-github.sh` printed. Then run the audit again
+the `DATABASE_URL` verify line `pipeline-github.sh` printed.
+- Optional notes vault: install the separate `forge-vault@netnerd-forge` plugin, which sets it up. Then run the audit again
 and show the new `summary=` line so the user can see the delta they actually got.
 
 ## Refresh mode

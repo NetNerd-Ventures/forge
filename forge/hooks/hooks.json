@@ -1,19 +1,11 @@
 {
-  "description": "Forge guard rails, prompt capture, session context and formatting. Every script no-ops unless the project has a .forge/config.json.",
+  "description": "Forge guard rails, session context and formatting. Every script no-ops unless the project has a .forge/config.json.",
   "hooks": {
     "PreToolUse": [
       {
         "matcher": "Bash|Write|Edit|Read|mcp__.*",
         "hooks": [
           { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/guard.sh", "timeout": 10 }
-        ]
-      }
-    ],
-    "UserPromptSubmit": [
-      {
-        "matcher": "",
-        "hooks": [
-          { "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/capture-prompt.sh", "timeout": 10 }
         ]
       }
     ],

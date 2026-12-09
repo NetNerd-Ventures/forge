@@ -1,5 +1,12 @@
 # Session Log
 
+## 2026-12-09 — Claude Code (Opus 5.5) — `feat/vault-plugin-split` (forge 2.0.0, forge-vault 1.0.0)
+
+- Andy: make forge usable without Obsidian; dropped `/wrap` from the required-skills minimum in agent-config (Claude and Codex files, edited by hand: the guard refuses agent edits to instruction files).
+- Vault layer moved to a second plugin `forge-vault` (prompt hook, vault-sync, vault-librarian, bootstrap, templates, `/vault-wrap`); forge keeps a repo-only `/wrap` skill; recall reads the Session-Log and git instead of vault notes.
+- Also checked the Linear provider: 38/38 stub tests, and all 14 GraphQL documents validate against Linear's published schema; the live smoke is still open.
+- Next: Andy reviews the draft branch and releases both plugins; install forge-vault where the vault is wanted.
+
 ## 2026-12-09 — Claude Code (Opus 5.5) — `chore/release-1.8.1`
 
 - #17 and #15 merged; `/factory cleanup` closed out issue #14 (`factory:merged`, worktree removed).
