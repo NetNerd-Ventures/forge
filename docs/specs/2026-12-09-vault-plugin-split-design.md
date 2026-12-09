@@ -65,10 +65,12 @@ Andy picked 1, and the vault-free `/wrap` in `forge`.
 | `forge_hook_vault` in `lib/hookenv.sh` | `forge-vault/lib/hookenv.sh` |
 | `test/test_vault.sh`, `test/test_capture.sh` | stay in `test/`, pointed at `forge-vault/` |
 
-Installed plugins cannot share files, so `forge-vault/lib/` carries its own copy of the
-few `config.sh`/`hookenv.sh` functions it needs (`forge_root`, `forge_local_get`,
-`forge_hook_read`, `forge_hook_field`, `forge_hook_active`, `forge_hook_vault`). A test
-asserts the copied functions match `forge/lib/` byte for byte, so they cannot drift.
+Installed plugins cannot share files. `forge-vault` needs very little: the hook needs
+"find the forge root from cwd, read `.vault` from local.json", and `vault-bootstrap.sh`
+uses only `forge_config_get` (one `jq` call). So `forge-vault/lib/vault.sh` is a small
+self-contained file (`fv_root`, `fv_vault`) and the bootstrap calls `jq` directly. No
+copied forge libs, so nothing to drift. (Amended while planning; the first draft copied
+six helpers and added a drift test.)
 
 `forge-vault` gates on `.forge/config.json` exactly as today: every hook exits 0 outside
 a forge project or without `.vault` in `.forge/local.json`.
@@ -115,7 +117,7 @@ run `/wrap` for the repo side if they have not. It does not call forge's `/wrap`
 - `test_recall.sh`: Session-Log-driven `last_session` / `unwrapped`, including the
   same-day case the old comment calls out, and no Session-Log → keys absent.
 - `test_vault.sh`, `test_capture.sh`: run against `forge-vault/`.
-- New: lib copies in `forge-vault/lib/` match `forge/lib/`.
+- `forge-vault` scripts never source anything outside `forge-vault/`.
 - New: `grep -ri 'vault\|obsidian' forge/` hits only the pointer lines (allow-list).
 - `test_skills.sh` / `test_docs.sh`: both plugins' manifests and docs.
 
