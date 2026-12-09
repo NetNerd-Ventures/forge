@@ -38,16 +38,23 @@ function defaults(label) {
 }
 
 // override(label, prompt, opts, calls) returns a value, or undefined to use the default.
-async function run({ items = [item()], override = () => undefined, promptsOver = {}, openPr = 'gh', repo = 'o/r', base = 'main', rawArgs, issues } = {}) {
+// concurrent: pipeline runs every item at once and agent yields a macrotask, so items interleave.
+async function run({ items = [item()], override = () => undefined, promptsOver = {}, openPr = 'gh', repo = 'o/r', base = 'main', rawArgs, issues, concurrent = false } = {}) {
   const body = readFileSync(SCRIPT, 'utf8').replace('export const meta', 'const meta')
   const calls = []
   const agent = async (prompt, opts = {}) => {
     calls.push({ label: opts.label, prompt, opts })
+    if (concurrent) await new Promise(r => setImmediate(r))
     const v = override(opts.label, prompt, opts, calls)
     return v === undefined ? defaults(opts.label) : v
   }
   const parallel = thunks => Promise.all(thunks.map(t => t().catch(() => null)))
   const pipeline = async (xs, ...stages) => {
+    if (concurrent) return Promise.all(xs.map(async (x, i) => {
+      let prev = x
+      for (const s of stages) prev = await s(prev, x, i)
+      return prev
+    }))
     const out = []
     for (const [i, x] of xs.entries()) {
       let prev = x
@@ -473,4 +480,33 @@ test('L5 github string id is accepted and keeps gh commands', async () => {
   const { result, find } = await run({ items: [item('12', { issue: '12' })] })
   assert.equal(result[0].label, 'factory:merged')
   assert.match(find('ops:intake#12')[0].prompt, /gh issue edit 12 --add-label factory:intake/)
+})
+
+const ofItem = (calls, id) => calls.filter(c => new RegExp(`#${id}(\\.|$)`).test(c.label))
+
+test('L6 two linear items run concurrently and stay isolated', async () => {
+  const { result, calls } = await run({ items: [litem('ENG-1'), litem('ENG-2')], issues: LIN, concurrent: true })
+  assert.deepEqual(result.map(r => [r.issue, r.label]), [['ENG-1', 'factory:merged'], ['ENG-2', 'factory:merged']])
+  const idx = id => ofItem(calls, id).map(c => calls.indexOf(c))
+  assert.ok(Math.min(...idx('ENG-2')) < Math.max(...idx('ENG-1')), 'items did not interleave')
+  for (const [mine, other] of [['ENG-1', 'ENG-2'], ['ENG-2', 'ENG-1']]) {
+    const own = ofItem(calls, mine)
+    assert.ok(own.length > 10)
+    assert.ok(own.some(c => /--body-file \/\S*r-factory-/.test(c.prompt)), `${mine} has no body file`)
+    for (const c of own) {
+      assert.ok(!c.prompt.includes(other) && !c.prompt.includes(other.toLowerCase()), `${c.label} mentions ${other}`)
+      for (const [, f] of c.prompt.matchAll(/--body-file (\/\S+)/g)) {
+        assert.match(f, new RegExp(`/r-factory-${mine.toLowerCase()}-[a-z0-9.-]+\\.md$`), `${c.label} body file ${f}`)
+      }
+    }
+  }
+})
+
+test('L7 one linear item blocking does not affect another running concurrently', async () => {
+  const { result, find } = await run({ items: [litem('ENG-1'), litem('ENG-2')], issues: LIN, concurrent: true,
+    override: l => l.startsWith('review-security#ENG-1.') ? blocking('still bad') : undefined })
+  assert.equal(result[0].label, 'factory:blocked')
+  assert.equal(result[1].label, 'factory:merged')
+  assert.equal(find('ops:blocked#ENG-1').length, 1)
+  assert.equal(find('ops:blocked#ENG-2').length, 0)
 })
