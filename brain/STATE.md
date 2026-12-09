@@ -20,7 +20,7 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `feat/ship-approval-merge` -> forge 1.8.0:** guard rule 6 honours a maintainer's per-PR approval file pinned to the head SHA (ADR `2026-12-08-ship-approval-merge`). Pair: an approval helper in agent-config (Andy). Open: Andy's review and release go.
+- **Branch `feat/ship-approval-merge` -> forge 1.8.0:** guard rule 6 honours a root-owned per-PR approval in /etc/forge/ship pinned to the head SHA (ADR `2026-12-08-ship-approval-merge`). Pair: an approval helper in agent-config (Andy). Open: Andy's review and release go.
 - **forge 1.7.0 shipped (PR #12, `27b1dcc`, tag `v1.7.0`):** public as `netnerd-forge`. Project migration PRs open (draft) in netnerd-revival, forge-ci, foundry, council, foresight-workflow, aiplatform, loom, tedx-macatawa-platform; then each machine. PR #3 still open.
 - **Branch `fix/allow-pr-create` -> forge 1.5.3:** PR creation is never denied: the template drops the PR-create deny, `merge-settings.sh` removes it anywhere, guard rule 5 is gone, and dispatch-only `open-pr.yml` repos get the factory's `gh` mode (ADR amendment in `2026-12-05-factory-repos-open-and-merge-prs`). **Open:** release on Andy's go, then re-run `merge-settings.sh --apply` in adopted repos; foundry and council settings PRs wait on it.
 - **forge 1.5.2 shipped (PR #9, `3cb7366`, tag `v1.5.2`):** no blanket merge deny in any repo; `--admin`/`--auto` stay denied.

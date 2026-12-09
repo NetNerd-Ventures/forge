@@ -142,14 +142,16 @@ _forge_is_factory_merge() {
   [[ "$1" != *..* ]] && [[ "$1" =~ $re ]] && [[ "$1" =~ $pin ]]
 }
 
-# forge_ship_approved <payload> <origin-url> <ship-dir> — a maintainer approved this merge.
-# The RAW payload is exactly one standalone `gh pr merge <n>` with only --squash/--merge/
-# --rebase/--delete-branch and a required `--match-head-commit <40-hex sha>`, and
+# forge_ship_approved <payload> <origin-url> <ship-dir> [owner-uid] — a maintainer approved
+# this merge. The RAW payload is exactly one standalone `gh pr merge <n>` with only --squash/
+# --merge/--rebase/--delete-branch and exactly one `--match-head-commit <40-hex sha>`, and
 # <ship-dir>/<owner>__<repo>__<n> (repo from the origin URL) holds that same SHA. An empty
 # file approves nothing: the pin is what stops a later push from riding on an old approval.
-# Agents cannot write <ship-dir> (rule 10 and the Write/Edit rule). ADR 2026-12-08-ship-approval-merge.
+# The boundary is file ownership, not text: the file and <ship-dir> must belong to
+# <owner-uid> (default 0, root) and be unwritable by the caller, so an agent running as the
+# user cannot forge one however it spells the path. ADR 2026-12-08-ship-approval-merge.
 forge_ship_approved() {
-  local payload="$1" url="$2" dir="$3" n sha owner repo pinned
+  local payload="$1" url="$2" dir="$3" uid="${4:-0}" n sha owner repo pinned f
   # Space and tab only, as in _forge_is_factory_merge.
   local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+([1-9][0-9]*)([ \t]+(--(squash|merge|rebase|delete-branch)|--match-head-commit[ \t]+[0-9a-f]{40}))*[ \t]*$'
   [[ "$payload" =~ $re ]] || return 1
@@ -162,8 +164,10 @@ forge_ship_approved() {
   local slug='^(https://|ssh://git@|git@)github\.com[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$'
   [[ "${url%.git}" =~ $slug ]] || return 1
   owner="${BASH_REMATCH[2]}" repo="${BASH_REMATCH[3]}"
-  [ -f "$dir/${owner}__${repo}__${n}" ] || return 1
-  pinned="$(tr -d '[:space:]' < "$dir/${owner}__${repo}__${n}")"
+  f="$dir/${owner}__${repo}__${n}"
+  [ -f "$f" ] && [ ! -L "$f" ] && [ ! -w "$f" ] && [ ! -w "$dir" ] || return 1
+  [ -n "$(find "$f" "$dir/" -maxdepth 0 -user "$uid" 2>/dev/null | sed -n 2p)" ] || return 1
+  pinned="$(tr -d '[:space:]' < "$f")"
   [ -n "$pinned" ] && [ "$pinned" = "$sha" ]
 }
 
@@ -317,11 +321,10 @@ forge_guard_check() {
         return 1
       fi
 
-      # 10. Merge approvals are written by a maintainer, never from a session. Any mention
-      #     of the guardrails directory is refused (a symlink to the parent would dodge a
-      #     narrower match): over-matching costs a rephrase, not a protection. Text match
-      #     only: a name assembled from variables gets past it, as bash -c gets past every rule.
-      if printf '%s' "$payload" | grep -qiF 'agentic-guardrails'; then
+      # 10. Merge approvals are written by a maintainer with root, never from a session.
+      #     A hint, not the boundary (root ownership is, see forge_ship_approved): any
+      #     mention of /etc/forge gets an early, clear refusal.
+      if printf '%s' "$payload" | grep -qiF 'etc/forge'; then
         echo "Merge approvals are written by a maintainer outside the session. Ask for one."
         return 1
       fi
@@ -356,7 +359,7 @@ forge_guard_check() {
         while [ ! -d "$dir" ] && [ "$dir" != "/" ] && [ "$dir" != "." ]; do dir="$(dirname -- "$dir")"; done
         real="$(cd "$dir" 2>/dev/null && pwd -P)" || real=""
         case "$(printf '%s\n%s' "/$payload/" "$real/" | tr '[:upper:]' '[:lower:]')" in
-          */agentic-guardrails/*)
+          */etc/forge/*)
             echo "Merge approvals are written by a maintainer outside the session. Ask for one."
             return 1
             ;;

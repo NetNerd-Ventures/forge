@@ -9,39 +9,35 @@
 Guard rule 6 refuses every `gh pr merge` in a pipeline repo except a pinned `factory/*`
 merge. Batches of small PRs (the netnerd-forge migration opened eight) then need the
 maintainer to type each merge. Andy asked for the guard to let the agent merge once he
-has said ship for a PR.
+has said ship for that PR.
 
-The machine's autonomy guard already has that mechanism (ship-approval, 2026-11-21): a file
-`~/.config/agentic-guardrails/ship/<owner>__<repo>__<number>` that agents cannot write.
-forge's guard ignored it, so in pipeline repos the merge stayed refused.
+The first design kept approvals in the user's home and relied on text rules to stop an
+agent writing them. Seven rounds of commit security review each found another spelling
+(case, globs, braces, symlinks, `..`, variables, a symlink made earlier in the same
+command). forge is public, and most users have no other guard, so a text match cannot be
+the boundary.
 
 ## Decision
 
-- Rule 6 allows a merge when `forge_ship_approved` holds: the command is exactly one
-  standalone `gh pr merge <n>` with only `--squash`/`--merge`/`--rebase`/`--delete-branch`
-  and a required `--match-head-commit <sha>`, the repo comes from the project's `origin`,
-  and the approval file holds that same SHA.
-- Unlike the autonomy guard, an empty file approves nothing. The pin is what stops a push
-  made after the approval from riding on it.
-- Exactly one `--match-head-commit` (gh uses the last, the check the first), and the
-  `origin` host must be github.com.
-- Rule 10 refuses any agent command naming `agentic-guardrails`; Write/Edit refuse a path
-  under it, also after resolving the nearest existing ancestor. Both matches ignore case
-  (macOS paths do).
+- An approval is `/etc/forge/ship/<owner>__<repo>__<number>` holding the PR's head SHA,
+  written by the maintainer with `sudo`.
+- `forge_ship_approved` trusts it only when the file and its directory are owned by root
+  and not writable by the user. The agent runs as the user, so it cannot create or change
+  one, however it spells the path. Without the directory nothing is approved.
+- Rule 6 allows exactly one standalone `gh pr merge <n>` with only `--squash`/`--merge`/
+  `--rebase`/`--delete-branch` and exactly one `--match-head-commit <sha>` equal to the
+  approved SHA (an empty file approves nothing; gh uses the last pin, so a second is
+  refused). The repo comes from `origin`, which must be a github.com URL.
+- Rule 10 and the Write/Edit rule still refuse anything naming `/etc/forge`, as an early,
+  clear message. They are a hint, not the boundary.
 
 ## Consequences
 
-- The approval is a file on one machine. It says nothing to GitHub; required checks and
-  rulesets still gate the merge.
-- Rule 10 matches text, as the other rules do. A script that writes the file without naming
-  the directory gets past it, as `bash -c` gets past every rule. The machine's autonomy
-  guard, and the maintainer reading the command, remain the boundary.
-- The repo is read from `origin`; gh may resolve another (a `gh repo set-default`). The SHA
+- An agent with root (passwordless `sudo`, a cached sudo ticket on its terminal, a root
+  shell) can approve its own merge. The README says not to give it one.
+- The approval is a file on one machine. Required checks and rulesets still gate the merge
+  on GitHub.
+- The repo is read from `origin`; gh may resolve another (`gh repo set-default`). The SHA
   pin covers it: the approved SHA is the head of one PR, so a merge elsewhere fails.
-- A commit security review (2026-12-08) rated the text-matched store HIGH. Accepted: a
-  signed approval needs a key the agent's account cannot read, which no rule here can
-  promise either. Upgrade path: an approval signed with a key in the macOS keychain,
-  which the autonomy guard already denies to agents.
-  A glob (`~/.config/a*/ship`) also gets past the text match; same ceiling, same upgrade.
-- On a machine without the autonomy guard, `gh pr ready` is never refused by forge, and
-  repos off the pipeline were never covered by rule 6.
+- Andy's machines: the autonomy guard (agent-config) reads the same directory with the same
+  ownership check, and `scripts/ship` writes approvals with `sudo`.
