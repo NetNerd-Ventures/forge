@@ -6,7 +6,7 @@ prunes stops being trusted, and an untrusted one is worse than none.
 
 **Last updated:** <YYYY-MM-DD> by <tool>
 **Last pruned:** <YYYY-MM-DD> (<what you closed and why>)
-Notes: <link to the project's notes or vault folder, if any>
+Notes: <link to the project's notes folder, if any>
 
 ## Current state
 

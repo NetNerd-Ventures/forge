@@ -4,8 +4,8 @@
 # never duplicated. Entries are anchored to the repo root (a bare `.env` would also
 # match infra/prod/.env). Local and test env files only: never production, preview or
 # backup env files, so a parallel agent can run the gates without reaching prod.
-# .forge/local.json points /wrap and prompt capture at the Obsidian vault; without
-# it /wrap stops in every worktree.
+# .forge/local.json holds per-machine settings, such as the notes folder an optional
+# notes plugin writes to; without it those settings vanish in every worktree.
 /.env.local
 /.env.development.local
 /.env.test.local

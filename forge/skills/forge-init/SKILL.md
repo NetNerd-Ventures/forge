@@ -1,6 +1,6 @@
 ---
 name: forge-init
-description: Scaffold a new AI development project end to end — Next.js on Vercel, one or two Supabase environments, a GitHub repo on the forge-ci pipeline (two-tier staging/production or single-tier main), the project brain, and an Obsidian vault folder. Use when the user says "start a new project", "forge init", "/forge-init", or names a new app to build.
+description: Scaffold a new AI development project end to end — Next.js on Vercel, one or two Supabase environments, a GitHub repo on the forge-ci pipeline (two-tier staging/production or single-tier main), and the project brain. Use when the user says "start a new project", "forge init", "/forge-init", or names a new app to build.
 argument-hint: "[project-name]"
 disable-model-invocation: true
 ---
@@ -26,13 +26,12 @@ Ask for, and then confirm back as one block before touching anything:
 | | |
 |---|---|
 | project name | lowercase, hyphenated — becomes the repo, the Vercel project, and the Supabase project name(s) |
-| one-line purpose | goes into `AGENTS.md` and the vault MOC |
+| one-line purpose | goes into `AGENTS.md` |
 | target directory | default `~/Development/AI/<name>` |
 | GitHub owner | default `NetNerd-Ventures` — see below |
 | branch model | `two-tier` (default) or `single-tier` — see below |
 | Supabase organisation | needed to create projects |
 | Supabase region | default `us-east-1` |
-| Obsidian vault | default `~/Documents/Obsidian Vault` |
 
 Name the directory after the project. `create-next-app` takes `package.json`'s `name`
 from the directory, not from any argument, so a mismatch is permanent and confusing.
@@ -153,19 +152,13 @@ exactly what will be created.
 **If any script fails, stop.** Do not continue to the next service. Report which
 succeeded — the config records it, so a later re-run picks up where this left off.
 
-## 7. Bootstrap the vault
-
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/scripts/vault-bootstrap.sh" <dir> "<vault>"
-```
-
-## 8. Fill the brain
+## 7. Fill the brain
 
 Invoke the `project-brain` skill in **INIT** mode against the new repo. `CONTEXT.md`
 and `STATE.md` must describe what was actually created — the real project refs, the
 real URLs — not a guess. Read the config and the deploy output first.
 
-## 9. Hand off
+## 8. Hand off
 
 Print:
 
@@ -173,7 +166,7 @@ Print:
 - the Supabase project **names** — `<name>-prod`, plus `<name>-staging` in two-tier
   (refs are in `.forge/config.json`)
 - the Vercel project and its preview/production URL
-- the vault folder path
+- optional notes vault: install the separate `forge-vault@netnerd-forge` plugin, which sets it up
 - what is still manual:
   - install the `FORGE_CI_APP` on the repo (GitHub UI)
   - storing the database password(s) in a password manager

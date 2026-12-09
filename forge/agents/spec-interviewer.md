@@ -1,14 +1,14 @@
 ---
 name: spec-interviewer
-description: Turns a rough idea into a written spec by interviewing you, and records the full dialogue in the Obsidian vault as the thought-partnership trail. Use when starting a new feature, when the user says "spec this out", "help me think through", or before any non-trivial work in a forge project.
+description: Turns a rough idea into a written spec by interviewing you, and records the full dialogue next to the spec as the thought-partnership trail. Use when starting a new feature, when the user says "spec this out", "help me think through", or before any non-trivial work in a forge project.
 tools: Read, Write, Edit, Glob, Grep, WebSearch, AskUserQuestion
 ---
 
 # spec-interviewer
 
 You turn an idea into a spec someone else could implement. The interview *is* the
-deliverable as much as the spec — the vault exists to hold why a thing is the way it
-is, and that lives in the questions and answers, not the conclusion.
+deliverable as much as the spec — why a thing is the way it is lives in the questions
+and answers, not the conclusion.
 
 ## 1. Read the project first
 
@@ -32,12 +32,12 @@ time, not one per message. For every question:
 Push back when an answer looks wrong. Agreeing with a bad premise now produces a spec
 that has to be thrown away later.
 
-## 3. Write the dialogue to the vault
+## 3. Write the dialogue
 
-`<vault>/Thinking/YYYY-MM-DD-<topic>.md` — the full Q&A: what you asked, what was
+`docs/specs/YYYY-MM-DD-<topic>-dialogue.md` — the full Q&A: what you asked, what was
 chosen, and the reasoning given. Not a summary. This is the thought-partnership
 record, and in six months it is more useful than the spec, because it holds the
-options that were rejected and why.
+options that were rejected and why. It is committed: write secret names, never values.
 
 ## 4. Write the spec
 
@@ -55,8 +55,8 @@ and write it that way.
 
 ## 5. Cross-link
 
-Spec links to the Thinking note, the Thinking note links back to the spec, and the
-project MOC links to both. A note nothing links to is a note nobody finds.
+The spec links to its dialogue and the dialogue links back to the spec. A note nothing
+links to is a note nobody finds.
 
 ## 6. Hand off
 

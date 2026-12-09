@@ -15,7 +15,10 @@ assert_eq "1" "$([ -f forge/skills/project-brain/templates/AGENTS.md ] && echo 1
 assert_eq "1" "$(head -1 forge/skills/project-brain/templates/CLAUDE.md | grep -c '^@AGENTS.md$')" "project-brain CLAUDE.md is an @AGENTS.md pointer"
 
 assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "provision-github.sh" "forge-init references the provisioning scripts"
-assert_contains "$(cat forge/skills/forge-init/SKILL.md)" "vault-bootstrap.sh" "forge-init references vault bootstrap"
+for s in forge-init forge-adopt; do
+  assert_eq "0" "$(grep -c 'vault-bootstrap.sh' "forge/skills/$s/SKILL.md")" "$s does not bootstrap a vault"
+  assert_contains "$(cat "forge/skills/$s/SKILL.md")" "forge-vault" "$s points at forge-vault for a vault"
+done
 assert_contains "$(sed -n '1,20p' forge/commands/forge-init.md)" "description:" "the command has frontmatter"
 # forge-adopt now exists (built in this phase) — forge-init may cross-reference it
 # for the bootstrap-dispatch distinction, but stays greenfield-only otherwise.
@@ -60,7 +63,8 @@ assert_eq "0" "$(grep -rl 'vault-sync' forge/commands forge/skills 2>/dev/null |
 A2=forge/agents/spec-interviewer.md
 assert_eq "1" "$([ -f "$A2" ] && echo 1 || echo 0)" "spec-interviewer agent exists"
 assert_contains "$(cat "$A2")" "docs/specs/" "writes specs to docs/specs/"
-assert_contains "$(cat "$A2")" "Thinking/" "writes the dialogue to the vault"
+assert_contains "$(cat "$A2")" "-dialogue.md" "writes the dialogue next to the spec"
+assert_eq "0" "$(grep -ci 'vault\|Thinking/' "$A2")" "the interviewer never writes to a vault"
 assert_contains "$(cat "$A2")" "writing-plans" "hands off to writing-plans"
 assert_contains "$(cat "$A2")" "CONTEXT.md" "reads the project brain before interviewing"
 

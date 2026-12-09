@@ -95,3 +95,13 @@ assert_eq "1" "$([ -n "$proj_line" ] && [ -n "$mach_line" ] && [ "$proj_line" -l
 assert_contains "$mig" "settings.local.json" "migration leftover check covers local-scope settings"
 assert_eq "0" "$(printf '%s' "$mig" | grep -c '[~]/Development' || true)" "migration names no personal folder layout"
 assert_contains "$mig" "two forge entries" "migration says how to spot forge loaded twice"
+
+# forge works without Obsidian: only the forge-vault pointer lines in init and adopt
+# may name the vault layer. Plain "vault" is allowed (project-brain/audit.sh uses it
+# for the repo's own brain/ folder).
+VAULT_RE='obsidian|forge-vault|vault-(bootstrap|sync|librarian)|\.vault\b|forge_hook_vault|Prompts/'
+assert_eq "forge/skills/forge-adopt/SKILL.md forge/skills/forge-init/SKILL.md" \
+  "$(grep -rliE "$VAULT_RE" forge/ | sort | tr '\n' ' ' | sed 's/ $//')" "only init and adopt mention the vault layer"
+for f in forge/skills/forge-init/SKILL.md forge/skills/forge-adopt/SKILL.md; do
+  assert_eq "1" "$(grep -ciE "$VAULT_RE" "$f")" "$f names the vault layer on one pointer line"
+done
