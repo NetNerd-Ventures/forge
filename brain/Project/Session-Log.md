@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-09 — Claude Code (Opus 5.5) — `fix/deploy-readiness`
+
+- Released forge 2.0.0 (tag `v2.0.0`, GitHub release); opened agent-config draft PR #2 for the `/wrap` removal.
+- Deploy-readiness check: forge and forge-ci are public, MIT, tagged, CI green. Fixed `factory-machine-setup.sh` failing on any machine without Andy's autonomy guard, global `CLAUDE.md`, or pre-existing permission keys; runbook says which parts are optional.
+- Next: a clean install by someone else; close forge-ci issue #13 once a live review run confirms it.
+
 ## 2026-12-09 — Claude Code (Opus 5.5) — `feat/vault-plugin-split` (forge 2.0.0, forge-vault 1.0.0)
 
 - Andy: make forge usable without Obsidian; dropped `/wrap` from the required-skills minimum in agent-config (Claude and Codex files, edited by hand: the guard refuses agent edits to instruction files).

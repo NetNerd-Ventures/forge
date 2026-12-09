@@ -9,7 +9,7 @@ Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projec
 
 ## Current state
 
-Plugin `forge` **v1.8.1** on `main` (`8e6337c`, tag `v1.8.1`); public, MIT. Repo
+Plugin `forge` **v2.0.0** and `forge-vault` **v1.0.0** on `main` (`5991e3f`, tag `v2.0.0`, GitHub release published); public, MIT. Repo
 **transferred to `NetNerd-Ventures/forge` on 2026-10-18** (Andy's decision; old
 `andybass/forge` URLs redirect). Marketplace renamed to `netnerd-forge` in 1.7.0. This is the plugin
 source, not a generated forge project: no `.forge/config.json`, hooks no-op. **Forge CI is
@@ -20,7 +20,8 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **PR #19 `feat/vault-plugin-split` -> forge 2.0.0 + forge-vault 1.0.0:** merged `main` to resolve conflicts; awaiting Andy's review and release. Post-merge: install forge-vault and re-run `forge/statusline/install.sh`; other machines' agent-config still list `/wrap` as required. Spec `docs/specs/2026-12-09-vault-plugin-split-design.md`, plan `docs/plans/completed/2026-12-09-vault-plugin-split.md`.
+- **Branch `fix/deploy-readiness`:** `factory-machine-setup.sh` no longer requires Andy's autonomy guard or a global `CLAUDE.md` and tolerates a `settings.json` without the keys it edits (`test/test_factory_setup.sh`), so another machine or organization can set up `/factory`. Open before outside use: a clean install on a machine that is not Andy's (`/forge-init` in another org through first CI).
+- **forge 2.0.0 + forge-vault 1.0.0 shipped (PR #19, `5991e3f`, tag `v2.0.0`):** vault layer split into `forge-vault`. Per machine: `/plugin install forge-vault@netnerd-forge` where the vault is wanted, re-run `forge/statusline/install.sh`. The `/wrap` requirement removal is in agent-config draft PR #2 (not merged). Spec `docs/specs/2026-12-09-vault-plugin-split-design.md`, plan `docs/plans/completed/2026-12-09-vault-plugin-split.md`.
 - **forge 1.8.1 shipped (PR #18, `8e6337c`, tag `v1.8.1`):** includes GNU stat support, the README refresh, the docs-check fix, and concurrent Linear items; update each machine.
 - **Autonomy guard false positives (agent-config, 2026-12-09):** `self-modify` fired on a `printf | tr | sed | cut` slug pipeline, `pr-draft` on a `grep` for the PR-create string, `env-file` on a heredoc mentioning `.env`.
 - **forge 1.8.0 shipped (PR #13, `27f3110`, tag `v1.8.0`):** guard rule 6 honours a root-owned per-PR approval in /etc/forge/ship pinned to the head SHA (ADR `2026-12-08-ship-approval-merge`). Open: the approval helper in agent-config (Andy).
