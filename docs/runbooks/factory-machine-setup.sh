@@ -7,7 +7,8 @@
 #   1. settings.json  permissions: swap the blanket gh pr merge/ready + workflow-run denies for
 #                     narrow ones; allow the factory's own gh commands (no git push allow).
 #   2. settings.json  autoMode.soft_deny: carve the factory out of the "never merge" rule.
-#   3. settings.json  sandbox.filesystem.allowWrite: git worktree metadata under ~/Development.
+#   3. settings.json  sandbox.filesystem.allowWrite: remove the worktree-metadata grant an earlier
+#                     version added (the sandbox ignores it; the harness creates item worktrees).
 #   4. autonomy_guard.py: exempt ONLY a standalone, unquoted `gh pr merge|ready factory/<name>`
 #                     with whitelisted flags and an optional --match-head-commit <40-hex>
 #                     (same whitelist as forge/lib/guardrules.sh _forge_is_factory_merge).
@@ -130,7 +131,9 @@ jq --arg old "$OLD_SOFT" --arg new "$NEW_SOFT" --argjson allowMerge "$ALLOW_MERG
        "Bash(gh label create *)", "Bash(gh pr comment factory/*)"] | unique)
   # an earlier version wrote the exception sentence with --squash; replace it as well
   | if .autoMode.soft_deny then .autoMode.soft_deny |= map(if . == $old or (startswith($old) and test("Exception \\(Andy, 2026-11-19\\)")) then $new else . end) else . end
-  | .sandbox.filesystem.allowWrite |= (. + ["~/Development/**/.git/worktrees"] | unique)
+  # An earlier version granted sandbox writes to .git/worktrees; the sandbox ignores that grant
+  # (the harness keeps .git/worktrees read-only apart from its own worktrees), so take it out.
+  | if .sandbox.filesystem.allowWrite then .sandbox.filesystem.allowWrite -= ["~/Development/**/.git/worktrees"] else . end
 ' "$S" > "$tmp" && mv "$tmp" "$S"
 echo "settings.json updated; factory soft_deny sentences: $(jq '[(.autoMode.soft_deny // [])[] | select(test("factory"))] | length' "$S")"
 

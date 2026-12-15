@@ -42,3 +42,11 @@ assert_eq "" "$(grep -n 'echo \$LINEAR_API_KEY\|printenv LINEAR' forge/skills/fa
 view_ln="$(grep -n 'node <cli> view' forge/skills/factory/SKILL.md | head -1 | cut -d: -f1)"
 trust_ln="$(grep -n 'node <cli> trusted' forge/skills/factory/SKILL.md | head -1 | cut -d: -f1)"
 assert_eq "1" "$([ -n "$view_ln" ] && [ -n "$trust_ln" ] && [ "$view_ln" -lt "$trust_ln" ] && echo 1 || echo 0)" "factory skill runs linear.mjs view before linear.mjs trusted"
+# Sandbox: .git/worktrees is read-only apart from harness-created worktrees, so the skill must
+# not run `git worktree add`, and the setup script's allowWrite grant for it does nothing.
+assert_eq "" "$(grep -n 'git worktree add' forge/skills/factory/SKILL.md)" "factory skill never runs git worktree add (denied in the Bash sandbox)"
+assert_contains "$S" 'isolation: "worktree"' "factory skill creates item worktrees through the harness"
+assert_contains "$S" "commit --allow-empty" "factory skill seeds the item branch so the harness keeps the worktree"
+assert_contains "$S" "git worktree prune" "factory skill hands a sandbox-refused worktree removal to the user"
+assert_eq "" "$(grep -n 'adds .*git/worktrees' docs/runbooks/factory-rollout.md)" "factory rollout no longer describes a sandbox grant for .git/worktrees"
+assert_eq "" "$(grep -n 'turned back on' README.md)" "README does not describe the Bash sandbox as off by default"

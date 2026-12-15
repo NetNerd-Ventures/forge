@@ -1,5 +1,12 @@
 # Session Log
 
+## 2026-12-14 — Claude Code (Fable 5.2) — `worktree-fix+factory-sandbox` (draft PR)
+
+- Andy's brief: make a first `/factory` run work with the Bash sandbox on. Reproduced the `git worktree add` refusal; the `.git/worktrees` sandbox grant does nothing. Item worktrees now come from an agent with `isolation: "worktree"` plus an empty seed commit; cleanup finds them by `factory/*` branch and hands refused removals to the user. ADR `2026-12-14-factory-harness-worktrees`.
+- `linear.mjs` re-runs itself with `NODE_USE_ENV_PROXY=1` behind a proxy (test with a stub proxy). README sandbox sentence corrected.
+- `make verify` cannot pass in the sandbox: 102 assertions fail on `main` too (bare `mktemp`, literal `/tmp`). CI is the gate.
+- Next: live `/factory` smoke on `factory-sandbox` with the sandbox on; decide whether to fix the `mktemp` calls.
+
 ## 2026-12-09 — Claude Code (Opus 5.5) — `fix/deploy-readiness`
 
 - Released forge 2.0.0 (tag `v2.0.0`, GitHub release); opened agent-config draft PR #2 for the `/wrap` removal.

@@ -9,6 +9,8 @@
 //                   prefix). Read from the environment only; never printed.
 //   LINEAR_API_URL  optional endpoint override (default https://api.linear.app/graphql);
 //                   used by tests to point at a stub server.
+//   HTTPS_PROXY / HTTP_PROXY  honoured (the script re-runs itself with NODE_USE_ENV_PROXY=1),
+//                   so it works inside the Claude Code Bash sandbox. Needs Node >= 22.21.
 //
 // Exit codes: 0 ok, 1 API or usage error, 2 LINEAR_API_KEY not set.
 //
@@ -40,6 +42,7 @@
 // Every request carries a named GraphQL operation (operationName) so the test
 // stub can route on it.
 import { parseArgs } from 'node:util'
+import { spawnSync } from 'node:child_process'
 import { lstat, readFile } from 'node:fs/promises'
 
 class UsageError extends Error {}
@@ -226,7 +229,16 @@ const commands = {
   },
 }
 
+const proxied = () => ['HTTPS_PROXY', 'https_proxy', 'HTTP_PROXY', 'http_proxy'].some(k => process.env[k])
+
 async function main() {
+  // Node's fetch uses HTTP(S)_PROXY only when NODE_USE_ENV_PROXY is set at startup (Node >= 22.21).
+  // The Claude Code Bash sandbox routes egress through such a proxy, so run once more with it set.
+  if (proxied() && !process.env.NODE_USE_ENV_PROXY) {
+    const r = spawnSync(process.execPath, process.argv.slice(1),
+      { stdio: 'inherit', env: { ...process.env, NODE_USE_ENV_PROXY: '1', NODE_NO_WARNINGS: '1' } })
+    process.exit(r.status ?? 1)
+  }
   const { positionals, values } = parseArgs({ allowPositionals: true, strict: true, options: {
     team: { type: 'string' }, title: { type: 'string' }, 'body-file': { type: 'string' },
     add: { type: 'string' }, remove: { type: 'string' }, label: { type: 'string' } } })
@@ -241,6 +253,7 @@ async function main() {
 }
 
 main().catch(e => {
-  process.stderr.write(`linear: ${e.message}\n`)
+  const hint = e.message === 'fetch failed' && proxied() ? ' (a proxy is set: needs Node >= 22.21, and api.linear.app allowed in the sandbox network settings)' : ''
+  process.stderr.write(`linear: ${e.message}${hint}\n`)
   process.exit(1)
 })

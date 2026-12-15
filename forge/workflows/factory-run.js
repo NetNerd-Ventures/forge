@@ -133,7 +133,7 @@ async function runItem(it) {
   }
   // Per item and step, so parallel items never share a body file; beside the (validated) worktree,
   // not in shared /tmp, so another user cannot pre-create or symlink the path.
-  // Named after the worktree (<repo>-factory-<N>), so two repos' issue #12 never share a file.
+  // Named after the worktree (harness: <repo>/.claude/worktrees/agent-<id>), so no two items share a file.
   const file = step => `${it.worktree.replace(/\/[^/]*$/, '')}/.factory-bodies/${it.worktree.split('/').pop()}-${step}.md`
   // Labels are one at a time: add the new one, remove the previous one, post a stage comment.
   const labelAction = (step, label) => {

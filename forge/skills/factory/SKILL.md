@@ -48,7 +48,7 @@ Linear mode: one `node <cli> ensure-labels --team <TEAM> <the 12 names listed be
 
 ## 5. Items
 
-Linear mode: for feature text, Write the text to `$HOME/worktrees/.factory-bodies/<repo-name>-create-<n>.md` (expand `$HOME` to an absolute path for the Write tool and the `--body-file` argument), then run `node <cli> create --team <TEAM> --title <short title> --body-file <path>` and use the returned id. For an existing issue:
+Linear mode: for feature text, Write the text to `<main checkout>/.claude/worktrees/.factory-bodies/create-<n>.md` (an absolute path, for the Write tool and the `--body-file` argument), then run `node <cli> create --team <TEAM> --title <short title> --body-file <path>` and use the returned id. For an existing issue:
 
 1. Run `node <cli> view <ID>` first and take `title` and `body` only from that output.
 2. Only then run `node <cli> trusted <ID>`: any edit made before `view` is in the history `trusted` inspects, and later edits never reach the agents.
@@ -63,10 +63,10 @@ Per item:
 
 - `slug`: lowercase the title, turn every run of non-`[a-z0-9]` into `-`, cut to 40 chars, trim leading/trailing `-`. If empty, use `item`.
 - `branch` = `factory/<issue>-<slug>` (Linear: `factory/<id>-<slug>`, e.g. `factory/eng-123-<slug>`).
-- `worktree` = `$HOME/worktrees/<repo-name>-factory-<issue>` (Linear: `-factory-<id>`), expanded to an absolute path (no `~`, no `..`).
-- Run `git fetch origin <base>`, then `git worktree add --no-track -b <branch> <worktree> origin/<base>` (`--no-track`: tracking would write `.git/config`, which the sandbox protects).
-
-If a branch or worktree already exists, stop that item and report it. Do not reuse or delete it.
+- If `git branch --list <branch>` prints the branch, stop that item and report it. Do not reuse or delete it.
+- Run `git fetch origin <base>`.
+- The harness creates the worktree: the Bash sandbox keeps `.git/worktrees` read-only apart from worktrees the session's harness made, so a manual worktree add is refused there. Start one Agent with `isolation: "worktree"` (the `ops` model from `stages/models.json` is enough) and this prompt, values filled in: "Run exactly these, each as its own Bash call in your starting directory, and nothing else: `git checkout --no-track -b <branch> origin/<base>`, then `git commit --allow-empty -m "chore(factory): start <ref>"`, then `pwd`. Return only what `pwd` printed, or the failing command and its output." `<ref>` is `#<issue>` or the Linear id. `--no-track`: tracking would write `.git/config`, which the sandbox protects. The empty commit is required: the harness deletes an agent's worktree that has no changes when the agent ends.
+- Run `git worktree list --porcelain`. `worktree` = the `worktree <path>` of the entry whose next lines include `branch refs/heads/<branch>` (an absolute path under `<repo>/.claude/worktrees/`; take it from this output, not from the agent's reply). No such entry: stop that item and report the agent's reply verbatim.
 
 ## 6. Run
 
@@ -87,7 +87,7 @@ args = { repo: nameWithOwner, base, pipeline: true|false, openPr: "push"|"gh",
 
 ## 7. Report
 
-Relay the returned per-item table (issue, final label, PR URL, rounds, reason) unchanged. A `factory:approved-merge` item means the merge was refused and the PR is left for a human; say so. `factory:needs-human` and `factory:blocked` items keep their worktree; an auto-merge attempt removes it before merging, so `factory:approved-merge` items usually have none.
+Relay the returned per-item table (issue, final label, PR URL, rounds, reason) unchanged. A `factory:approved-merge` item means the merge was refused and the PR is left for a human; say so. `factory:needs-human` and `factory:blocked` items keep their worktree; an auto-merge attempt removes it before merging, so `factory:approved-merge` items usually have none. With the Bash sandbox on that removal is refused (`Operation not permitted` under `.git/worktrees`) and the reason says `cleanup failed: worktree`: the item is still merged; give the user the "Removal refused" commands from `cleanup`.
 
 ## `status`
 
@@ -95,7 +95,7 @@ Run steps 1–2a, then: Linear mode runs `node <cli> list --team <TEAM> --label 
 
 ## `cleanup`
 
-Run steps 1–2a, then run `git worktree list --porcelain`. Each entry is a `worktree <path>` line followed by a `branch refs/heads/<branch>` line. Take the entries whose path is `$HOME/worktrees/<repo-name>-factory-<N>`; `N` is the issue number. Linear mode: `N` is the id taken from the worktree name `<repo-name>-factory-<id>`, upper-cased. Read state and labels from `node <cli> view <ID>` (`state`, `labels`) instead of the two `gh issue view` bullets below, and use those `view` labels for the `factory:rejected` check and the previous-label step; PR state still comes from `gh pr list`. Relabel with `node <cli> label <ID> --add factory:merged --remove <previous>` (omit `--remove` if it already had `factory:merged`). When the PR is `MERGED` and `view` reports `state` `OPEN`, then run `node <cli> close <ID>` as a standalone command after relabelling.
+Run steps 1–2a, then run `git worktree list --porcelain`. Each entry is a `worktree <path>` line followed by a `branch refs/heads/<branch>` line. Take the entries whose branch is `factory/<N>-<slug>`, wherever the path is (harness worktrees are `<repo>/.claude/worktrees/agent-…`; older ones `$HOME/worktrees/<repo-name>-factory-<N>`); `N` is the issue number, the digits after `factory/`. Linear mode: the branch is `factory/<id>-<slug>` and `N` is `<id>` (`^[a-z][a-z0-9]*-[0-9]+`) upper-cased. Read state and labels from `node <cli> view <ID>` (`state`, `labels`) instead of the two `gh issue view` bullets below, and use those `view` labels for the `factory:rejected` check and the previous-label step; PR state still comes from `gh pr list`. Relabel with `node <cli> label <ID> --add factory:merged --remove <previous>` (omit `--remove` if it already had `factory:merged`). When the PR is `MERGED` and `view` reports `state` `OPEN`, then run `node <cli> close <ID>` as a standalone command after relabelling.
 
 For each, run (each standalone):
 
@@ -109,5 +109,7 @@ Otherwise, if the PR is `MERGED`:
 
 1. `git worktree remove <path>`.
 2. `gh issue edit <N> --add-label factory:merged`, then, in a separate command, `gh issue edit <N> --remove-label <previous>` for the other `factory:*` label it carried (skip if it already had `factory:merged`).
+
+Removal refused: with the Bash sandbox on, `git worktree remove` fails with `Operation not permitted` (the sandbox keeps `.git/worktrees` read-only), also on an entry marked `prunable`. Do not retry or work around it. Still do the relabel step, then list for the user the commands to run in their own terminal from the main checkout: `git worktree remove <path>` per entry, then `git worktree prune`.
 
 Do not run `git branch -D`. The merge's `--delete-branch` already removed the remote branch; leave any local branch for the user. Leave every other worktree (PR open, closed unmerged, or missing, even when the issue is closed) for the user.
