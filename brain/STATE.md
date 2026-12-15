@@ -3,8 +3,8 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-09 by Copilot (feat/vault-plugin-split)
-**Last pruned:** 2026-12-09
+**Last updated:** 2026-12-14 by Claude Code (worktree-fix+factory-sandbox)
+**Last pruned:** 2026-12-14
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
@@ -15,11 +15,13 @@ Plugin `forge` **v2.0.0** and `forge-vault` **v1.0.0** on `main` (`5991e3f`, tag
 source, not a generated forge project: no `.forge/config.json`, hooks no-op. **Forge CI is
 wired**: `gates.yml` + dispatch-only `open-pr.yml` calling `NetNerd-Ventures/forge-ci@v1`,
 `auto-merge: false`, no cross-model-review. ADRs in `brain/Decisions/` (statusline installed
-to a stable path; factory auto-merge guard exception). `AGENTS.md` is the canonical agent
+to a stable path; factory auto-merge guard exception; harness-created factory worktrees). `AGENTS.md` is the canonical agent
 context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
+- **Branch `worktree-fix+factory-sandbox` (draft PR): `/factory` with the Bash sandbox on.** Item worktrees are created by an isolated agent (the sandbox refuses `git worktree add`; the `.git/worktrees` grant in `factory-machine-setup.sh` did nothing and is removed), `linear.mjs` uses the sandbox proxy. ADR `2026-12-14-factory-harness-worktrees`. **Open:** live `/factory` smoke on `factory-sandbox` with the sandbox on (later agents committing into the item worktree is unverified); worktree removal is refused in the sandbox, so the user runs it; `EnterWorktree` could replace the empty seed commit if it works from a main checkout.
+- **The test suite fails inside the Bash sandbox on `main` (102 assertions, found 2026-12-14):** shipped scripts call bare `mktemp` (`forge/lib/config.sh`, `forge/scripts/scaffold.sh`, `render-callers.sh`, `forge/lib/forgeci-cache.sh`, `forge/statusline/install.sh`, `forge-vault/scripts/vault-bootstrap.sh`), which ignores `TMPDIR` on macOS, and three tests write to literal `/tmp`. The same scripts would fail for a user in a sandboxed session. Not fixed.
 - **Branch `fix/deploy-readiness`:** `factory-machine-setup.sh` no longer requires Andy's autonomy guard or a global `CLAUDE.md` and tolerates a `settings.json` without the keys it edits (`test/test_factory_setup.sh`), so another machine or organization can set up `/factory`. Open before outside use: a clean install on a machine that is not Andy's (`/forge-init` in another org through first CI).
 - **forge 2.0.0 + forge-vault 1.0.0 shipped (PR #19, `5991e3f`, tag `v2.0.0`):** vault layer split into `forge-vault`. Per machine: `/plugin install forge-vault@netnerd-forge` where the vault is wanted, re-run `forge/statusline/install.sh`. The `/wrap` requirement removal is in agent-config draft PR #2 (not merged). Spec `docs/specs/2026-12-09-vault-plugin-split-design.md`, plan `docs/plans/completed/2026-12-09-vault-plugin-split.md`.
 - **forge 1.8.1 shipped (PR #18, `8e6337c`, tag `v1.8.1`):** includes GNU stat support, the README refresh, the docs-check fix, and concurrent Linear items; update each machine.

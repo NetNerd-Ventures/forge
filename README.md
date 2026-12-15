@@ -101,8 +101,8 @@ Then `/factory ENG-123`, `/factory 123`, a Linear issue URL or quoted feature te
 issue first) all work, with the same `factory:*` labels and stage comments, and `Fixes ENG-123` in the
 PR body. Give several at once (`/factory ENG-1 ENG-2`) and they run concurrently, one worktree and
 branch each; one item blocking does not stop the others. The machine needs the `LINEAR_API_KEY` environment variable (a Linear personal API key; set
-it in your shell profile, never in a repo). `forge/scripts/linear.mjs` is the client; if the Bash
-sandbox is turned back on, allow `api.linear.app`. An issue is trusted only if its creator is an
+it in your shell profile, never in a repo). `forge/scripts/linear.mjs` is the client; the Bash
+sandbox is on by default, so add `api.linear.app` to `sandbox.network.allowedDomains`. An issue is trusted only if its creator is an
 active, non-guest member of the configured team (not an app account), it was not created by a bot,
 integration or external user, and every description or title edit was made by such a member and not
 by a bot; otherwise the item is skipped (`--force` overrides the skip).

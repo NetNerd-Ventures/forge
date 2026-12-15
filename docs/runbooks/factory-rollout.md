@@ -35,10 +35,6 @@ It is idempotent and backs up every file it touches. It:
   goes through auto mode's normal judgment, the forge guard still blocks force pushes, and the
   base branch's ruleset (deletion, non-fast-forward, PR required) is the server-side backstop.
   If auto mode refuses the push, the item stops at `factory:blocked` with the denial;
-- adds `~/Development/**/.git/worktrees` to the sandbox's writable paths so the factory can
-  create item worktrees. Tradeoff: sandboxed commands can then write any repo's worktree
-  metadata (including per-worktree config) under `~/Development`; narrow the glob to the repos
-  you run `/factory` on if that matters on a machine;
 - adds the factory exception to the `autoMode.soft_deny` "never merge" rule, if that rule exists;
 - if a separate autonomy guard is installed (`FACTORY_GUARD`, default
   `~/.config/agentic-guardrails/autonomy_guard.py`), patches it to allow only a standalone, unquoted
@@ -70,10 +66,9 @@ merge exception, so it denies every factory commit and merge. The smoke run hit 
 | forge-ci ruleset on the base branch | Without required checks the item stops at `factory:needs-human` | `gh api repos/<owner>/<repo>/rulesets --jq '.[].name'`; else run forge-ci `scripts/apply-rulesets.sh` (private repos: `--no-merge-queue`) |
 | Ruleset allows the merge method | forge-ci rulesets allow only `merge`, so the factory merges with `--merge` | Nothing to do on forge-ci rulesets |
 | Non-Supabase repo | `gates.yml` fails migration drift without migrations | `has-migrations: false` in the `gates` caller |
-| Repo outside `~/Development` | The sandbox grant covers only `~/Development/**/.git/worktrees`; elsewhere `git worktree add` fails ("could not create directory of '.git/worktrees/...'") | Add `<repo>/.git/worktrees` to `sandbox.filesystem.allowWrite` in `~/.claude/settings.json` |
-| `~/worktrees` writable from the repo's session | Item checkouts and `.factory-bodies/` live under `~/worktrees/`; a session started in the repo's main checkout may not be allowed to write there | `~/worktrees` in `sandbox.filesystem.allowWrite` or `permissions.additionalDirectories`; check with a test write to a new file under `~/worktrees` before the first run |
 | Labels | Factory stages are tracked as `factory:*` labels | None: the skill creates them on first run |
-| Linear provider (optional) | A repo with `"factory": {"issues": {"provider": "linear", "team": "<KEY>"}}` in `.forge/config.json` needs `LINEAR_API_KEY` set in the session that runs `/factory` | Test only that it is non-empty, never print it; `node <plugin>/scripts/linear.mjs whoami` prints `{"ok":true}`. If the Bash sandbox is on, allow `api.linear.app` |
+| Linear provider (optional) | A repo with `"factory": {"issues": {"provider": "linear", "team": "<KEY>"}}` in `.forge/config.json` needs `LINEAR_API_KEY` set in the session that runs `/factory` | Test only that it is non-empty, never print it; `node <plugin>/scripts/linear.mjs whoami` prints `{"ok":true}`. The Bash sandbox is on by default: add `api.linear.app` to `sandbox.network.allowedDomains` in `~/.claude/settings.json` (the client picks up the sandbox proxy itself; Node >= 22.21) |
+| Item worktrees | The Bash sandbox keeps `.git/worktrees` read-only apart from worktrees the harness made, so the skill has an isolated agent create each item worktree under `<repo>/.claude/worktrees/`. No sandbox grant helps: `sandbox.filesystem.allowWrite` for `.git/worktrees` is ignored. Removing a worktree is refused the same way | After a merge or `/factory cleanup`, run the listed `git worktree remove <path>` and `git worktree prune` in your own terminal; gitignore `.claude/worktrees/` (forge projects already do). The main checkout's path may only contain letters, digits, `/`, `.`, `_` and `-` |
 
 Two-tier repos: the factory targets the integration branch, whose ruleset still requires an
 approval, so the factory's merge is refused and the item ends at `factory:approved-merge` for a

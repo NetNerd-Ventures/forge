@@ -15,6 +15,7 @@ Execute in order with `/plan-execute`. Each phase ends with something runnable.
 | Factory-Linear | `2026-12-03-factory-linear-provider.md` | `/factory` Linear issue provider, forge 1.5.0 (Tasks 1-6 done; live Linear smoke pending) |
 | Any-org | `2026-12-08-any-org-pipeline.md` | forge pipeline in any GitHub org (fsmgmt first), onboarding runbook, forge 1.6.0. Needs forge-ci public first |
 | Vault split | `completed/2026-12-09-vault-plugin-split.md` | Obsidian vault layer moves to the `forge-vault` plugin; forge 2.0.0 works without a vault |
+| Factory sandbox | `completed/2026-12-14-factory-sandbox.md` | `/factory` with the Bash sandbox on: harness-created item worktrees, Linear client through the sandbox proxy |
 
 Spec: `docs/specs/2026-09-05-forge-design.md`
 CI spec: `docs/specs/2026-09-18-forge-ci-pipeline-design.md`

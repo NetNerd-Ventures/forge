@@ -3,6 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import net from 'node:net'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
@@ -53,6 +54,42 @@ test('whoami succeeds against the stub', async () => {
     assert.equal(s.requests[0].body.operationName, 'Viewer')
     noLeak(r)
   } finally { s.close() }
+})
+
+// The Bash sandbox routes egress through HTTP(S)_PROXY, which Node's fetch ignores by default.
+test('requests go through the proxy named in the environment', async () => {
+  const s = await stub({ Viewer: () => ({ data: { viewer: { id: 'u1' } } }) })
+  const seen = []
+  const proxy = http.createServer((req, res) => {
+    seen.push(req.url)
+    req.pipe(http.request(s.url, { method: req.method, headers: req.headers }, up => {
+      res.writeHead(up.statusCode, up.headers)
+      up.pipe(res)
+    }))
+  })
+  proxy.on('connect', (req, sock, head) => {
+    seen.push(req.url)
+    const up = net.connect(new URL(s.url).port, '127.0.0.1', () => {
+      sock.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+      up.write(head)
+      up.pipe(sock)
+      sock.pipe(up)
+    })
+    up.on('error', () => sock.destroy())
+    sock.on('error', () => up.destroy())
+  })
+  await new Promise(r => proxy.listen(0, '127.0.0.1', r))
+  try {
+    // linear.invalid never resolves, so the call can only succeed through the proxy.
+    const r = await cli(['whoami'], { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: 'http://linear.invalid/graphql',
+      HTTP_PROXY: `http://127.0.0.1:${proxy.address().port}` } })
+    assert.equal(r.code, 0, r.stderr)
+    assert.deepEqual(JSON.parse(r.stdout), { ok: true })
+    assert.equal(r.stderr, '')
+    assert.match(seen[0], /linear\.invalid/)
+    assert.equal(s.requests[0].headers.authorization, KEY)
+    noLeak(r)
+  } finally { proxy.closeAllConnections(); proxy.close(); s.close() }
 })
 
 test('missing key exits 2', async () => {
