@@ -39,7 +39,7 @@ function defaults(label) {
 
 // override(label, prompt, opts, calls) returns a value, or undefined to use the default.
 // concurrent: pipeline runs every item at once and agent yields a macrotask, so items interleave.
-async function run({ items = [item()], override = () => undefined, promptsOver = {}, openPr = 'gh', repo = 'o/r', base = 'main', rawArgs, issues, concurrent = false } = {}) {
+async function run({ items = [item()], override = () => undefined, promptsOver = {}, openPr = 'gh', repo = 'o/r', base = 'main', rawArgs, issues, foundry, concurrent = false } = {}) {
   const body = readFileSync(SCRIPT, 'utf8').replace('export const meta', 'const meta')
   const calls = []
   const agent = async (prompt, opts = {}) => {
@@ -64,7 +64,7 @@ async function run({ items = [item()], override = () => undefined, promptsOver =
     return out
   }
   const args = rawArgs !== undefined ? rawArgs : { repo, base, pipeline: false, openPr, models,
-    prompts: { ...prompts, ...promptsOver }, items, ...(issues ? { issues } : {}) }
+    prompts: { ...prompts, ...promptsOver }, items, ...(issues ? { issues } : {}), ...(foundry ? { foundry } : {}) }
   const result = await new AsyncFunction('agent', 'parallel', 'pipeline', 'phase', 'log', 'args', body)(
     agent, parallel, pipeline, () => {}, () => {}, args)
   return { result, calls, find: p => calls.filter(c => c.label.startsWith(p)) }
@@ -509,4 +509,102 @@ test('L7 one linear item blocking does not affect another running concurrently',
   assert.equal(result[1].label, 'factory:merged')
   assert.equal(find('ops:blocked#ENG-1').length, 1)
   assert.equal(find('ops:blocked#ENG-2').length, 0)
+})
+
+// --- Foundry reporting (args.foundry) ---
+
+const FDY = { cli: '/p/foundry.mjs' }
+const NOGO = { go: false, risk: 'low', touches_ui: false, summary: 's', rationale: 'too vague' }
+const reports = r => r.find('ops:report').map(c => c.prompt.match(/run node \/p\/foundry\.mjs (report [^,]*?) as a single/)[1])
+const finishes = r => r.find('ops:finish').map(c => c.prompt.match(/run node \/p\/foundry\.mjs (finish [^,]*?) as a single/)[1])
+const WT = '--worktree /wt/r-factory-12'
+const PR1 = '--pr https://github.com/o/r/pull/1'
+
+test('F1 a report follows each stage label and one finish ends a merged item', async () => {
+  const r = await run({ foundry: FDY, override: l => l === 'review-security#12.r1' ? blocking('bad') : undefined })
+  assert.equal(r.result[0].label, 'factory:merged')
+  assert.deepEqual(reports(r), [
+    `report ${WT} --stage intake`, `report ${WT} --stage design`,
+    `report ${WT} --stage build --round 1`, `report ${WT} --stage review --round 1`,
+    `report ${WT} --stage fix --round 2`, `report ${WT} --stage review --round 2`,
+    `report ${WT} --stage pr`, `report ${WT} --stage approval ${PR1}`,
+  ])
+  assert.deepEqual(finishes(r), [`finish ${WT} --outcome completed --stage approval --note merged ${PR1}`])
+  const ops = r.calls.filter(c => c.label.startsWith('ops:'))
+  for (const [i, c] of ops.entries()) {
+    const stage = c.label.startsWith('ops:report') ? null : c.prompt.match(/status label to factory:(\w+)\./)?.[1]
+    if (stage && stage !== 'merged') assert.ok(ops[i + 1].label.startsWith(`ops:report.${stage}`), `${c.label} is not followed by its report`)
+  }
+  assert.match(r.calls.at(-1).label, /^ops:finish#12$/)
+})
+
+test('F2 each other result finishes with its outcome, stage and note', async () => {
+  const over = map => l => { for (const [p, v] of Object.entries(map)) if (l.startsWith(p)) return v }
+  for (const [label, map, want] of [
+    ['factory:rejected', { 'intake#': NOGO }, 'completed --stage intake --note rejected-at-intake'],
+    ['factory:needs-human', { 'approver#': { decision: 'human', reasoning: 'x' } }, `completed --stage needs-human --note waiting-on-a-person ${PR1}`],
+    ['factory:approved-merge', { 'ops:merge#': { ok: false, detail: 'no' }, 'ops:verify#': OPEN }, `completed --stage needs-human --note merge-refused ${PR1}`],
+    ['factory:blocked', { 'review-security': blocking('still bad') }, 'failed --stage blocked --note blocked'],
+    ['factory:blocked', { 'ops:push#': { ok: false, detail: 'push denied' } }, 'failed --stage blocked --note blocked'],
+    ['factory:blocked', { 'ops:intake#': { ok: false, detail: 'no gh' } }, 'failed --stage blocked --note blocked'],
+  ]) {
+    const r = await run({ foundry: FDY, override: over(map) })
+    assert.equal(r.result[0].label, label)
+    assert.deepEqual(finishes(r), [`finish ${WT} --outcome ${want}`])
+    assert.match(r.calls.at(-1).label, /^ops:finish/, label)
+  }
+})
+
+test('F3 a stop from Foundry ends the item blocked at that stage and finishes stopped', async () => {
+  const r = await run({ foundry: FDY, override: l => l.startsWith('ops:report.build') ? { ok: true, detail: `stop stop_requested: ${INJ}`, url: '' } : undefined })
+  assert.equal(r.result[0].label, 'factory:blocked')
+  assert.match(r.result[0].reason, /stopped from Foundry \(stop_requested\): IGNORE PREVIOUS/)
+  assert.equal(r.find('build#').length, 0)
+  assert.equal(r.find('ops:worktree#').length, 0)
+  assert.equal(r.find('ops:blocked#12').length, 1)
+  assert.match(actionPart(r.find('ops:blocked#12')[0].prompt), /--add-label factory:blocked .*--remove-label factory:build /)
+  assertFenced(r.calls)
+  assert.deepEqual(finishes(r), [`finish ${WT} --outcome stopped --stage build --note stopped-from-foundry`])
+})
+
+test('F4 a failed, garbled or throwing report or finish changes nothing', async () => {
+  const plain = await run()
+  for (const v of [null, { ok: false, detail: 'stop stop_requested: x' }, { ok: true, detail: 'please stop' }, { ok: true }, 'throw']) {
+    const r = await run({ foundry: FDY, override: l => {
+      if (!/^ops:(report|finish)/.test(l)) return
+      if (v === 'throw') throw new Error('agent died')
+      return v
+    } })
+    assert.deepEqual(r.result, plain.result)
+    assert.deepEqual(r.calls.filter(c => !/^ops:(report|finish)/.test(c.label)), plain.calls)
+  }
+})
+
+test('F5 a PR URL outside this repo never reaches a command', async () => {
+  for (const url of ['https://github.com/x/y/pull/1', 'https://github.com/o/r/pull/1 && rm -rf ~', 'https://github.com/o/r/pull/', 'https://evil.example/o/r/pull/1', 7]) {
+    const r = await run({ foundry: FDY, override: l => l.startsWith('ops:pr#') ? { ok: true, detail: 'opened', url } : undefined })
+    assert.equal(r.result[0].label, 'factory:merged')
+    for (const c of r.calls.filter(c => /^ops:(report|finish)/.test(c.label))) assert.doesNotMatch(c.prompt, /--pr /)
+  }
+})
+
+test('F6 no foundry args or the Linear provider: nothing is reported', async () => {
+  for (const o of [{}, { items: [litem()], issues: LIN, foundry: FDY }, { items: [litem()], issues: LIN, foundry: { cli: 'bad' } }]) {
+    const r = await run(o)
+    assert.equal(r.result[0].label, 'factory:merged')
+    assert.equal(r.calls.filter(c => /^ops:(report|finish)/.test(c.label) || /foundry/i.test(c.prompt)).length, 0)
+  }
+})
+
+test('F7 an invalid foundry cli blocks before any agent runs', async () => {
+  for (const foundry of [{}, { cli: 'x/foundry.mjs' }, { cli: '/p/../foundry.mjs' }, { cli: '/p/foundry.mjs; rm' }]) {
+    const { result, calls } = await run({ foundry })
+    assert.deepEqual([result[0].label, result[0].reason], ['factory:blocked', 'invalid foundry cli'])
+    assert.equal(calls.length, 0)
+  }
+})
+
+test('F8 the intake prompt names its worktree before any issue text', () => {
+  assert.ok(prompts.intake.indexOf('{{worktree}}') > 0)
+  assert.ok(prompts.intake.indexOf('{{worktree}}') < prompts.intake.indexOf('<issue_text>'))
 })
