@@ -41,7 +41,7 @@ assert_contains "$S" "run concurrently" "factory skill runs several Linear items
 assert_contains "$(cat README.md)" "/factory ENG-1 ENG-2" "README shows a multi-id Linear example"
 # shellcheck disable=SC2016
 assert_eq "" "$(grep -n 'echo \$LINEAR_API_KEY\|printenv LINEAR' forge/skills/factory/SKILL.md)" "factory skill never prints the Linear key"
-for k in "factory.foundry.url" "FOUNDRY_REPORTING_TOKEN" "node <fcli> whoami" "node <fcli> start" "node <fcli> finish" "foundry: {cli"; do
+for k in "factory.foundry.url" "FOUNDRY_URL" "FOUNDRY_REPORTING_TOKEN" "node <fcli> whoami" "node <fcli> start" "node <fcli> finish" "foundry: {cli"; do
   assert_contains "$S" "$k" "factory skill covers Foundry reporting: $k"
 done
 # shellcheck disable=SC2016

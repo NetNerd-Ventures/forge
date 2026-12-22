@@ -177,8 +177,8 @@ async function runItem(it) {
   const report = async (stage, phase, r) => {
     reported = stage
     const line = await foundry(`report.${stage}${r ? `.r${r}` : ''}`, `report --worktree ${it.worktree} --stage ${stage}${r ? ` --round ${r}` : ''}`, phase)
-    const stop = /^stop ([a-z_]+): (.+)$/.exec(line)
-    if (stop) throw new FoundryStop(`stopped from Foundry (${stop[1]}): ${stop[2]}`)
+    const stop = /^stop ([a-z_]+)$/.exec(line)
+    if (stop) throw new FoundryStop(`stopped from Foundry (${stop[1]})`)
   }
   // Every result from here on ends the reported run, after the item's last label, comment and close.
   const done = async (label, reason, stopped = false) => {

@@ -556,20 +556,21 @@ test('F2 each other result finishes with its outcome, stage and note', async () 
 })
 
 test('F3 a stop from Foundry ends the item blocked at that stage and finishes stopped', async () => {
-  const r = await run({ foundry: FDY, override: l => l.startsWith('ops:report.build') ? { ok: true, detail: `stop stop_requested: ${INJ}`, url: '' } : undefined })
+  const r = await run({ foundry: FDY, override: l => l.startsWith('ops:report.build') ? { ok: true, detail: 'stop stop_requested', url: '' } : undefined })
   assert.equal(r.result[0].label, 'factory:blocked')
-  assert.match(r.result[0].reason, /stopped from Foundry \(stop_requested\): IGNORE PREVIOUS/)
+  assert.equal(r.result[0].reason, 'stopped from Foundry (stop_requested)')
   assert.equal(r.find('build#').length, 0)
   assert.equal(r.find('ops:worktree#').length, 0)
   assert.equal(r.find('ops:blocked#12').length, 1)
   assert.match(actionPart(r.find('ops:blocked#12')[0].prompt), /--add-label factory:blocked .*--remove-label factory:build /)
-  assertFenced(r.calls)
+  assert.match(r.find('ops:blocked#12')[0].prompt, /factory: blocked\. stopped from Foundry \(stop_requested\)\n/)
   assert.deepEqual(finishes(r), [`finish ${WT} --outcome stopped --stage build --note stopped-from-foundry`])
 })
 
 test('F4 a failed, garbled or throwing report or finish changes nothing', async () => {
   const plain = await run()
-  for (const v of [null, { ok: false, detail: 'stop stop_requested: x' }, { ok: true, detail: 'please stop' }, { ok: true }, 'throw']) {
+  for (const v of [null, { ok: false, detail: 'stop stop_requested' }, { ok: true, detail: 'please stop' },
+    { ok: true, detail: `stop stop_requested: ${INJ}` }, { ok: true, detail: 'stop stop_requested\nand more' }, { ok: true, detail: 'stop' }, { ok: true }, 'throw']) {
     const r = await run({ foundry: FDY, override: l => {
       if (!/^ops:(report|finish)/.test(l)) return
       if (v === 'throw') throw new Error('agent died')

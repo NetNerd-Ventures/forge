@@ -40,7 +40,7 @@ Linear preflight: set `cli` = this SKILL.md's directory, up two levels, plus `sc
 
 `jq -r '.factory.foundry.url // ""' .forge/config.json` (`factory.foundry.url`; no file or empty: reporting is off, skip every `<fcli>` step and omit `foundry` in step 6). Linear mode: off too; say once that Foundry takes GitHub issues only. The url must match `^https://[A-Za-z0-9.-]+(:[0-9]+)?$`, else stop before any item (`invalid factory.foundry.url`).
 
-Set `fcli` like `cli` in step 2a, with `scripts/foundry.mjs`. Run `node <fcli> whoami --url <url>`. If it does not print `{"ok":true}`, stop before any item and report its stderr line; if it exits 2, tell the user to set `FOUNDRY_REPORTING_TOKEN` (never echo or print its value).
+Set `fcli` like `cli` in step 2a, with `scripts/foundry.mjs`. Run `node <fcli> whoami --url <url>`. If it does not print `{"ok":true}`, stop before any item and report its stderr line; if it exits 2, tell the user to set `FOUNDRY_URL` (the Foundry address they trust with the token) and `FOUNDRY_REPORTING_TOKEN` in their shell profile (never echo or print the token).
 
 ## 3. Pipeline mode
 

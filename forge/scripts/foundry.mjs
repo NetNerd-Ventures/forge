@@ -3,29 +3,33 @@
 //
 // Reports /factory runs to Foundry (Node 22, no dependencies). The contract is Foundry's
 // docs/claude-code-reporting.md; the design is docs/specs/2026-12-21-factory-foundry-reporting-design.md.
-// Prints one line on stdout; errors go to stderr as `foundry: <msg>`, token redacted.
+// Prints one line on stdout, in this file's own words: people type reasons into Foundry, and agents
+// read this output. Errors go to stderr as `foundry: <msg>`, token redacted.
 //
 // Env:
 //   FOUNDRY_REPORTING_TOKEN  required. Read from the environment only; never printed or stored.
+//   FOUNDRY_URL              required. The only address the token is ever sent to. The repo's config names
+//                            a url too, but only the developer decides where their token goes.
 //   FORGE_FACTORY_RUNS_DIR   test-only: where run state lives (default: .factory-runs beside the worktree).
 //   FORGE_FOUNDRY_RETRY_MS   test-only: replaces every retry and resend delay.
 //
-// Exit codes: 0 ok, 1 error, 2 FOUNDRY_REPORTING_TOKEN not set. `hook` always exits 0.
+// Exit codes: 0 ok, 1 error, 2 FOUNDRY_REPORTING_TOKEN or FOUNDRY_URL not set. `hook` always exits 0.
 //
 // Commands:
 //   whoami --url <url>   verify the token works -> {"ok":true}
 //   start --url <url> --repo <o/r> --issue <N> --worktree <abs> --branch <b> --base <base>
-//                        -> `go <run_url>` or `refused <code>: <reason>` (exit 0 for both)
+//                        -> `go <run_url>` or `refused <code>: <fixed text>` (exit 0 for both)
 //   report --worktree <abs> --stage <stage> [--round <n>] [--note <token>] [--pr <url>]
-//                        -> `continue`, `stop <code>: <reason>`, `ended`, or `off` (no run for this worktree)
+//                        -> `continue`, `stop <code>`, `ended`, or `off` (no run for this worktree)
 //   finish (as report) --outcome completed|failed|stopped   -> `finished <state>` or `off`
-//   hook                 hook JSON on stdin: records the agent's token usage, sends a due heartbeat
+//   hook                 hook JSON on stdin: records the agent's token usage, sends a due heartbeat,
+//                        and clears runs silent for 48 hours
 //
 // State, one writer per file: <name>.json (start, report, finish); <name>.beat, <name>.model and
 // <name>.usage/<agent_id>.json (hook; report also touches .beat). <name> is the worktree's basename.
 import { parseArgs, promisify } from 'node:util'
 import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, open, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import { homedir, hostname } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -39,8 +43,23 @@ const STAGES = {
 }
 const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$/
 const AGENT_RE = /^[A-Za-z0-9_-]+$/
+const RUN_URL_RE = /^https?:\/\/[A-Za-z0-9.:-]+\/[A-Za-z0-9/_-]+$/
+const OUTCOMES = ['completed', 'failed', 'stopped']
+const STOP_CODES = ['stop_requested', 'platform_stopped', 'kill_switch', 'project_paused', 'project_archived',
+  'repository_work_disabled', 'run_budget_exhausted', 'implausible_usage']
+const REFUSALS = {
+  unknown_repository: "The repository is not registered in the token's organization.",
+  platform_stopped: 'The platform operator stopped all work.',
+  kill_switch: "The organization's kill switch is on.",
+  project_paused: 'The project is paused.',
+  project_archived: 'The project is archived.',
+  repository_work_disabled: 'Work is turned off for this repository.',
+  budget_exhausted: "The project's or the organization's monthly budget is spent, or the per-run budget is zero.",
+  too_many_live_runs: 'The developer already has 10 live runs; finish one first.',
+}
 
 const TOKEN = process.env.FOUNDRY_REPORTING_TOKEN
+const TARGET = process.env.FOUNDRY_URL
 const redact = s => TOKEN ? s.replaceAll(TOKEN, '[redacted]') : s
 // Server text becomes one bounded printable line.
 const line = s => redact(String(s ?? '')).replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim().slice(0, 500)
@@ -57,7 +76,7 @@ const CHECKS = {
   branch: v => /^factory\/[a-z0-9-]+$/.test(v),
   base: v => /^[A-Za-z0-9._][A-Za-z0-9._/-]*$/.test(v) && !v.includes('..'),
   stage: v => Object.hasOwn(STAGES, v),
-  outcome: v => ['completed', 'failed', 'stopped'].includes(v),
+  outcome: v => OUTCOMES.includes(v),
   round: v => /^[1-9][0-9]?$/.test(v),
   note: v => /^[a-z0-9-]{1,60}$/.test(v),
   pr: v => /^https:\/\/github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/pull\/[1-9][0-9]{0,8}$/.test(v),
@@ -79,7 +98,6 @@ async function writeAtomic(path, text) {
   await writeFile(tmp, text, { mode: 0o600 })
   await rename(tmp, path)
 }
-// The url is where the token goes, so it is checked again on every read.
 async function readState(path) {
   try {
     const s = JSON.parse(await readFile(path, 'utf8'))
@@ -91,8 +109,9 @@ async function liveRun(worktree) {
   const s = await readState(pathOf(worktree, 'json'))
   return s?.run_id && s.worktree === worktree ? s : null
 }
-const removeState = worktree => Promise.all(['json', 'beat', 'model', 'usage']
-  .map(ext => rm(pathOf(worktree, ext), { recursive: true, force: true })))
+const removeFiles = prefix => Promise.all(['json', 'beat', 'model', 'usage']
+  .map(ext => rm(`${prefix}.${ext}`, { recursive: true, force: true })))
+const removeState = worktree => removeFiles(join(runsDir(worktree), basename(worktree)))
 async function touchBeat(worktree) {
   const path = pathOf(worktree, 'beat'), now = new Date()
   await writeFile(path, '', { mode: 0o600 })
@@ -101,15 +120,22 @@ async function touchBeat(worktree) {
 
 // --- requests ---
 
+function allow(url) {
+  if (url !== TARGET) throw new Error(`this repo reports to ${url} but FOUNDRY_URL is ${TARGET}; the token is only sent to FOUNDRY_URL`)
+}
+
 // Resolves to {status, data} for a 2xx or a 409 that says the run ended; throws for the rest.
-// `attempts` covers network errors, 5xx and a 409 about the key itself (our first try is still being
-// answered), always with the same key and body.
-async function request(url, { key, body, attempts = 3, timeout = 10000 } = {}) {
+// `attempts` covers network errors, 5xx and a 409 because our first try is still being answered,
+// always with the same key and body. The key ends in the body's hash: Foundry refuses a key it has
+// seen with another body.
+async function request(base, path, { key, body, attempts = 3, timeout = 10000 } = {}) {
+  allow(base)
   if (!/^[\x21-\x7e]+$/.test(TOKEN)) throw new Error('FOUNDRY_REPORTING_TOKEN is not a valid token')
+  if (body) key = `${key}-${createHash('sha256').update(body).digest('hex').slice(0, 16)}`
   for (let attempt = 1; ; attempt++) {
     let error
     try {
-      const res = await fetch(url, {
+      const res = await fetch(`${base}${API}${path}`, {
         method: body ? 'POST' : 'GET',
         headers: { authorization: `Bearer ${TOKEN}`, ...(body ? { 'content-type': 'application/json', 'idempotency-key': key } : {}) },
         body, redirect: 'manual', signal: AbortSignal.timeout(timeout),
@@ -121,8 +147,9 @@ async function request(url, { key, body, attempts = 3, timeout = 10000 } = {}) {
         if (!data || typeof data !== 'object') throw Object.assign(new Error('invalid JSON response'), { final: true })
         return { status: res.status, data }
       }
-      const busy = res.status === 409 && /idempotency key/i.test(data?.detail ?? '')
-      if (res.status === 409 && !busy) return { status: 409, data }
+      const conflict = res.status === 409 ? String(data?.detail ?? '') : ''
+      const busy = /still in progress/i.test(conflict)
+      if (res.status === 409 && !busy && !/different request/i.test(conflict)) return { status: 409, data }
       error = Object.assign(new Error(line(`HTTP ${res.status}${data?.detail ? `: ${data.detail}` : ''}`)),
         { final: res.status < 500 && !busy, status: res.status })
     } catch (e) {
@@ -190,7 +217,7 @@ async function send(s, kind, body, seq, options) {
     text = JSON.stringify({ sequence: seq, ...body })
   }
   await touchBeat(s.worktree)
-  return request(`${s.url}${API}/runs/${s.run_id}/${kind === 'finish' ? 'finish' : 'reports'}`,
+  return request(s.url, `/runs/${s.run_id}/${kind === 'finish' ? 'finish' : 'reports'}`,
     { key: `${kind}-${s.run_id}-${seq}`, body: text, ...options })
 }
 
@@ -199,6 +226,7 @@ async function send(s, kind, body, seq, options) {
 async function advance(o) {
   const s = await liveRun(o.worktree)
   if (!s) return null
+  allow(s.url)
   if (o.pr && !o.pr.startsWith(`https://github.com/${s.repo}/pull/`)) throw new Error('invalid --pr')
   s.stage = o.stage
   s.summary = `${STAGES[o.stage]}${o.round ? ` round ${o.round}` : ''}${o.note ? `: ${o.note.replaceAll('-', ' ')}` : ''}`
@@ -272,9 +300,20 @@ async function transcriptPath(input) {
   return null
 }
 
+// A session that died never finishes its run, and its files would start this hook on every tool call.
+// 48 hours, because a workflow can wait up to 24 for a usage limit to reset.
+async function clearDeadRuns() {
+  const age = path => stat(path).then(s => Date.now() - s.mtimeMs, () => Infinity)
+  for (const f of await readdir(runsDir())) {
+    const prefix = join(runsDir(), f.slice(0, -5))
+    if (f.endsWith('.json') && Math.min(await age(`${prefix}.json`), await age(`${prefix}.beat`)) > 48 * 3600 * 1000) await removeFiles(prefix)
+  }
+}
+
 async function hook() {
   let raw = ''
   for await (const chunk of process.stdin.setEncoding('utf8')) raw += chunk
+  await clearDeadRuns()
   const input = parse(raw)
   if (!AGENT_RE.test(input?.agent_id ?? '')) return // the main conversation, or not hook input
   const transcript = await transcriptPath(input)
@@ -296,7 +335,7 @@ async function hook() {
   if (!due && input.hook_event_name !== 'SubagentStop') return
   await writeAtomic(join(pathOf(s.worktree, 'usage'), `${input.agent_id}.json`), JSON.stringify(transcriptUsage(await readFile(transcript, 'utf8'))))
   // The answer is not acted on: Foundry repeats a stop on every report, so the next stage report sees it.
-  if (due && TOKEN) await send(s, 'beat', await reportBody(s), sequence(s), { attempts: 1, timeout: 5000 })
+  if (due && TOKEN && s.url === TARGET) await send(s, 'beat', await reportBody(s), sequence(s), { attempts: 1, timeout: 5000 })
 }
 
 // --- commands ---
@@ -305,11 +344,12 @@ const REPORT_ARGS = ['round', 'note', 'pr']
 const commands = {
   async whoami(o) {
     check(o, ['url'])
-    await request(`${o.url}${API}/floor`)
+    await request(o.url, '/floor')
     return '{"ok":true}'
   },
   async start(o) {
     check(o, ['url', 'repo', 'issue', 'worktree', 'branch', 'base'])
+    allow(o.url)
     const want = { url: o.url, repo: o.repo, issue: Number(o.issue), worktree: o.worktree, branch: o.branch, base: o.base }
     let s = await readState(pathOf(o.worktree, 'json'))
     // A repeat of the same start reuses its key, or its answer; anything else is a new run.
@@ -319,11 +359,12 @@ const commands = {
         interval_s: 60, stage: 'intake', summary: 'Starting', pr: null }
       await saveState(s)
     }
-    if (s.run_id) return `go ${s.run_url}`
+    const went = () => `go ${RUN_URL_RE.test(s.run_url) ? s.run_url : `${s.url}/runs/claude-code/${s.run_id}`}`
+    if (s.run_id) return went()
     const machine = line(hostname().split('.')[0]).slice(0, 64).trim() || 'unknown'
     let answer
     try {
-      answer = await request(`${s.url}${API}/runs`, { key: s.start_key, body: JSON.stringify(
+      answer = await request(s.url, '/runs', { key: s.start_key, body: JSON.stringify(
         { repository: s.repo, issue_number: s.issue, machine, stage: s.stage, summary: s.summary }) })
     } catch (e) {
       // Foundry replays its first answer to a key, so a 4xx must not be tried again with this one.
@@ -333,13 +374,13 @@ const commands = {
     const d = answer.data
     if (d?.decision === 'refused') {
       await removeState(o.worktree)
-      return `refused ${line(d.code)}: ${line(d.reason)}`
+      return Object.hasOwn(REFUSALS, d.code ?? '') ? `refused ${d.code}: ${REFUSALS[d.code]}` : 'refused unknown: Foundry refused the start.'
     }
     if (d?.decision !== 'go' || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(d.run_id)) throw new Error('unexpected answer to start')
     Object.assign(s, { run_id: d.run_id, run_url: line(d.run_url), interval_s: count(d.report_interval_seconds) || 60 })
     await saveState(s)
     await touchBeat(s.worktree)
-    return `go ${s.run_url}`
+    return went()
   },
   async report(o) {
     check(o, ['worktree', 'stage'], REPORT_ARGS)
@@ -354,7 +395,7 @@ const commands = {
       r = await send(s, 'report', body, Math.min(Math.max(sequence(s), seq + 1), 1000000))
     }
     if (r.status === 409) return 'ended'
-    if (r.data.instruction === 'stop') return `stop ${line(r.data.stop?.code) || 'stop_requested'}: ${line(r.data.stop?.reason) || 'no reason given'}`
+    if (r.data.instruction === 'stop') return `stop ${STOP_CODES.includes(r.data.stop?.code) ? r.data.stop.code : 'stop_requested'}`
     if (r.data.instruction !== 'continue') throw new Error('unexpected answer to report')
     return 'continue'
   },
@@ -365,7 +406,7 @@ const commands = {
     const body = { ...await reportBody(s, await changedFiles(s)), outcome: o.outcome }
     const r = await send(s, 'finish', body, sequence(s))
     await removeState(s.worktree)
-    return `finished ${r.status === 409 ? 'ended' : line(r.data.state)}`
+    return `finished ${r.status === 409 ? 'ended' : OUTCOMES.includes(r.data.state) ? r.data.state : 'unknown'}`
   },
 }
 
@@ -375,8 +416,9 @@ async function main() {
     options: Object.fromEntries(Object.keys(CHECKS).map(k => [k, { type: 'string' }])) })
   const [cmd] = positionals
   if (!Object.hasOwn(commands, cmd ?? '')) throw new Error(`unknown command${cmd ? `: ${cmd}` : ''}`)
-  if (!TOKEN) {
-    process.stderr.write('foundry: FOUNDRY_REPORTING_TOKEN is not set\n')
+  for (const name of ['FOUNDRY_REPORTING_TOKEN', 'FOUNDRY_URL']) {
+    if (process.env[name]) continue
+    process.stderr.write(`foundry: ${name} is not set\n`)
     process.exit(2)
   }
   console.log(await commands[cmd](values))
