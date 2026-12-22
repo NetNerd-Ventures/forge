@@ -63,7 +63,7 @@ assert_contains "$(cat "$R")" "NetNerd-Ventures/forge-ci" "README names the forg
 assert_contains "$(cat "$R")" "Opening a PR is never blocked" "README says the guard never blocks opening a PR"
 assert_eq "0" "$(grep -c 'gh pr create. (the pipeline opens PRs on push)' "$R" || true)" "README no longer claims gh pr create is blocked"
 # Install covers prerequisites, the status line clone, upgrading and /factory machine setup
-for k in "### Prerequisites" "gh repo clone NetNerd-Ventures/forge" "/plugin marketplace update netnerd-forge" "factory-machine-setup.sh" "LINEAR_API_KEY"; do
+for k in "### Prerequisites" "gh repo clone NetNerd-Ventures/forge" "/plugin marketplace update netnerd-forge" "factory-machine-setup.sh" "LINEAR_API_KEY" "FOUNDRY_URL" "FOUNDRY_REPORTING_TOKEN"; do
   assert_contains "$(cat "$R")" "$k" "README install covers $k"
 done
 # The documentation index links every runbook and spec that exists

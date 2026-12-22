@@ -56,7 +56,7 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 | hooks | `forge/hooks/hooks.json` → `hooks/scripts/{guard,session-start,post-edit,foundry-beat}.sh` | PreToolUse / SessionStart / PostToolUse / SubagentStop / Stop |
 | shared bash | `forge/lib/*.sh` | `config` (.forge JSON accessors), `guardrules` (pure matcher), `hookenv` (sources the rest), `project` (git/fs probes), `recall` (git + `brain/Project/Session-Log.md`), `stage` (pure stage ladder) |
 | forge-vault plugin | `forge-vault/` | Own `.claude-plugin/plugin.json` (1.0.0), `hooks/hooks.json` (UserPromptSubmit → `capture-prompt.sh`), `lib/{vault,secrets}.sh`, `commands/vault-wrap.md`, `skills/vault-sync/`, `agents/vault-librarian.md`, `scripts/vault-bootstrap.sh`, `templates/vault/`. Never sources anything under `forge/` |
-| provisioning | `forge/scripts/*.sh` | scaffold, provision-{github,supabase,vercel,common}, adopt-audit, deploy-facts, migration-facts, promote-preflight, `linear.mjs` (Node CLI for the factory Linear provider; needs `LINEAR_API_KEY`), `foundry.mjs` (Node CLI and hook that report factory runs to Foundry; needs `FOUNDRY_REPORTING_TOKEN`) |
+| provisioning | `forge/scripts/*.sh` | scaffold, provision-{github,supabase,vercel,common}, adopt-audit, deploy-facts, migration-facts, promote-preflight, `linear.mjs` (Node CLI for the factory Linear provider; needs `LINEAR_API_KEY`), `foundry.mjs` (Node CLI and hook that report factory runs to Foundry; needs `FOUNDRY_REPORTING_TOKEN` and `FOUNDRY_URL`) |
 | status line | `forge/statusline/` | `forge-statusline.sh` + `install.sh` (copies to `~/.claude/statusline/`) |
 | templates | `forge/templates/repo/` (overlay incl. generated-project `AGENTS.md` + thin `CLAUDE.md`) | What `/forge-init` and `/forge-adopt` copy into *target* projects — not this repo's own config |
 | tests | `test/run.sh`, `test/lib.sh`, `test/test_*.sh`, `test/fixtures/` | Dependency-free bash harness |
@@ -112,7 +112,8 @@ Keep PRs draft until Andy says ship; never merge from the agent.
   `FORGE_SKIP_CI`, `FORGE_NO_TTY`, `FORGE_ROOT`, `FORGE_HOOKENV_DIR`, `FORGE_HOOK_JSON`,
   `FORGE_RECALL_DIR`, `CCSM_SUMMARY_FILE`, `FORGE_FACTORY_RUNS_DIR` (where `foundry.mjs` keeps run
   state), `FORGE_FOUNDRY_RETRY_MS` (replaces its retry delays).
-- Factory: `LINEAR_API_KEY`, `FOUNDRY_REPORTING_TOKEN` (never printed, stored or committed).
+- Factory: `LINEAR_API_KEY`, `FOUNDRY_REPORTING_TOKEN` (never printed, stored or committed),
+  `FOUNDRY_URL` (the only address that token is sent to; set by the developer, never by a repo).
 - Provisioning inputs: `FORGE_SUPABASE_ORG`, `FORGE_SUPABASE_REGION`, `SUPABASE_STAGING_REF`,
   `SUPABASE_PROD_REF`. Hooks resolve their scripts via `${CLAUDE_PLUGIN_ROOT}`.
 
