@@ -22,7 +22,8 @@ rather than requests; and shows you where you are in the process with a status l
 - For the projects forge creates or adopts: `pnpm`, the Supabase CLI (`supabase`) and the
   Vercel CLI (`vercel`), each logged in.
 - For `/factory`: `node` (it runs the workflow and the Linear client) and, in Linear mode,
-  `LINEAR_API_KEY` in your shell profile.
+  `LINEAR_API_KEY` in your shell profile. In a repo that reports to Foundry, also
+  `FOUNDRY_REPORTING_TOKEN`.
 - Recommended companions: the [Superpowers](https://github.com/obra/superpowers) and
   [Ponytail](https://github.com/DietrichGebert/ponytail) plugins.
 
@@ -107,6 +108,28 @@ active, non-guest member of the configured team (not an app account), it was not
 integration or external user, and every description or title edit was made by such a member and not
 by a bot; otherwise the item is skipped (`--force` overrides the skip).
 
+### Reporting to Foundry
+
+A repo can report its `/factory` runs to a Foundry server while they happen. Add its address to
+the target repo's `.forge/config.json` (no setting: nothing is sent):
+
+```json
+{ "factory": { "foundry": { "url": "https://foundry.example.com" } } }
+```
+
+Everyone who runs `/factory` there needs their own reporting token (Foundry: Settings, Connections) in the
+`FOUNDRY_REPORTING_TOKEN` environment variable; set it in your shell profile, never in a repo. If the Bash
+sandbox is on, allow the Foundry host. `forge/scripts/foundry.mjs` is the client.
+
+- **Sent:** repository, issue number, machine name, the stage with a fixed one-line summary, model names and
+  token counts, changed file paths with line counts, the pull request, and the outcome.
+- **Never sent:** prompts, replies, file contents, diffs, tool calls or command output.
+- **Refused start:** if Foundry refuses an item (project paused, budget spent), it is skipped with the reason. If
+  the token is missing or Foundry cannot be reached at the start, `/factory` stops before any item.
+- **Stop:** a stop asked for in Foundry ends the item at its next stage as `factory:blocked`, branch and worktree
+  kept. A Foundry outage during a run changes nothing.
+- Linear items are not reported: Foundry takes GitHub issues only.
+
 ## Skills
 
 | Skill | Role |
@@ -133,13 +156,15 @@ Plugin hooks fire in *every* repo, so the **write** paths — guard rails, forma
 working directory. That guard is what keeps forge out of repos it does not manage.
 
 `SessionStart` is the deliberate exception: recall is useful everywhere, so it degrades
-instead of refusing.
+instead of refusing. The Foundry heartbeat has its own gate: it does nothing unless a reported
+`/factory` run is live on the machine, whatever `.forge/config.json` says.
 
 | Event | What it does |
 |---|---|
 | `PreToolUse` | Blocks production Supabase refs, force/mirror pushes in any argument order, commits on `main`/`staging`, ways around the pre-commit hook (`--no-verify`/`-n`, `core.hooksPath`, `GIT_DIR`-style overrides, edits under `.git/` or the global git config), and `.env` access via Read/Write/Edit or `cat`/`grep`/`sed`/`awk`/`tail`. On a pipeline repo it also blocks `gh pr merge` (humans merge in the GitHub UI, unless a maintainer approved that exact merge: see "Approving a merge" below; `/factory` merges its own `factory/*` PRs), `supabase db push` (migrations only ever reach a remote database through `migrate.yml`), `migrate.sh production` without `--dry-run`, deleting a forge-ci ruleset via `gh api … -X DELETE …/rulesets/…`, and writes under `/etc/forge/`. Opening a PR is never blocked. |
 | `SessionStart` | Injects project, branch, stage, plan progress, open items from `STATE.md`, and the newest Session-Log heading. **This is the one hook not gated on `.forge/config.json`** — recall is useful everywhere, so it degrades: a plain git repo gets branch and last commit, a directory with nothing to say gets nothing. |
-| `PostToolUse` | Formats the changed file with Prettier. |
+| `PostToolUse` | Formats the changed file with Prettier. During a reported `/factory` run, also sends Foundry a heartbeat with token counts when one is due (in the background). |
+| `SubagentStop` | During a reported `/factory` run, records the finished agent's token counts for the next report (in the background). |
 | `Stop` | Runs `tsc` once per turn — not per edit, which would add seconds to every edit. |
 
 The permission denies in the generated `.claude/settings.json` are prefix globs and are
@@ -302,7 +327,7 @@ make verify   # shellcheck + JSON validation + the test suite
 ```
 
 You need `shellcheck` and `jq`; `node` is optional and, when present, also runs the
-`/factory` workflow and Linear client tests (`node --test test/*.test.mjs`). The suite
+`/factory` workflow, Linear client and Foundry client tests (`node --test test/*.test.mjs`). The suite
 is otherwise dependency-free bash — no bats, no npm install. `package.json` is only a shim
 so forge-ci's `gates` can run `make lint json` and `make test`. Test files under `test/`
 are **sourced**, so each must open with `# shellcheck shell=bash`. Run one file with
@@ -321,6 +346,7 @@ Working on the plugin itself (layout, standing rules, release steps): [`AGENTS.m
 | The forge-ci pipeline design | [`docs/specs/2026-09-18-forge-ci-pipeline-design.md`](docs/specs/2026-09-18-forge-ci-pipeline-design.md) |
 | `/factory` design | [`docs/specs/2026-11-19-factory-design.md`](docs/specs/2026-11-19-factory-design.md) |
 | `/factory` Linear provider design | [`docs/specs/2026-12-03-factory-linear-provider-design.md`](docs/specs/2026-12-03-factory-linear-provider-design.md) |
+| `/factory` reporting to Foundry design | [`docs/specs/2026-12-21-factory-foundry-reporting-design.md`](docs/specs/2026-12-21-factory-foundry-reporting-design.md) |
 | Vault plugin split design | [`docs/specs/2026-12-09-vault-plugin-split-design.md`](docs/specs/2026-12-09-vault-plugin-split-design.md) |
 | Release, install/upgrade, hook debugging, rollback | [`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenance.md) |
 | Onboarding another GitHub organization | [`docs/runbooks/org-onboarding.md`](docs/runbooks/org-onboarding.md) |

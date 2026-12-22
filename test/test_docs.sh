@@ -30,7 +30,7 @@ for f in forge/skills/*/SKILL.md forge-vault/skills/*/SKILL.md; do
   assert_contains "$(cat "$R")" "$n" "README documents the $n skill"
 done
 # Every hook event must be documented
-for e in PreToolUse UserPromptSubmit SessionStart PostToolUse Stop; do
+for e in PreToolUse UserPromptSubmit SessionStart PostToolUse SubagentStop Stop; do
   assert_contains "$(cat "$R")" "$e" "README documents the $e hook"
 done
 # The maintenance runbook must cover the two-level cache that bit us
