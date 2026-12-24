@@ -9,6 +9,7 @@ export const meta = {
 
 // args: { repo, base, pipeline, openPr: push|gh, models, prompts: {<stage>: tpl}, items: [{issue, title, body, branch, worktree, force}],
 //   issues?: {provider: 'github'|'linear', team, cli} } (issues absent = GitHub; Linear needs team key and an absolute linear.mjs path)
+//   foundry?: {cli} (absent = the run is not reported to Foundry; absolute foundry.mjs path)
 // Called directly (e.g. its auto-registered slash command) with raw text instead of the skill's prepared object.
 if (!args || typeof args !== 'object' || !Array.isArray(args.items)) {
   return [{ issue: null, label: 'factory:blocked', pr_url: null, rounds: 0,
@@ -71,6 +72,7 @@ function finalDecision(ci, approver) {
 }
 
 class Stop extends Error {}
+class FoundryStop extends Stop {}
 
 const BRANCH_RE = /^factory\/([0-9]+|[a-z][a-z0-9]*-[0-9]+)-[a-z0-9-]+$/
 const LINEAR_ID_RE = /^[A-Z][A-Z0-9]*-[0-9]+$/
@@ -81,8 +83,9 @@ const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/
 const BASE_RE = /^[A-Za-z0-9._/-]+$/
 const I = args.issues || { provider: 'github' }
 const linear = I.provider === 'linear'
+const cliOk = p => typeof p === 'string' && p.startsWith('/') && WORKTREE_RE.test(p) && !p.includes('..')
 const issuesOk = I.provider === 'github' ||
-  (linear && TEAM_RE.test(I.team) && typeof I.cli === 'string' && I.cli.startsWith('/') && WORKTREE_RE.test(I.cli) && !I.cli.includes('..'))
+  (linear && TEAM_RE.test(I.team) && cliOk(I.cli))
 const idOk = id => linear ? typeof id === 'string' && LINEAR_ID_RE.test(id) : Number.isInteger(id) || (typeof id === 'string' && /^[0-9]+$/.test(id))
 // Tracker commands per provider; each returns standalone command text. PRs, CI and merge stay on gh.
 const TRACKER = {
@@ -106,11 +109,23 @@ const T = TRACKER[linear ? 'linear' : 'github']
 const argsOk = typeof args.repo === 'string' && typeof args.base === 'string' &&
   REPO_RE.test(args.repo) && BASE_RE.test(args.base) && !args.base.includes('..')
 
+// GitHub and Linear items are both reported (Foundry takes an issue number or a Linear key).
+const F = args.foundry || null
+// Item result -> how its Foundry run ends: [outcome, stage, note].
+const FINISH = {
+  'factory:merged': ['completed', 'approval', 'merged'],
+  'factory:rejected': ['completed', 'intake', 'rejected-at-intake'],
+  'factory:needs-human': ['completed', 'needs-human', 'waiting-on-a-person'],
+  'factory:approved-merge': ['completed', 'needs-human', 'merge-refused'],
+  'factory:blocked': ['failed', 'blocked', 'blocked'],
+}
+
 async function runItem(it) {
   let round = 0, pr_url = null
   const out = (label, reason, extra = {}) => ({ issue: it.issue, label, pr_url, rounds: round, reason, ...extra })
   if (!argsOk) return out('factory:blocked', 'invalid repo/base')
   if (!issuesOk || !idOk(it.issue) || (linear && !it.issue.startsWith(I.team + '-'))) return out('factory:blocked', 'invalid issues provider or issue id')
+  if (F && !cliOk(F.cli)) return out('factory:blocked', 'invalid foundry cli')
   // forge-ci open-pr.yml opens PRs only on push events, so a dispatch-only repo cannot get one.
   if (!['push', 'gh'].includes(args.openPr)) return out('factory:blocked', `unsupported openPr mode ${args.openPr}: needs an open-pr.yml with a push trigger`)
   // Branch and worktree are interpolated into ops commands, so they must be inert tokens.
@@ -147,18 +162,45 @@ async function runItem(it) {
     log(`#${it.issue}: ${label}`)
   }
 
+  // Foundry reporting. Never throws and never changes an item's result, except that a stop ends it.
+  let reported = 'intake'
+  // The PR URL comes from an agent, so only a pull request of this repo reaches a command.
+  const prPrefix = `https://github.com/${args.repo}/pull/`
+  const prFlag = () => typeof pr_url === 'string' && pr_url.startsWith(prPrefix) && /^[0-9]+$/.test(pr_url.slice(prPrefix.length)) ? ` --pr ${pr_url}` : ''
+  const foundry = async (step, command, phase) => {
+    if (!F) return ''
+    try {
+      const r = await ops(step, `run node ${F.cli} ${command}${prFlag()} ${STANDALONE} and return the line it prints, alone, in detail`, phase)
+      return r && r.ok && typeof r.detail === 'string' ? r.detail.trim() : ''
+    } catch (_) { return '' }
+  }
+  const report = async (stage, phase, r) => {
+    reported = stage
+    const line = await foundry(`report.${stage}${r ? `.r${r}` : ''}`, `report --worktree ${it.worktree} --stage ${stage}${r ? ` --round ${r}` : ''}`, phase)
+    const stop = /^stop ([a-z_]+)$/.exec(line)
+    if (stop) throw new FoundryStop(`stopped from Foundry (${stop[1]})`)
+  }
+  // Every result from here on ends the reported run, after the item's last label, comment and close.
+  const done = async (label, reason, stopped = false) => {
+    const [outcome, stage, note] = stopped ? ['stopped', reported, 'stopped-from-foundry'] : FINISH[label]
+    await foundry('finish', `finish --worktree ${it.worktree} --outcome ${outcome} --stage ${stage} --note ${note}`, 'Close')
+    return out(label, reason)
+  }
+
   try {
     await setLabel('intake', 'factory:intake', `factory: intake started (model ${M.intake})`, 'Intake')
+    await report('intake', 'Intake')
     const intake = await agent(fill(P.intake, v), { label: `intake#${it.issue}`, phase: 'Intake', schema: INTAKE, model: M.intake })
     if (!intake) throw new Stop('intake agent failed')
     v.intake = JSON.stringify(intake)
     if (!intake.go && !it.force) {
       await setLabel('rejected', 'factory:rejected', `factory: intake no-go. ${intake.rationale}`, 'Intake')
-      return out('factory:rejected', intake.rationale)
+      return done('factory:rejected', intake.rationale)
     }
     const forced = intake.go ? '' : ` Forced past intake no-go (--force): ${intake.rationale}`
 
     await setLabel('design', 'factory:design', `factory: design started (model ${M.design}), risk ${intake.risk}.${forced}`, 'Design')
+    await report('design', 'Design')
     const design = await agent(fill(P.design, v), { label: `design#${it.issue}`, phase: 'Design', model: M.design })
     if (!design) throw new Stop('design agent failed')
 
@@ -170,6 +212,7 @@ async function runItem(it) {
       const fixing = round > 1
       await setLabel(`${fixing ? 'fix' : 'build'}.r${round}`, fixing ? 'factory:fix' : 'factory:build',
         `factory: ${fixing ? 'fix' : 'build'} round ${round} (model ${M.build})`, 'Build')
+      await report(fixing ? 'fix' : 'build', 'Build', round)
       const build = await agent(fill(P.build, { ...v, findings: JSON.stringify(findings) }),
         { label: `build#${it.issue}.r${round}`, phase: 'Build', schema: BUILD, model: M.build })
       const fail = !build || !build.ok ? (build ? build.failing_command : 'build agent failed') : null
@@ -180,6 +223,7 @@ async function runItem(it) {
         verdict = { pass: false, advisory: [], blocking: [block(`build failed: ${fail}`)] }
       } else {
         await setLabel(`review.r${round}`, 'factory:review', `factory: review round ${round}`, 'Review')
+        await report('review', 'Review', round)
         // The commit the reviewers see; the merge pin must equal it (a reviewer must not commit).
         reviewedHead = (await must(`head.r${round}`, `run git -C ${it.worktree} rev-parse HEAD ${STANDALONE} and return the 40-character SHA it prints, alone, in detail`, 'Review')).detail.trim()
         const results = await parallel(plan.map(p => () => p.skip
@@ -195,7 +239,7 @@ async function runItem(it) {
       if (step === 'blocked') {
         const why = repeat ? `same build failure twice (round ${round})` : `fix cap reached after ${round} rounds`
         await setLabel('blocked', 'factory:blocked', `factory: blocked: ${why}. Outstanding blocking findings: ${JSON.stringify(verdict.blocking)}`, 'Build')
-        return out('factory:blocked', why)
+        return done('factory:blocked', why)
       }
       findings = verdict.blocking
     }
@@ -206,6 +250,7 @@ async function runItem(it) {
     if (sha !== reviewedHead) throw new Stop(`HEAD moved after review: reviewed ${reviewedHead}, now ${sha}`)
 
     await setLabel('pr-label', 'factory:pr', `factory: opening PR after ${round} round(s)`, 'PR')
+    await report('pr', 'PR')
     await must('push', `run git push -u origin ${it.branch} ${STANDALONE}`, 'PR')
     const last = rounds[rounds.length - 1].results
     const summary = last.map(({ kind, result }) => `${kind}: pass (${result.checked})`).join('; ')
@@ -220,6 +265,7 @@ async function runItem(it) {
     const ci = (await must('ci', `first run gh pr view ${it.branch} --json headRefOid ${STANDALONE}; if headRefOid is not exactly ${sha}, stop and return ok=false with detail head mismatch. Otherwise wait for the PR's required checks on ${it.branch} to finish: run gh pr checks ${it.branch} --required --watch ${STANDALONE}, calling the Bash tool with timeout 600000. If that call times out, run the same command again, for at most 30 minutes of waiting in all. If it reports no checks yet, wait and run the same command again, for at most 10 minutes, then report none. Failing checks are still ok=true; set detail to exactly pass, fail, or none (no required checks)`, 'PR')).detail.trim()
 
     await setLabel('approval', 'factory:approval', `factory: approval (model ${M.approver}), CI ${ci}`, 'Approve')
+    await report('approval', 'Approve')
     const approver = await agent(fill(P.approver, { ...v, reviews: JSON.stringify(rounds), ci }),
       { label: `approver#${it.issue}`, phase: 'Approve', schema: APPROVER, model: M.approver })
     const decision = finalDecision(ci, approver)
@@ -228,7 +274,7 @@ async function runItem(it) {
 
     if (decision === 'human') {
       await setLabel('needs-human', 'factory:needs-human', `factory: needs a human (CI ${ci}). ${reasoning}`, 'Approve')
-      return out('factory:needs-human', reasoning)
+      return done('factory:needs-human', reasoning)
     }
     const run1 = cmd => `run exactly this ${STANDALONE}: ${cmd}`
     // Close-phase steps after ready never block: failures are collected into the reason.
@@ -252,18 +298,18 @@ async function runItem(it) {
     if (!state || !state.ok || state.detail.trim() !== 'MERGED') {
       const why = denied || (merge ? merge.detail : ready && ready.ok ? 'merge agent failed' : `ready failed: ${ready ? ready.detail : 'ops agent failed'}`)
       await setLabel('approved-merge', 'factory:approved-merge', `factory: approved for merge but the merge was refused (${why}). Approver: ${reasoning}`, 'Close')
-      return out('factory:approved-merge', [`merge refused: ${why}`, ...cleanup].join('; '))
+      return done('factory:approved-merge', [`merge refused: ${why}`, ...cleanup].join('; '))
     }
     // Merged: cleanup failures are reported, never relabelled blocked (the PR is already in).
     await tryOps('merged', labelAction('merged', 'factory:merged'), `factory: merged ${pr_url || it.branch}. Approver: ${reasoning}`)
     await tryOps('close', run1(T.close(it.issue)))
-    return out('factory:merged', cleanup.length ? `merged; cleanup failed: ${cleanup.join('; ')}` : 'merged')
+    return done('factory:merged', cleanup.length ? `merged; cleanup failed: ${cleanup.join('; ')}` : 'merged')
   } catch (e) {
     // ponytail: one best-effort blocked label; a dead gh session leaves the stage label in place.
     const reason = e instanceof Stop ? e.message : `error: ${e.message}`
     try { await ops('blocked', labelAction('blocked', 'factory:blocked'), 'Close', `factory: blocked. ${reason}`) } catch (_) { /* reported in result */ }
     log(`#${it.issue}: blocked (${reason})`)
-    return out('factory:blocked', reason)
+    return done('factory:blocked', reason, e instanceof FoundryStop)
   }
 }
 

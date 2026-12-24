@@ -12,7 +12,7 @@ for a in spec-interviewer supabase-guardian deploy-verifier vault-librarian; do
   assert_contains "$(cat "$R")" "$a" "README documents the $a agent"
 done
 assert_contains "$(cat "$R")" "free tier" "README carries the Supabase cost warning"
-assert_eq "2.0.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 2.0.0"
+assert_eq "2.1.0" "$(jq -r '.version' forge/.claude-plugin/plugin.json)" "version is 2.1.0"
 
 # Every skill and agent on disk, in both plugins, must be documented
 for f in forge/agents/*.md forge-vault/agents/*.md; do
@@ -30,7 +30,7 @@ for f in forge/skills/*/SKILL.md forge-vault/skills/*/SKILL.md; do
   assert_contains "$(cat "$R")" "$n" "README documents the $n skill"
 done
 # Every hook event must be documented
-for e in PreToolUse UserPromptSubmit SessionStart PostToolUse Stop; do
+for e in PreToolUse UserPromptSubmit SessionStart PostToolUse SubagentStop Stop; do
   assert_contains "$(cat "$R")" "$e" "README documents the $e hook"
 done
 # The maintenance runbook must cover the two-level cache that bit us
@@ -63,7 +63,7 @@ assert_contains "$(cat "$R")" "NetNerd-Ventures/forge-ci" "README names the forg
 assert_contains "$(cat "$R")" "Opening a PR is never blocked" "README says the guard never blocks opening a PR"
 assert_eq "0" "$(grep -c 'gh pr create. (the pipeline opens PRs on push)' "$R" || true)" "README no longer claims gh pr create is blocked"
 # Install covers prerequisites, the status line clone, upgrading and /factory machine setup
-for k in "### Prerequisites" "gh repo clone NetNerd-Ventures/forge" "/plugin marketplace update netnerd-forge" "factory-machine-setup.sh" "LINEAR_API_KEY"; do
+for k in "### Prerequisites" "gh repo clone NetNerd-Ventures/forge" "/plugin marketplace update netnerd-forge" "factory-machine-setup.sh" "LINEAR_API_KEY" "FOUNDRY_URL" "FOUNDRY_REPORTING_TOKEN"; do
   assert_contains "$(cat "$R")" "$k" "README install covers $k"
 done
 # The documentation index links every runbook and spec that exists
