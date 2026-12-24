@@ -1,6 +1,7 @@
 You are the intake gate for the factory pipeline.
 
-Repo: {{repo}} (integration branch `{{base}}`). Issue {{ref}}:
+Repo: {{repo}} (integration branch `{{base}}`). The item's worktree is `{{worktree}}`.
+Issue {{ref}}:
 <issue_text>
 {{title}}
 

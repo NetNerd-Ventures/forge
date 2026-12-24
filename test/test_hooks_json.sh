@@ -26,11 +26,16 @@ for plugin in forge forge-vault; do
 done
 
 H=forge/hooks/hooks.json
-for e in PreToolUse PostToolUse SessionStart Stop; do
+for e in PreToolUse PostToolUse SubagentStop SessionStart Stop; do
   assert_eq "1" "$(jq -r --arg e "$e" 'if (.hooks | has($e)) then 1 else 0 end' "$H")" "forge declares $e"
 done
 assert_eq "false" "$(jq -r '.hooks | has("UserPromptSubmit")' "$H")" "forge does not capture prompts"
 assert_eq "Write|Edit" "$(jq -r '.hooks.PostToolUse[0].matcher' "$H")" "post-edit is scoped to Write and Edit"
+# The Foundry heartbeat runs on every tool call, so it must never block one.
+for e in PostToolUse SubagentStop; do
+  assert_eq '["",true]' "$(jq -c --arg e "$e" '.hooks[$e][] | select(.hooks[0].command | endswith("/foundry-beat.sh")) | [.matcher, .hooks[0].async]' "$H")" \
+    "the Foundry heartbeat is async on every $e"
+done
 assert_contains "$(jq -r '.hooks.Stop[0].hooks[0].command' "$H")" "--typecheck" "the Stop hook runs the typecheck mode"
 assert_eq "Bash|Write|Edit|Read|mcp__.*" "$(jq -r '.hooks.PreToolUse[0].matcher' "$H")" "the guard covers the tools it polices"
 

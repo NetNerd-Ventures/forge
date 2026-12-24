@@ -16,6 +16,8 @@ if command -v node >/dev/null 2>&1; then
   assert_eq "pass" "$wf" "factory: workflow scenario tests pass (node --test test/factory.test.mjs)"
   lin="$(node --test test/linear.test.mjs >/dev/null 2>&1 && echo pass || echo fail)"
   assert_eq "pass" "$lin" "factory: linear CLI tests pass (node --test test/linear.test.mjs)"
+  fdy="$(node --test test/foundry.test.mjs >/dev/null 2>&1 && echo pass || echo fail)"
+  assert_eq "pass" "$fdy" "factory: Foundry CLI and hook tests pass (node --test test/foundry.test.mjs)"
 else
   echo "  note: node absent, factory workflow tests skipped"
   assert_eq skip skip "factory: node absent, workflow tests skipped"
@@ -39,6 +41,13 @@ assert_contains "$S" "run concurrently" "factory skill runs several Linear items
 assert_contains "$(cat README.md)" "/factory ENG-1 ENG-2" "README shows a multi-id Linear example"
 # shellcheck disable=SC2016
 assert_eq "" "$(grep -n 'echo \$LINEAR_API_KEY\|printenv LINEAR' forge/skills/factory/SKILL.md)" "factory skill never prints the Linear key"
+for k in "factory.foundry.url" "FOUNDRY_URL" "FOUNDRY_REPORTING_TOKEN" "node <fcli> whoami" "node <fcli> start" "node <fcli> finish" "foundry: {cli"; do
+  assert_contains "$S" "$k" "factory skill covers Foundry reporting: $k"
+done
+# shellcheck disable=SC2016
+assert_eq "" "$(grep -n 'echo \$FOUNDRY\|printenv FOUNDRY' forge/skills/factory/SKILL.md)" "factory skill never prints the Foundry token"
+# The Foundry hook tells which run an agent works on from the worktree its prompt names.
+assert_eq "" "$(grep -LF '{{worktree}}' forge/skills/factory/stages/*.md)" "factory: every stage prompt names its worktree"
 view_ln="$(grep -n 'node <cli> view' forge/skills/factory/SKILL.md | head -1 | cut -d: -f1)"
 trust_ln="$(grep -n 'node <cli> trusted' forge/skills/factory/SKILL.md | head -1 | cut -d: -f1)"
 assert_eq "1" "$([ -n "$view_ln" ] && [ -n "$trust_ln" ] && [ "$view_ln" -lt "$trust_ln" ] && echo 1 || echo 0)" "factory skill runs linear.mjs view before linear.mjs trusted"

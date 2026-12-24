@@ -3,7 +3,7 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-09 by Copilot (feat/vault-plugin-split)
+**Last updated:** 2026-12-21 by Claude (feat/factory-foundry-reporting)
 **Last pruned:** 2026-12-09
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
@@ -20,6 +20,7 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
+- **Branch `feat/factory-foundry-reporting` (forge 2.1.0, not merged, not released):** `/factory` reports each GitHub item to Foundry when `.forge/config.json` sets `factory.foundry.url` (`forge/scripts/foundry.mjs`, `foundry-beat.sh` hook, `factory-run.js`). Spec `docs/specs/2026-12-21-factory-foundry-reporting-design.md`. **Open:** Andy's review; a live smoke run on `NetNerd-Ventures/factory-sandbox` with a Foundry reporting token and `FOUNDRY_URL` set: first that `whoami` works from the Bash sandbox (Node may need `NODE_USE_ENV_PROXY=1`), then that plugin hooks fire for workflow agents and their transcripts are where the hook looks; Foundry's `brain/STATE.md` still says the plugin does not report.
 - **Branch `fix/deploy-readiness`:** `factory-machine-setup.sh` no longer requires Andy's autonomy guard or a global `CLAUDE.md` and tolerates a `settings.json` without the keys it edits (`test/test_factory_setup.sh`), so another machine or organization can set up `/factory`. Open before outside use: a clean install on a machine that is not Andy's (`/forge-init` in another org through first CI).
 - **forge 2.0.0 + forge-vault 1.0.0 shipped (PR #19, `5991e3f`, tag `v2.0.0`):** vault layer split into `forge-vault`. Per machine: `/plugin install forge-vault@netnerd-forge` where the vault is wanted, re-run `forge/statusline/install.sh`. The `/wrap` requirement removal is in agent-config draft PR #2 (not merged). Spec `docs/specs/2026-12-09-vault-plugin-split-design.md`, plan `docs/plans/completed/2026-12-09-vault-plugin-split.md`.
 - **forge 1.8.1 shipped (PR #18, `8e6337c`, tag `v1.8.1`):** includes GNU stat support, the README refresh, the docs-check fix, and concurrent Linear items; update each machine.

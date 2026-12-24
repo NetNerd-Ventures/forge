@@ -48,15 +48,15 @@ No extra `.claude/skills/` in this repo. Plugin skills live under `forge/skills/
 | Part | Path | Purpose |
 |------|------|---------|
 | marketplace manifest | `.claude-plugin/marketplace.json` | Marketplace `netnerd-forge` → plugin sources `./forge` and `./forge-vault` |
-| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (2.0.0), author |
+| plugin manifest | `forge/.claude-plugin/plugin.json` | Name, **version** (2.1.0), author |
 | commands | `forge/commands/*.md` | `/forge-init`, `/forge-adopt`, `/wrap`, `/promote`, `/catchup`, `/factory` |
 | skills | `forge/skills/<name>/SKILL.md` | forge-init, forge-adopt, project-brain (+ `audit.sh`, `templates/`), wrap, promote, catchup, factory (+ `stages/*.md`, `models.json`) |
 | workflows | `forge/workflows/*.js` | `factory-run.js`, invoked as `Workflow({name: "forge:factory-run", args})` by the factory skill |
 | agents | `forge/agents/*.md` | spec-interviewer, supabase-guardian, deploy-verifier |
-| hooks | `forge/hooks/hooks.json` → `hooks/scripts/{guard,session-start,post-edit}.sh` | PreToolUse / SessionStart / PostToolUse / Stop |
+| hooks | `forge/hooks/hooks.json` → `hooks/scripts/{guard,session-start,post-edit,foundry-beat}.sh` | PreToolUse / SessionStart / PostToolUse / SubagentStop / Stop |
 | shared bash | `forge/lib/*.sh` | `config` (.forge JSON accessors), `guardrules` (pure matcher), `hookenv` (sources the rest), `project` (git/fs probes), `recall` (git + `brain/Project/Session-Log.md`), `stage` (pure stage ladder) |
 | forge-vault plugin | `forge-vault/` | Own `.claude-plugin/plugin.json` (1.0.0), `hooks/hooks.json` (UserPromptSubmit → `capture-prompt.sh`), `lib/{vault,secrets}.sh`, `commands/vault-wrap.md`, `skills/vault-sync/`, `agents/vault-librarian.md`, `scripts/vault-bootstrap.sh`, `templates/vault/`. Never sources anything under `forge/` |
-| provisioning | `forge/scripts/*.sh` | scaffold, provision-{github,supabase,vercel,common}, adopt-audit, deploy-facts, migration-facts, promote-preflight, `linear.mjs` (Node CLI for the factory Linear provider; needs `LINEAR_API_KEY`) |
+| provisioning | `forge/scripts/*.sh` | scaffold, provision-{github,supabase,vercel,common}, adopt-audit, deploy-facts, migration-facts, promote-preflight, `linear.mjs` (Node CLI for the factory Linear provider; needs `LINEAR_API_KEY`), `foundry.mjs` (Node CLI and hook that report factory runs to Foundry; needs `FOUNDRY_REPORTING_TOKEN` and `FOUNDRY_URL`) |
 | status line | `forge/statusline/` | `forge-statusline.sh` + `install.sh` (copies to `~/.claude/statusline/`) |
 | templates | `forge/templates/repo/` (overlay incl. generated-project `AGENTS.md` + thin `CLAUDE.md`) | What `/forge-init` and `/forge-adopt` copy into *target* projects — not this repo's own config |
 | tests | `test/run.sh`, `test/lib.sh`, `test/test_*.sh`, `test/fixtures/` | Dependency-free bash harness |
@@ -110,7 +110,10 @@ Keep PRs draft until Andy says ship; never merge from the agent.
 
 - Test/dev knobs: `FORGE_DRY_RUN`, `FORGE_ASSUME_YES`, `FORGE_FAKE_CLI`, `FORGE_SKIP_CLI`,
   `FORGE_SKIP_CI`, `FORGE_NO_TTY`, `FORGE_ROOT`, `FORGE_HOOKENV_DIR`, `FORGE_HOOK_JSON`,
-  `FORGE_RECALL_DIR`, `CCSM_SUMMARY_FILE`.
+  `FORGE_RECALL_DIR`, `CCSM_SUMMARY_FILE`, `FORGE_FACTORY_RUNS_DIR` (where `foundry.mjs` keeps run
+  state), `FORGE_FOUNDRY_RETRY_MS` (replaces its retry delays).
+- Factory: `LINEAR_API_KEY`, `FOUNDRY_REPORTING_TOKEN` (never printed, stored or committed),
+  `FOUNDRY_URL` (the only address that token is sent to; set by the developer, never by a repo).
 - Provisioning inputs: `FORGE_SUPABASE_ORG`, `FORGE_SUPABASE_REGION`, `SUPABASE_STAGING_REF`,
   `SUPABASE_PROD_REF`. Hooks resolve their scripts via `${CLAUDE_PLUGIN_ROOT}`.
 
@@ -120,7 +123,7 @@ Keep PRs draft until Andy says ship; never merge from the agent.
 - **Every `test/test_*.sh` opens with `# shellcheck shell=bash`** — files are sourced by `run.sh`, so shellcheck cannot infer the shell and `make lint` fails otherwise.
 - **`forge/lib/guardrules.sh` and `forge/lib/stage.sh` stay pure** (no I/O, git or filesystem) so every rule and near-miss is unit-testable in milliseconds. Put probes in `project.sh`, not there.
 - **A guard rail that blocks legitimate work is an urgent bug**, not a nuisance: a guard that fires on ordinary work gets switched off and then protects nothing. Fix via a failing assertion in `test/test_guard.sh` → fix `guardrules.sh` → `make verify` → release. Never by disabling the hook.
-- **Every hook write path exits 0 without `.forge/config.json`**; only `SessionStart` degrades instead of refusing. Keep that gate — plugin hooks fire in every repo on the machine.
+- **Every hook write path exits 0 without `.forge/config.json`**; only `SessionStart` degrades instead of refusing. Keep that gate — plugin hooks fire in every repo on the machine. `foundry-beat.sh` is gated on a live reported `/factory` run instead (it writes only run state, never the repo).
 - **Never point `settings.json` into `~/.claude/plugins/cache/`** — paths are version-stamped and break on upgrade (`brain/Decisions/2026-09-05-statusline-installed-to-stable-path.md`).
 - **`/plugin update forge` installs from the marketplace clone, not GitHub.** On 2026-09-05 three pushed phases were "installed" with no `hooks/` directory at all. Always `marketplace update` first.
 - Anything forge-vault writes to the Obsidian vault goes through `forge-vault/lib/secrets.sh` redaction — the vault syncs off-machine.
