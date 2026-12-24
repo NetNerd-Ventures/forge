@@ -327,6 +327,16 @@ assert_eq "1" "$(forge_guard_check Bash 'gh api -X DELETE repos/o/r/rulesets/42'
 # ─── fix round 1: quote-stripping applies to every new rule, not just gh pr ───
 assert_eq "0" "$(forge_guard_check Bash 'grep -n "supabase db push" docs/x.md' prd feat main,staging staging >/dev/null; echo $?)" "grep for the phrase supabase db push is allowed"
 assert_eq "0" "$(forge_guard_check Bash 'git commit -m "feat(guard): block gh pr create/merge, supabase db push, migrate.sh production"' prd feat main,staging staging >/dev/null; echo $?)" "this task's own commit message is allowed"
+# ─── a quoted plain word is still that word (2026-12-24) ───────────────────────
+for c in 'gh pr "merge" 12' "gh pr 'merge' 12" 'gh "pr" merge 12' '"gh" pr merge 12' 'gh pr mer"ge" 12' "gh pr \$'merge' 12" \
+  'ls; gh pr "merge" 12 --squash' 'supabase "db" push' './scripts/migrate.sh "production"' 'gh api -X "DELETE" repos/o/r/rulesets/42'; do
+  assert_eq "1" "$(forge_guard_check Bash "$c" prd feat main,staging staging 1 >/dev/null; echo $?)" "quoted word still blocked: $c"
+done
+for c in 'git commit -m "gh pr merge"' "grep -rn 'gh pr merge' docs" 'git commit -m "merge"' 'gh pr list --search "merge"' \
+  'gh pr view 12 --json "state"' './scripts/migrate.sh production "--dry-run"' 'echo "supabase db push"'; do
+  assert_eq "0" "$(forge_guard_check Bash "$c" prd feat main,staging staging 1 >/dev/null; echo $?)" "quoted text still allowed: $c"
+done
+
 # known limitation: shell wrapper evades the rail — the guard strips quoted
 # substrings so a verb inside a commit message never trips it; the same stripping
 # means a command hidden entirely inside `bash -c "..."` has nothing left outside

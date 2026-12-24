@@ -30,7 +30,7 @@ _forge_has_force_flag() {
   printf '%s' "$1" | grep -qE "(^|[[:space:]])(--force|--force-with-lease|--mirror|-f)([[:space:]]|=|$)"
 }
 
-# _forge_strip_quotes <payload> — removes single- and double-quoted substrings, so a
+# _forge_strip_quotes <payload> — removes single- and double-quoted phrases, so a
 # verb or phrase mentioned inside a commit message, grep pattern, or echoed string
 # never matches a guard rule (`git commit -m "gh pr create is banned"`,
 # `grep -n "supabase db push" docs/x.md`).
@@ -40,8 +40,9 @@ _forge_has_force_flag() {
 # leaving nothing outside the quotes to match against. That is an accepted,
 # documented gap — the same class as the pre-existing force-push rule, which a
 # command built from a shell variable also evades. So do a command substitution inside
-# double quotes (`"$(cmd)"`) and a quoted command word (`"cmd" args`): both are stripped
-# with their quotes (both predate the 2026-12-05 scanner). The guard exists to catch
+# double quotes (`"$(cmd)"`), which is stripped with its quotes. A quoted plain word
+# (`gh pr "merge" 12`) is the same word to the shell, so it keeps its text and loses only
+# the quotes (2026-12-24). The guard exists to catch
 # commands typed by hand, not to be adversarial-proof; see
 # `known limitation: shell wrapper evades the rail` in test/test_guard.sh.
 #
@@ -59,6 +60,11 @@ _forge_strip_quotes() {
 
 _forge_strip_quotes_awk() {
   awk '
+    # The text of a quoted plain word; nothing for a phrase or anything with shell characters.
+    function word(b) {
+      sub(/^\$?["\047]/, "", b); b = substr(b, 1, length(b) - 1)
+      return b ~ /^[A-Za-z0-9_.,:=@%+\/-]+$/ ? b : ""
+    }
     BEGIN {
       st = "out"; buf = ""; np = 0; cont = 0
       # Only simple delimiter words; anything else (E"O"F, \EOF, $X) fails closed below.
@@ -78,11 +84,11 @@ _forge_strip_quotes_awk() {
       o = ""; n = length(line); i = 1; esc = 0; eb = 0; ep = 0
       while (i <= n) {
         c = substr(line, i, 1)
-        if (st == "sq") { buf = buf c; if (c == "\047") { st = "out"; buf = "" } i++; continue }
+        if (st == "sq") { buf = buf c; if (c == "\047") { st = "out"; o = o word(buf); buf = "" } i++; continue }
         if (st == "dq" || st == "ansi") {
           buf = buf c
           if (c == "\\") { buf = buf substr(line, i + 1, 1); i += 2; continue }
-          if ((st == "dq" && c == "\"") || (st == "ansi" && c == "\047")) { st = "out"; buf = "" }
+          if ((st == "dq" && c == "\"") || (st == "ansi" && c == "\047")) { st = "out"; o = o word(buf); buf = "" }
           i++; continue
         }
         if (c == "\\") {

@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-24 — Claude Code — `fix/guard-quoted-merge`
+
+- The guard dropped quoted words with their quotes, so `gh pr "merge" 12` passed rule 6 (and `supabase "db" push` rule 7). A quoted plain word now keeps its text; quoted phrases are still dropped. Found in an unpushed 2026-11-24 note.
+- Next: Andy reviews; then release as 2.1.1.
+
 ## 2026-12-24 — Claude Code — `fix/factory-foundry-ended`
 
 - `/factory` treats Foundry's `ended` answer as a stop, and reports once more just before marking the PR ready, so a run closed or stopped during approval is not merged.
