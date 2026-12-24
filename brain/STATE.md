@@ -3,13 +3,13 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-24 by Claude Code (fix/guard-quoted-merge)
+**Last updated:** 2026-12-24 by Claude Code (chore/release-2.1.1)
 **Last pruned:** 2026-12-09
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
 
-Plugin `forge` **v2.0.0** and `forge-vault` **v1.0.0** on `main` (`5991e3f`, tag `v2.0.0`, GitHub release published); public, MIT. Repo
+Plugin `forge` **v2.1.0** (`228797e`, tag `v2.1.0`) and `forge-vault` **v1.0.0** released from `main`; public, MIT. Repo
 **transferred to `NetNerd-Ventures/forge` on 2026-10-18** (Andy's decision; old
 `andybass/forge` URLs redirect). Marketplace renamed to `netnerd-forge` in 1.7.0. This is the plugin
 source, not a generated forge project: no `.forge/config.json`, hooks no-op. **Forge CI is
@@ -20,7 +20,7 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `fix/guard-quoted-merge` (draft PR):** `gh pr "merge" 12` passed the guard in 2.1.0. Needs a 2.1.1 release.
+- **Branch `chore/release-2.1.1` (draft PR):** releases the quoted-merge guard fix (PR #25, `0d262ea`) and stops the repo template listing plugins, which left projects on old forge versions. **Open:** merge, tag `v2.1.1`, update each machine, and update the old project-scope installs (`docs/runbooks/forge-maintenance.md`).
 - **Chat merge approval (PR #23, forge 2.1.0):** a pinned `gh pr merge <n>` with no approval file asks the person at the session instead of being denied. The agent-config half is merged (agent-config PR #13). **Open:** update each machine; try the prompt in a live forge project. ADR `brain/Decisions/2026-12-24-chat-merge-approval.md`.
 - **Factory reporting to Foundry (PR #22 and #24, forge 2.1.0, tag `v2.1.0`):** `/factory` reports each GitHub item to Foundry when `.forge/config.json` sets `factory.foundry.url` (`forge/scripts/foundry.mjs`, `foundry-beat.sh` hook, `factory-run.js`). Spec `docs/specs/2026-12-21-factory-foundry-reporting-design.md`. **Open:** a live smoke run on `NetNerd-Ventures/factory-sandbox` with a Foundry reporting token and `FOUNDRY_URL` set: first that `whoami` works from the Bash sandbox (Node may need `NODE_USE_ENV_PROXY=1`), then that plugin hooks fire for workflow agents and their transcripts are where the hook looks; Foundry's `brain/STATE.md` still says the plugin does not report.
 - **Branch `fix/deploy-readiness`:** `factory-machine-setup.sh` no longer requires Andy's autonomy guard or a global `CLAUDE.md` and tolerates a `settings.json` without the keys it edits (`test/test_factory_setup.sh`), so another machine or organization can set up `/factory`. Open before outside use: a clean install on a machine that is not Andy's (`/forge-init` in another org through first CI).

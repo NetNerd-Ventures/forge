@@ -57,6 +57,20 @@ M=~/.claude/plugins/marketplaces/netnerd-forge
 git -C "$M" fetch origin && git -C "$M" merge --ff-only origin/main
 ```
 
+### Project-scope installs stay on their old version
+
+Before 2.1.1 the repo template listed forge under `enabledPlugins`, so a project can have its
+own install, which `/plugin update forge` at user scope does not touch. List every install:
+
+```bash
+jq -r '.plugins["forge@netnerd-forge"][] | [.scope, .version, .projectPath // "-"] | @tsv' \
+  ~/.claude/plugins/installed_plugins.json
+```
+
+For each old one, run `claude plugin update forge@netnerd-forge --scope project` in that
+project, then restart Claude Code there. Projects created from 2.1.1 on use the user-scope
+install.
+
 ## forge-vault (the 2.0.0 split)
 
 Since forge 2.0.0 the Obsidian vault layer is a separate plugin in the same marketplace.
