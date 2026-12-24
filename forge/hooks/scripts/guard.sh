@@ -62,8 +62,8 @@ fi
 # files under /etc/forge/ship, always that directory.
 # Looked up only for a payload that is already exactly one pinned `gh pr merge <n>`.
 ship=0
-if [ "$tool" = "Bash" ] && forge_ship_approved "$payload" \
-  "$(git -C "$root" remote get-url origin 2>/dev/null)" /etc/forge/ship 0; then
+origin="$(git -C "$root" remote get-url origin 2>/dev/null)"
+if [ "$tool" = "Bash" ] && forge_ship_approved "$payload" "$origin" /etc/forge/ship 0; then
   ship=1
 fi
 
@@ -71,10 +71,26 @@ if reason="$(forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected"
   exit 0
 fi
 
-jq -n --arg r "$reason" '{
+# Without an approval file, a pinned merge that only the merge rule refuses asks the person
+# at the session: the prompt is the approval (ADR 2026-12-24-chat-merge-approval). Modes
+# that show no prompt keep the denial.
+decision=deny
+case "$(forge_hook_field '.permission_mode')" in
+  bypassPermissions | dontAsk) ;;
+  *)
+    if [ "$tool" = "Bash" ] && req="$(forge_ship_request "$payload" "$origin")" \
+      && forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" "$pipeline" "$commit_hook" 1 >/dev/null 2>&1; then
+      read -r owner repo n sha <<< "$req"
+      decision=ask
+      reason="Merge $owner/$repo#$n at $sha? Approve only if you asked for this PR to ship."
+    fi
+    ;;
+esac
+
+jq -n --arg r "$reason" --arg d "$decision" '{
   hookSpecificOutput: {
     hookEventName: "PreToolUse",
-    permissionDecision: "deny",
+    permissionDecision: $d,
     permissionDecisionReason: $r
   }
 }' 2>/dev/null || exit 0

@@ -250,8 +250,12 @@ name is reported `stale:` and left alone):
 - flipping `PIPELINE_ENABLED` to `true` once the rulesets are confirmed live
 - installing the `FORGE_CI_APP` on the repo
 
-**Approving a merge (optional).** To let an agent merge one PR in a pipeline repo, a
-maintainer writes the PR's current head SHA, as root, to
+**Approving a merge (optional).** When an agent runs exactly
+`gh pr merge <n> --match-head-commit <sha>` in a pipeline repo, the guard shows a permission
+prompt with the repo, PR and SHA; approving it runs the merge. Modes that show no prompt
+(`bypassPermissions`, `dontAsk`) refuse it (ADR `brain/Decisions/2026-12-24-chat-merge-approval.md`).
+
+To approve ahead of time instead, with no prompt from the guard, a maintainer writes the PR's current head SHA, as root, to
 `/etc/forge/ship/<owner>__<repo>__<number>`, outside the agent session:
 
 ```bash
@@ -268,7 +272,7 @@ changes the head, so the approval no longer matches; `sudo rm` the file to revok
 The boundary is file ownership: the guard trusts an approval only when the file and its
 directory belong to root and the user cannot write them, so an agent running as the user
 cannot forge one. Do not give an agent passwordless `sudo`. Without `/etc/forge/ship`,
-nothing is approved and every merge stays with a human. ADR:
+every merge needs the prompt above or a human in the GitHub UI. ADR:
 `brain/Decisions/2026-12-08-ship-approval-merge.md`.
 
 **Consumer prerequisites** (the App, the org secrets, `gh auth refresh -h github.com -s

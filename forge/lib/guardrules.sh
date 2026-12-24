@@ -159,8 +159,10 @@ _forge_uid() {
   printf '%s\n' "$u"
 }
 
-forge_ship_approved() {
-  local payload="$1" url="$2" dir="$3" uid="${4:-0}" n sha owner repo pinned f
+# forge_ship_request <payload> <origin-url> — prints "<owner> <repo> <n> <sha>" when the
+# payload is exactly one pinned standalone merge as described above; fails otherwise.
+forge_ship_request() {
+  local payload="$1" url="$2" n sha
   # Space and tab only, as in _forge_is_factory_merge.
   local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+([1-9][0-9]*)([ \t]+(--(squash|merge|rebase|delete-branch)|--match-head-commit[ \t]+[0-9a-f]{40}))*[ \t]*$'
   [[ "$payload" =~ $re ]] || return 1
@@ -172,7 +174,13 @@ forge_ship_approved() {
   [[ "${payload#*--match-head-commit}" != *--match-head-commit* ]] || return 1
   local slug='^(https://|ssh://git@|git@)github\.com[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$'
   [[ "${url%.git}" =~ $slug ]] || return 1
-  owner="${BASH_REMATCH[2]}" repo="${BASH_REMATCH[3]}"
+  printf '%s %s %s %s\n' "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "$n" "$sha"
+}
+
+forge_ship_approved() {
+  local dir="$3" uid="${4:-0}" req n sha owner repo pinned f
+  req="$(forge_ship_request "$1" "$2")" || return 1
+  read -r owner repo n sha <<< "$req"
   f="$dir/${owner}__${repo}__${n}"
   [ -f "$f" ] && [ ! -L "$f" ] && [ ! -w "$f" ] && [ ! -w "$dir" ] || return 1
   [ "$(_forge_uid "$f")" = "$uid" ] && [ "$(_forge_uid "$dir")" = "$uid" ] || return 1
@@ -294,6 +302,7 @@ forge_guard_check() {
       # 6. Merging by hand. Humans merge in the GitHub UI after checks and approval.
       # factory/* exception: docs/specs/2026-11-19-factory-design.md (2026-11-19).
       # ship=1: a maintainer approved this exact merge (forge_ship_approved, guard.sh).
+      # guard.sh turns this refusal into a prompt for a pinned merge (forge_ship_request).
       if [ "$pipeline" = "1" ] && [ "$ship" != "1" ] && ! _forge_is_factory_merge "$payload" \
         && _forge_is_gh_pr_verb "$payload" merge; then
         echo "Merging happens in the GitHub UI after the required checks and approval. Do not gh pr merge."
