@@ -196,8 +196,11 @@ the same way (amended 2026-12-23; first version ignored `foundry` with Linear).
   `https://github.com/<repo>/pull/<n>`) and returns the line it prints. Exactly `stop <code>`
   ends the item: it is labelled `factory:blocked` with `stopped from Foundry (<code>)` as its
   comment, the branch and
-  worktree are left as they are, and the finish says `stopped`. Any other answer, a failed step
-  included, changes nothing.
+  worktree are left as they are, and the finish says `stopped`. Exactly `ended` (the run is closed
+  in Foundry) ends it the same way, with `the run already ended in Foundry`. Any other answer, a
+  failed step included, changes nothing.
+- `approval` is reported once more just before the PR is marked ready, so a stop that came in while
+  the approver worked is seen (both amended 2026-12-24).
 - Every item that got as far as its first ops step ends with one `finish`, sent after the last
   label, comment and close:
 

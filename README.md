@@ -128,8 +128,8 @@ address, `/factory` stops and says so. If the Bash sandbox is on, allow the Foun
 - **Never sent:** prompts, replies, file contents, diffs, tool calls or command output.
 - **Refused start:** if Foundry refuses an item (project paused, budget spent), it is skipped and the reason shown. If
   the token or `FOUNDRY_URL` is missing, or Foundry cannot be reached at the start, `/factory` stops before any item.
-- **Stop:** a stop asked for in Foundry ends the item at its next stage as `factory:blocked`, branch and worktree
-  kept. A Foundry outage during a run changes nothing.
+- **Stop:** a stop asked for in Foundry, or a run already ended there, ends the item at its next stage as
+  `factory:blocked`, branch and worktree kept. Foundry is asked once more just before the merge. A Foundry outage during a run changes nothing.
 - Linear items are reported too, by their id (`NET-123`). Foundry needs a release that accepts `issue_key`.
 
 ## Skills

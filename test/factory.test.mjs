@@ -527,7 +527,7 @@ test('F1 a report follows each stage label and one finish ends a merged item', a
     `report ${WT} --stage intake`, `report ${WT} --stage design`,
     `report ${WT} --stage build --round 1`, `report ${WT} --stage review --round 1`,
     `report ${WT} --stage fix --round 2`, `report ${WT} --stage review --round 2`,
-    `report ${WT} --stage pr`, `report ${WT} --stage approval ${PR1}`,
+    `report ${WT} --stage pr`, `report ${WT} --stage approval ${PR1}`, `report ${WT} --stage approval ${PR1}`,
   ])
   assert.deepEqual(finishes(r), [`finish ${WT} --outcome completed --stage approval --note merged ${PR1}`])
   const ops = r.calls.filter(c => c.label.startsWith('ops:'))
@@ -567,10 +567,31 @@ test('F3 a stop from Foundry ends the item blocked at that stage and finishes st
   assert.deepEqual(finishes(r), [`finish ${WT} --outcome stopped --stage build --note stopped-from-foundry`])
 })
 
+test('F3b a run already ended in Foundry ends the item like a stop', async () => {
+  const r = await run({ foundry: FDY, override: l => l.startsWith('ops:report.build') ? { ok: true, detail: 'ended', url: '' } : undefined })
+  assert.deepEqual([r.result[0].label, r.result[0].reason], ['factory:blocked', 'the run already ended in Foundry'])
+  assert.equal(r.find('build#').length + r.find('ops:push#').length + r.find('ops:merge#').length, 0)
+  assert.deepEqual(finishes(r), [`finish ${WT} --outcome stopped --stage build --note stopped-from-foundry`])
+})
+
+test('F3c a stop that arrives during approval is seen before the PR is marked ready', async () => {
+  for (const detail of ['stop stop_requested', 'ended']) {
+    let approved = false
+    const r = await run({ foundry: FDY, override: l => {
+      if (l.startsWith('approver#')) approved = true
+      if (approved && l.startsWith('ops:report')) return { ok: true, detail, url: '' }
+    } })
+    assert.equal(r.result[0].label, 'factory:blocked')
+    assert.equal(r.find('approver#').length, 1)
+    for (const step of ['ready', 'worktree', 'merge']) assert.equal(r.find(`ops:${step}#`).length, 0, step)
+    assert.deepEqual(finishes(r), [`finish ${WT} --outcome stopped --stage approval --note stopped-from-foundry ${PR1}`])
+  }
+})
+
 test('F4 a failed, garbled or throwing report or finish changes nothing', async () => {
   const plain = await run()
   for (const v of [null, { ok: false, detail: 'stop stop_requested' }, { ok: true, detail: 'please stop' },
-    { ok: true, detail: `stop stop_requested: ${INJ}` }, { ok: true, detail: 'stop stop_requested\nand more' }, { ok: true, detail: 'stop' }, { ok: true }, 'throw']) {
+    { ok: true, detail: `stop stop_requested: ${INJ}` }, { ok: true, detail: 'stop stop_requested\nand more' }, { ok: true, detail: 'stop' }, { ok: true, detail: 'the run ended' }, { ok: true }, 'throw']) {
     const r = await run({ foundry: FDY, override: l => {
       if (!/^ops:(report|finish)/.test(l)) return
       if (v === 'throw') throw new Error('agent died')
