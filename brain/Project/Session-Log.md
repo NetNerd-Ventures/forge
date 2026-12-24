@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-24 — Claude Code — `feat/chat-ship-approval`
+
+- Guard rule 6: a pinned standalone `gh pr merge <n>` with no approval file now asks instead of denying; every other merge stays denied. README and ADR updated.
+- Next: Andy reviews; then release forge and update each machine. The agent-config branch of the same name is the other half.
+
 ## 2026-12-09 — Claude Code (Opus 5.5) — `fix/deploy-readiness`
 
 - Released forge 2.0.0 (tag `v2.0.0`, GitHub release); opened agent-config draft PR #2 for the `/wrap` removal.

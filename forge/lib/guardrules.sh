@@ -180,6 +180,23 @@ forge_ship_approved() {
   [ -n "$pinned" ] && [ "$pinned" = "$sha" ]
 }
 
+# forge_chat_ship_request <payload> — prints "github.com/<owner>/<repo>#<n> at <sha>" when the RAW payload
+# is exactly one standalone `gh pr merge <n> --repo github.com/<owner>/<repo>` with one
+# `--match-head-commit <40-hex sha>` and only --squash/--merge/--rebase/--delete-branch. The
+# target must be in the command: --repo beats GH_REPO, GH_HOST and remotes, which a hook
+# cannot see reliably. ADR 2026-12-24-chat-merge-approval.
+forge_chat_ship_request() {
+  local n repo sha flags
+  local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+([1-9][0-9]*)[ \t]+--repo[ \t]+github\\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)(([ \t]+(--(squash|merge|rebase|delete-branch)|--match-head-commit[ \t]+[0-9a-f]{40}))*)[ \t]*$'
+  [[ "$1" != *..* ]] && [[ "$1" =~ $re ]] || return 1
+  n="${BASH_REMATCH[1]}" repo="${BASH_REMATCH[2]}" flags="${BASH_REMATCH[3]}"
+  # Exactly one pin: gh takes the last one.
+  [[ "$flags" =~ ([0-9a-f]{40}) ]] || return 1
+  sha="${BASH_REMATCH[1]}"
+  [[ "${flags#*--match-head-commit}" != *--match-head-commit* ]] || return 1
+  printf 'github.com/%s#%s at %s\n' "$repo" "$n" "$sha"
+}
+
 # _forge_has_word <payload> <regex> — word-boundary containment check. The boundary
 # is "not an identifier character" rather than whitespace-only, so it still matches
 # a path like `scripts/migrate.sh production` (preceded by `/`) or a flag glued to
@@ -294,6 +311,7 @@ forge_guard_check() {
       # 6. Merging by hand. Humans merge in the GitHub UI after checks and approval.
       # factory/* exception: docs/specs/2026-11-19-factory-design.md (2026-11-19).
       # ship=1: a maintainer approved this exact merge (forge_ship_approved, guard.sh).
+      # guard.sh turns this refusal into a prompt for a pinned merge (forge_chat_ship_request).
       if [ "$pipeline" = "1" ] && [ "$ship" != "1" ] && ! _forge_is_factory_merge "$payload" \
         && _forge_is_gh_pr_verb "$payload" merge; then
         echo "Merging happens in the GitHub UI after the required checks and approval. Do not gh pr merge."

@@ -286,10 +286,34 @@ assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOu
 jq 'del(.pipeline)' "$PFIX/.forge/config.json" > "$PFIX/t" && mv "$PFIX/t" "$PFIX/.forge/config.json"
 mkdir -p "$PFIX/.github/workflows"; touch "$PFIX/.github/workflows/open-pr.yml"
 assert_eq "deny" "$(pfire '{"command":"gh pr merge 1"}' | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies gh pr merge when open-pr.yml exists even without pipeline.mode"
-# The wrapper reads approvals only from root-owned /etc/forge/ship (forge_ship_approved
-# tests cover ownership); with no approval there, a pinned merge is still denied.
+# With no root-owned approval in /etc/forge/ship, a pinned merge asks the person at the
+# session (ADR 2026-12-24-chat-merge-approval); every other merge is still denied.
+pdec() { # <command> [permission_mode]
+  jq -n --arg c "$PFIX" --arg k "$1" --arg m "${2:-default}" \
+    '{cwd:$c,session_id:"s",hook_event_name:"PreToolUse",permission_mode:$m,tool_name:"Bash",tool_input:{command:$k}}' \
+    | bash forge/hooks/scripts/guard.sh
+}
+pd() { pdec "$@" | jq -r '.hookSpecificOutput.permissionDecision'; }
+PM="gh pr merge 987654 --repo github.com/Acme/app --squash --match-head-commit $SHA40"
+assert_eq "ask" "$(pd "$PM")" "wrapper asks on a pinned merge with no approval"
+assert_eq "ask" "$(pd "$PM" auto)" "wrapper asks on a pinned merge in auto mode"
+assert_contains "$(pdec "$PM")" "Merge github.com/Acme/app#987654 at $SHA40" "the prompt names the repo, PR and SHA"
+assert_eq "deny" "$(pd "$PM" bypassPermissions)" "wrapper denies when permissions are bypassed"
+assert_eq "deny" "$(pd "$PM" dontAsk)" "wrapper denies when nobody is asked"
+# The target must be in the command, once, with its host: gh could otherwise act elsewhere.
 git -C "$PFIX" remote add origin https://github.com/Acme/app.git
-assert_eq "deny" "$(pfire "{\"command\":\"gh pr merge 987654 --squash --match-head-commit $SHA40\"}" | jq -r '.hookSpecificOutput.permissionDecision')" "wrapper denies a pinned merge with no approval"
+assert_eq "deny" "$(pd "gh pr merge 987654 --squash --match-head-commit $SHA40")" "wrapper denies a pinned merge that names no repo"
+assert_eq "deny" "$(pd "${PM/github.com\//}")" "wrapper denies a repo without its host"
+assert_eq "deny" "$(pd "${PM/github.com/evil.example}")" "wrapper denies another host"
+assert_eq "deny" "$(pd "${PM/github.com/githubxcom}")" "wrapper matches the host dot literally"
+assert_eq "deny" "$(pd "$PM --repo github.com/Other/app")" "wrapper denies a second --repo"
+assert_eq "deny" "$(pd "$PM -R Other/app")" "wrapper denies -R"
+assert_eq "deny" "$(pd "GH_REPO=Other/app $PM")" "wrapper denies an environment prefix"
+assert_eq "deny" "$(pd "gh pr merge 987654 --repo github.com/Acme/app --squash")" "wrapper denies an unpinned merge"
+assert_eq "deny" "$(pd "$PM --match-head-commit $SHA40")" "wrapper denies a second pin"
+assert_eq "deny" "$(pd "$PM --admin")" "wrapper denies --admin"
+assert_eq "deny" "$(pd "$PM --auto")" "wrapper denies --auto"
+assert_eq "deny" "$(pd "$PM; gh pr merge 5")" "wrapper denies a chained merge"
 rm -rf "$PFIX"
 assert_eq "1" "$(forge_guard_check Bash 'supabase db push --linked' prd feat main,staging staging >/dev/null; echo $?)" "supabase db push blocked"
 assert_eq "0" "$(forge_guard_check Bash 'supabase db reset' prd feat main,staging staging >/dev/null; echo $?)" "supabase db reset allowed"
