@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-24 — Claude Code — `fix/factory-foundry-ended`
+
+- `/factory` treats Foundry's `ended` answer as a stop, and reports once more just before marking the PR ready, so a run closed or stopped during approval is not merged.
+- Next: Andy reviews; then release forge 2.1.0 (with #22 and #23) and update each machine.
+
 ## 2026-12-24 — Claude Code — `feat/chat-ship-approval`
 
 - Guard rule 6: a pinned standalone `gh pr merge <n>` with no approval file now asks instead of denying; every other merge stays denied. README and ADR updated.

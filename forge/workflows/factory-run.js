@@ -179,6 +179,7 @@ async function runItem(it) {
     const line = await foundry(`report.${stage}${r ? `.r${r}` : ''}`, `report --worktree ${it.worktree} --stage ${stage}${r ? ` --round ${r}` : ''}`, phase)
     const stop = /^stop ([a-z_]+)$/.exec(line)
     if (stop) throw new FoundryStop(`stopped from Foundry (${stop[1]})`)
+    if (line === 'ended') throw new FoundryStop('the run already ended in Foundry')
   }
   // Every result from here on ends the reported run, after the item's last label, comment and close.
   const done = async (label, reason, stopped = false) => {
@@ -276,6 +277,8 @@ async function runItem(it) {
       await setLabel('needs-human', 'factory:needs-human', `factory: needs a human (CI ${ci}). ${reasoning}`, 'Approve')
       return done('factory:needs-human', reasoning)
     }
+    // Last look before the merge: a stop may have come in while the approver worked.
+    await report('approval', 'Close')
     const run1 = cmd => `run exactly this ${STANDALONE}: ${cmd}`
     // Close-phase steps after ready never block: failures are collected into the reason.
     const cleanup = []
