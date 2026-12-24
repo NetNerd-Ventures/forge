@@ -9,7 +9,7 @@ export const meta = {
 
 // args: { repo, base, pipeline, openPr: push|gh, models, prompts: {<stage>: tpl}, items: [{issue, title, body, branch, worktree, force}],
 //   issues?: {provider: 'github'|'linear', team, cli} } (issues absent = GitHub; Linear needs team key and an absolute linear.mjs path)
-//   foundry?: {cli} (absent = the run is not reported to Foundry; ignored with Linear; absolute foundry.mjs path)
+//   foundry?: {cli} (absent = the run is not reported to Foundry; absolute foundry.mjs path)
 // Called directly (e.g. its auto-registered slash command) with raw text instead of the skill's prepared object.
 if (!args || typeof args !== 'object' || !Array.isArray(args.items)) {
   return [{ issue: null, label: 'factory:blocked', pr_url: null, rounds: 0,
@@ -109,8 +109,8 @@ const T = TRACKER[linear ? 'linear' : 'github']
 const argsOk = typeof args.repo === 'string' && typeof args.base === 'string' &&
   REPO_RE.test(args.repo) && BASE_RE.test(args.base) && !args.base.includes('..')
 
-// Foundry accepts GitHub issues only, so Linear items are never reported.
-const F = linear ? null : args.foundry || null
+// GitHub and Linear items are both reported (Foundry takes an issue number or a Linear key).
+const F = args.foundry || null
 // Item result -> how its Foundry run ends: [outcome, stage, note].
 const FINISH = {
   'factory:merged': ['completed', 'approval', 'merged'],

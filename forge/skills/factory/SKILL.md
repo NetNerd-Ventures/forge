@@ -38,7 +38,7 @@ Linear preflight: set `cli` = this SKILL.md's directory, up two levels, plus `sc
 
 ## 2b. Foundry reporting
 
-`jq -r '.factory.foundry.url // ""' .forge/config.json` (`factory.foundry.url`; no file or empty: reporting is off, skip every `<fcli>` step and omit `foundry` in step 6). Linear mode: off too; say once that Foundry takes GitHub issues only. The url must match `^https://[A-Za-z0-9.-]+(:[0-9]+)?$`, else stop before any item (`invalid factory.foundry.url`).
+`jq -r '.factory.foundry.url // ""' .forge/config.json` (`factory.foundry.url`; no file or empty: reporting is off, skip every `<fcli>` step and omit `foundry` in step 6). The url must match `^https://[A-Za-z0-9.-]+(:[0-9]+)?$`, else stop before any item (`invalid factory.foundry.url`).
 
 Set `fcli` like `cli` in step 2a, with `scripts/foundry.mjs`. Run `node <fcli> whoami --url <url>`. If it does not print `{"ok":true}`, stop before any item and report its stderr line; if it exits 2, tell the user to set `FOUNDRY_URL` (the Foundry address they trust with the token) and `FOUNDRY_REPORTING_TOKEN` in their shell profile (never echo or print the token).
 
@@ -70,7 +70,7 @@ Per item:
 - `slug`: lowercase the title, turn every run of non-`[a-z0-9]` into `-`, cut to 40 chars, trim leading/trailing `-`. If empty, use `item`.
 - `branch` = `factory/<issue>-<slug>` (Linear: `factory/<id>-<slug>`, e.g. `factory/eng-123-<slug>`).
 - `worktree` = `$HOME/worktrees/<repo-name>-factory-<issue>` (Linear: `-factory-<id>`), expanded to an absolute path (no `~`, no `..`).
-- Reporting on: check with `git worktree list` and `git branch --list <branch>` that neither the worktree nor the branch exists (see below), then run `node <fcli> start --url <url> --repo <nameWithOwner> --issue <issue> --worktree <worktree> --branch <branch> --base <base>`. Continue only on `go <run url>`. On `refused <code>: <reason>`, or any failure, make no worktree and report the item as skipped with that line.
+- Reporting on: check with `git worktree list` and `git branch --list <branch>` that neither the worktree nor the branch exists (see below), then run `node <fcli> start --url <url> --repo <nameWithOwner> --issue <issue> (Linear: the id, e.g. `ENG-123`) --worktree <worktree> --branch <branch> --base <base>`. Continue only on `go <run url>`. On `refused <code>: <reason>`, or any failure, make no worktree and report the item as skipped with that line.
 - Run `git fetch origin <base>`, then `git worktree add --no-track -b <branch> <worktree> origin/<base>` (`--no-track`: tracking would write `.git/config`, which the sandbox protects).
 
 If a branch or worktree already exists, stop that item and report it. Do not reuse or delete it. If the worktree cannot be made after `start` said `go`, run `node <fcli> finish --worktree <worktree> --outcome failed --stage blocked --note not-started`.

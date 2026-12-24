@@ -17,7 +17,7 @@
 //
 // Commands:
 //   whoami --url <url>   verify the token works -> {"ok":true}
-//   start --url <url> --repo <o/r> --issue <N> --worktree <abs> --branch <b> --base <base>
+//   start --url <url> --repo <o/r> --issue <N|TEAM-N> --worktree <abs> --branch <b> --base <base>
 //                        -> `go <run_url>` or `refused <code>: <fixed text>` (exit 0 for both)
 //   report --worktree <abs> --stage <stage> [--round <n>] [--note <token>] [--pr <url>]
 //                        -> `continue`, `stop <code>`, `ended`, or `off` (no run for this worktree)
@@ -71,7 +71,8 @@ const LOCAL_RE = /^http:\/\/(127\.0\.0\.1|localhost)(:[0-9]{1,5})?$/
 const CHECKS = {
   url: v => /^https:\/\/[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$/.test(v) || LOCAL_RE.test(v),
   repo: v => /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(v),
-  issue: v => /^[1-9][0-9]*$/.test(v) && Number(v) <= 2147483647,
+  // A GitHub issue number, or a Linear id (TEAM-N, upper-cased by start).
+  issue: v => /^([A-Z][A-Z0-9]*-)?[1-9][0-9]*$/.test(v) && v.length <= 40 && Number(v.split('-').pop()) <= 2147483647,
   worktree: v => /^(\/[A-Za-z0-9._-]+)+$/.test(v) && !v.includes('..'),
   branch: v => /^factory\/[a-z0-9-]+$/.test(v),
   base: v => /^[A-Za-z0-9._][A-Za-z0-9._/-]*$/.test(v) && !v.includes('..'),
@@ -348,9 +349,10 @@ const commands = {
     return '{"ok":true}'
   },
   async start(o) {
+    if (o.issue) o.issue = o.issue.toUpperCase()
     check(o, ['url', 'repo', 'issue', 'worktree', 'branch', 'base'])
     allow(o.url)
-    const want = { url: o.url, repo: o.repo, issue: Number(o.issue), worktree: o.worktree, branch: o.branch, base: o.base }
+    const want = { url: o.url, repo: o.repo, issue: /^[0-9]+$/.test(o.issue) ? Number(o.issue) : o.issue, worktree: o.worktree, branch: o.branch, base: o.base }
     let s = await readState(pathOf(o.worktree, 'json'))
     // A repeat of the same start reuses its key, or its answer; anything else is a new run.
     if (!s || Object.keys(want).some(k => s[k] !== want[k])) {
@@ -365,7 +367,7 @@ const commands = {
     let answer
     try {
       answer = await request(s.url, '/runs', { key: s.start_key, body: JSON.stringify(
-        { repository: s.repo, issue_number: s.issue, machine, stage: s.stage, summary: s.summary }) })
+        { repository: s.repo, [typeof s.issue === 'number' ? 'issue_number' : 'issue_key']: s.issue, machine, stage: s.stage, summary: s.summary }) })
     } catch (e) {
       // Foundry replays its first answer to a key, so a 4xx must not be tried again with this one.
       if (e.status < 500 && e.status !== 409) await removeState(o.worktree)

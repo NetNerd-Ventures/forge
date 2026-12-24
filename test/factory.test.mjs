@@ -589,12 +589,20 @@ test('F5 a PR URL outside this repo never reaches a command', async () => {
   }
 })
 
-test('F6 no foundry args or the Linear provider: nothing is reported', async () => {
-  for (const o of [{}, { items: [litem()], issues: LIN, foundry: FDY }, { items: [litem()], issues: LIN, foundry: { cli: 'bad' } }]) {
-    const r = await run(o)
-    assert.equal(r.result[0].label, 'factory:merged')
-    assert.equal(r.calls.filter(c => /^ops:(report|finish)/.test(c.label) || /foundry/i.test(c.prompt)).length, 0)
-  }
+test('F6 no foundry args: nothing is reported', async () => {
+  const r = await run({})
+  assert.equal(r.result[0].label, 'factory:merged')
+  assert.equal(r.calls.filter(c => /^ops:(report|finish)/.test(c.label) || /foundry/i.test(c.prompt)).length, 0)
+})
+
+test('F6b a Linear item is reported like a GitHub one, and a bad cli blocks it', async () => {
+  const r = await run({ items: [litem()], issues: LIN, foundry: FDY })
+  assert.equal(r.result[0].label, 'factory:merged')
+  assert.ok(reports(r).length > 0)
+  assert.equal(finishes(r).length, 1)
+  assert.match(finishes(r)[0], /--outcome completed --stage approval --note merged( --pr \S+)?$/)
+  const bad = await run({ items: [litem()], issues: LIN, foundry: { cli: 'bad' } })
+  assert.deepEqual([bad.result[0].label, bad.result[0].reason], ['factory:blocked', 'invalid foundry cli'])
 })
 
 test('F7 an invalid foundry cli blocks before any agent runs', async () => {

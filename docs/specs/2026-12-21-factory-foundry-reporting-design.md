@@ -27,7 +27,6 @@ contract. Until the plugin reports, Foundry sees these runs only through the `fa
 
 ## Non-goals
 
-- Linear items. Foundry accepts GitHub issues only (ADR 0011); in Linear mode reporting is off.
 - Stopping an agent in the middle of a stage. A stop is honoured at the next stage boundary.
 - Counting the tokens of the orchestrating conversation (the session that prepares items and
   calls the workflow). Only the workflow's agents are counted, per item.
@@ -75,7 +74,7 @@ token redacted. Exit 0 ok, 1 error, 2 `FOUNDRY_REPORTING_TOKEN` or `FOUNDRY_URL`
 | Command | Request | Prints |
 |---|---|---|
 | `whoami --url <url>` | `GET /api/v1/claude-code/floor` | `{"ok":true}` |
-| `start --url <url> --repo <o/r> --issue <N> --worktree <abs> --branch <b> --base <base>` | `POST /api/v1/claude-code/runs` | `go <run_url>` or `refused <code>: <fixed text>` (exit 0 for both) |
+| `start --url <url> --repo <o/r> --issue <N|TEAM-N> --worktree <abs> --branch <b> --base <base>` | `POST /api/v1/claude-code/runs` | `go <run_url>` or `refused <code>: <fixed text>` (exit 0 for both) |
 | `report --worktree <abs> --stage <stage> [--round <n>] [--note <token>] [--pr <url>]` | `POST …/runs/{id}/reports` | `continue`, `stop <code>`, `ended` (the run already ended, 409) or `off` (no run for this worktree) |
 | `finish --worktree <abs> --outcome completed\|failed\|stopped --stage <stage> [--round <n>] [--note <token>] [--pr <url>]` | `POST …/runs/{id}/finish` | `finished <state>` (`finished ended` on 409) or `off` |
 | `hook` | hook JSON on stdin; see part 2 | nothing; always exit 0 |
@@ -123,7 +122,7 @@ identical `start` reuses the key (Foundry replays its first answer) or, once a `
 prints `go <run_url>` without a request. A `start` with any other url, repo, issue, branch or base
 is a new run. A refusal removes the state file, and so does a 4xx other than 409: Foundry would
 replay that error for the same key.
-Body: `repository`, `issue_number`, `machine` (the host name's first label, at most 64
+Body: `repository`, `issue_number` (GitHub) or `issue_key` (a Linear id, upper-cased; amended 2026-12-23), `machine` (the host name's first label, at most 64
 characters), `stage: "intake"`, `summary: "Starting"`.
 
 **report** and **finish** body: `sequence`, `stage`, `summary`, `model` (from `<name>.model`,
@@ -188,8 +187,8 @@ understand is skipped, and the worst case is a report with fewer tokens, never a
 
 ### 3. The workflow, `forge/workflows/factory-run.js`
 
-`args.foundry = {cli}` (absent: no reporting). `cli` is validated like `issues.cli`; with the
-Linear provider `foundry` is ignored.
+`args.foundry = {cli}` (absent: no reporting). `cli` is validated like `issues.cli`. Linear items are reported
+the same way (amended 2026-12-23; first version ignored `foundry` with Linear).
 
 - After each stage label is set (`intake`, `design`, `build`, `fix`, `review`, `pr`,
   `approval`), one more ops step runs `node <cli> report --worktree … --stage …` (with
@@ -217,8 +216,7 @@ Linear provider `foundry` is ignored.
 
 ### 4. The skill, `forge/skills/factory/SKILL.md`
 
-- New step 2b after the issue provider: read `factory.foundry.url`; validate it; in Linear mode
-  say once that reporting is off; set `fcli`; preflight with `whoami` (exit 2: tell the user to
+- New step 2b after the issue provider: read `factory.foundry.url`; validate it; set `fcli`; preflight with `whoami` (exit 2: tell the user to
   set `FOUNDRY_URL` and `FOUNDRY_REPORTING_TOKEN`, never print the token; any other failure: stop before any item).
 - Step 5, per item, before `git fetch` and `git worktree add`: check that neither the worktree nor
   the branch exists (else `start` would answer for a live run and the failed `git worktree add`

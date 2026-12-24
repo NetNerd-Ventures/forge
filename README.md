@@ -123,14 +123,14 @@ the address in the config. The token is only ever sent to `FOUNDRY_URL`: if a re
 address, `/factory` stops and says so. If the Bash sandbox is on, allow the Foundry host.
 `forge/scripts/foundry.mjs` is the client.
 
-- **Sent:** repository, issue number, machine name, the stage with a fixed one-line summary, model names and
+- **Sent:** repository, issue number (or Linear id), machine name, the stage with a fixed one-line summary, model names and
   token counts, changed file paths with line counts, the pull request, and the outcome.
 - **Never sent:** prompts, replies, file contents, diffs, tool calls or command output.
 - **Refused start:** if Foundry refuses an item (project paused, budget spent), it is skipped and the reason shown. If
   the token or `FOUNDRY_URL` is missing, or Foundry cannot be reached at the start, `/factory` stops before any item.
 - **Stop:** a stop asked for in Foundry ends the item at its next stage as `factory:blocked`, branch and worktree
   kept. A Foundry outage during a run changes nothing.
-- Linear items are not reported: Foundry takes GitHub issues only.
+- Linear items are reported too, by their id (`NET-123`). Foundry needs a release that accepts `issue_key`.
 
 ## Skills
 

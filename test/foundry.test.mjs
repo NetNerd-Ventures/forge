@@ -96,7 +96,7 @@ async function ctx(routes, fn) {
 
 // The contract refuses unknown fields and anything that is not one printable line.
 const REPORT_FIELDS = ['sequence', 'stage', 'summary', 'model', 'usage', 'changed_files', 'pull_request']
-const FIELDS = { start: ['repository', 'issue_number', 'machine', 'stage', 'summary'], report: REPORT_FIELDS, finish: [...REPORT_FIELDS, 'outcome'] }
+const FIELDS = { start: ['repository', 'issue_number', 'issue_key', 'machine', 'stage', 'summary'], report: REPORT_FIELDS, finish: [...REPORT_FIELDS, 'outcome'] }
 const only = (o, keys) => assert.deepEqual(Object.keys(o).filter(k => !keys.includes(k)), [])
 function assertContract({ kind, body, raw, headers }) {
   only(body, FIELDS[kind])
@@ -105,7 +105,12 @@ function assertContract({ kind, body, raw, headers }) {
   assert.equal(headers['content-type'], 'application/json')
   assert.equal(Number(headers['content-length']), Buffer.byteLength(raw))
   assert.ok(Buffer.byteLength(raw) <= 65536)
-  if (kind === 'start') return
+  if (kind === 'start') {
+    // Exactly one issue field: a GitHub number or a Linear key.
+    assert.equal(('issue_number' in body) + ('issue_key' in body), 1)
+    if ('issue_key' in body) assert.match(body.issue_key, /^[A-Z][A-Z0-9]*-[1-9][0-9]*$/)
+    return
+  }
   assert.ok(Number.isInteger(body.sequence) && body.sequence >= 1 && body.sequence <= 1000000)
   assert.ok((body.usage ?? []).length <= 8)
   for (const u of body.usage ?? []) only(u, ['model', 'input_tokens', 'output_tokens', 'cached_tokens'])
@@ -155,6 +160,15 @@ test('start: go stores the run and sends only the contract fields', () => ctx({}
   assert.deepEqual(Object.keys(st).sort(), ['base', 'branch', 'interval_s', 'issue', 'pr', 'repo', 'run_id', 'run_url', 'stage', 'start_key', 'started_ms', 'summary', 'url', 'v', 'worktree'])
   assert.deepEqual([st.run_id, st.interval_s, st.stage, st.summary, st.pr], [RUN_ID, 60, 'intake', 'Starting', null])
   assert.equal(statSync(join(c.runs, 'r-factory-12.json')).mode & 0o777, 0o600)
+}))
+
+test('start: a Linear id is sent as issue_key, upper-cased, and kept in the state', () => ctx({}, async c => {
+  const r = await c.cli(['start', '--url', c.s.url, '--repo', 'o/r', '--issue', 'net-123', '--worktree', c.wt(7),
+    '--branch', 'factory/net-123-add-widget', '--base', 'main'])
+  assert.deepEqual([r.code, r.stdout], [0, `go ${RUN_URL}\n`])
+  const { body } = c.s.requests[0]
+  assert.deepEqual({ ...body, machine: 'm' }, { repository: 'o/r', issue_key: 'NET-123', machine: 'm', stage: 'intake', summary: 'Starting' })
+  assert.equal(c.state(7).issue, 'NET-123')
 }))
 
 test('start: a refusal prints its code with our own words, never the typed reason, and leaves no state', async () => {
@@ -402,7 +416,7 @@ test('invalid arguments are refused before any request', () => ctx({}, async c =
   const base = { url: c.s.url, repo: 'o/r', issue: '2', worktree: c.wt(2), branch: 'factory/2-x', base: 'main' }
   const flat = o => Object.entries(o).flatMap(([k, v]) => v === undefined ? [] : [`--${k}=${v}`])
   for (const bad of [{ url: 'http://foundry.example.com' }, { url: 'https://foundry.example.com/x' }, { url: 'https://u:p@foundry.example.com' },
-    { url: 'http://localhost.example.com' }, { url: undefined }, { repo: 'o' }, { repo: 'o/r;x' }, { issue: '0' }, { issue: 'ENG-1' }, { issue: '99999999999' },
+    { url: 'http://localhost.example.com' }, { url: undefined }, { repo: 'o' }, { repo: 'o/r;x' }, { issue: '0' }, { issue: 'ENG-0' }, { issue: '-1' }, { issue: 'EN G-1' }, { issue: '1ENG-1' }, { issue: 'ENG-99999999999' }, { issue: '99999999999' },
     { worktree: 'wt/r' }, { worktree: '/wt/../r' }, { worktree: '/wt/a b' }, { worktree: '/' }, { branch: 'main' }, { branch: 'factory/2-$(x)' },
     { base: 'a..b' }, { base: '-x' }, { base: 'a b' }]) {
     const r = await c.cli(['start', ...flat({ ...base, ...bad })])
