@@ -251,7 +251,7 @@ name is reported `stale:` and left alone):
 - installing the `FORGE_CI_APP` on the repo
 
 **Approving a merge (optional).** When an agent runs exactly
-`gh pr merge <n> --match-head-commit <sha>` in a pipeline repo, the guard shows a permission
+`gh pr merge <n> --repo github.com/<owner>/<repo> --match-head-commit <sha>` in a pipeline repo, the guard shows a permission
 prompt with the repo, PR and SHA; approving it runs the merge. Modes that show no prompt
 (`bypassPermissions`, `dontAsk`) refuse it (ADR `brain/Decisions/2026-12-24-chat-merge-approval.md`).
 
@@ -267,7 +267,7 @@ printf '%s\n' "$sha" | sudo tee /etc/forge/ship/Acme__app__12 >/dev/null
 The guard then allows exactly `gh pr merge 12 --match-head-commit <that sha>` (with
 `--squash`, `--merge`, `--rebase` or `--delete-branch`), run alone from that repo. A new push
 changes the head, so the approval no longer matches; `sudo rm` the file to revoke it.
-`--admin`, `--auto` and `-R` never pass.
+`--admin` and `--auto` never pass, and `-R` never passes on a file approval.
 
 The boundary is file ownership: the guard trusts an approval only when the file and its
 directory belong to root and the user cannot write them, so an agent running as the user

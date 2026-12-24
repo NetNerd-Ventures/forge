@@ -159,10 +159,8 @@ _forge_uid() {
   printf '%s\n' "$u"
 }
 
-# forge_ship_request <payload> <origin-url> — prints "<owner> <repo> <n> <sha>" when the
-# payload is exactly one pinned standalone merge as described above; fails otherwise.
-forge_ship_request() {
-  local payload="$1" url="$2" n sha
+forge_ship_approved() {
+  local payload="$1" url="$2" dir="$3" uid="${4:-0}" n sha owner repo pinned f
   # Space and tab only, as in _forge_is_factory_merge.
   local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+([1-9][0-9]*)([ \t]+(--(squash|merge|rebase|delete-branch)|--match-head-commit[ \t]+[0-9a-f]{40}))*[ \t]*$'
   [[ "$payload" =~ $re ]] || return 1
@@ -174,32 +172,29 @@ forge_ship_request() {
   [[ "${payload#*--match-head-commit}" != *--match-head-commit* ]] || return 1
   local slug='^(https://|ssh://git@|git@)github\.com[:/]([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)$'
   [[ "${url%.git}" =~ $slug ]] || return 1
-  printf '%s %s %s %s\n' "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "$n" "$sha"
-}
-
-# forge_gh_targets_origin <root> — gh run there can only act on origin: no GH_REPO/GH_HOST,
-# and origin is either gh's sole explicit default or the only remote. The prompt names origin.
-forge_gh_targets_origin() {
-  local out resolved
-  [ -z "${GH_REPO:-}${GH_HOST:-}" ] || return 1
-  out="$(git -C "$1" config --get-regexp '^remote\..*\.(url|gh-resolved)$' 2>/dev/null)" || return 1
-  resolved="$(printf '%s\n' "$out" | grep -E '^remote\..*\.gh-resolved( |$)')"
-  if [ -n "$resolved" ]; then
-    [ "$resolved" = "remote.origin.gh-resolved base" ]
-  else
-    ! printf '%s\n' "$out" | grep -qv '^remote\.origin\.url '
-  fi
-}
-
-forge_ship_approved() {
-  local dir="$3" uid="${4:-0}" req n sha owner repo pinned f
-  req="$(forge_ship_request "$1" "$2")" || return 1
-  read -r owner repo n sha <<< "$req"
+  owner="${BASH_REMATCH[2]}" repo="${BASH_REMATCH[3]}"
   f="$dir/${owner}__${repo}__${n}"
   [ -f "$f" ] && [ ! -L "$f" ] && [ ! -w "$f" ] && [ ! -w "$dir" ] || return 1
   [ "$(_forge_uid "$f")" = "$uid" ] && [ "$(_forge_uid "$dir")" = "$uid" ] || return 1
   pinned="$(tr -d '[:space:]' < "$f")"
   [ -n "$pinned" ] && [ "$pinned" = "$sha" ]
+}
+
+# forge_chat_ship_request <payload> — prints "<owner>/<repo>#<n> at <sha>" when the RAW payload
+# is exactly one standalone `gh pr merge <n> --repo github.com/<owner>/<repo>` with one
+# `--match-head-commit <40-hex sha>` and only --squash/--merge/--rebase/--delete-branch. The
+# target must be in the command: --repo beats GH_REPO, GH_HOST and remotes, which a hook
+# cannot see reliably. ADR 2026-12-24-chat-merge-approval.
+forge_chat_ship_request() {
+  local n repo sha flags
+  local re=$'^[ \t]*gh[ \t]+pr[ \t]+merge[ \t]+([1-9][0-9]*)[ \t]+--repo[ \t]+github\\.com/([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)(([ \t]+(--(squash|merge|rebase|delete-branch)|--match-head-commit[ \t]+[0-9a-f]{40}))*)[ \t]*$'
+  [[ "$1" != *..* ]] && [[ "$1" =~ $re ]] || return 1
+  n="${BASH_REMATCH[1]}" repo="${BASH_REMATCH[2]}" flags="${BASH_REMATCH[3]}"
+  # Exactly one pin: gh takes the last one.
+  [[ "$flags" =~ ([0-9a-f]{40}) ]] || return 1
+  sha="${BASH_REMATCH[1]}"
+  [[ "${flags#*--match-head-commit}" != *--match-head-commit* ]] || return 1
+  printf '%s#%s at %s\n' "$repo" "$n" "$sha"
 }
 
 # _forge_has_word <payload> <regex> — word-boundary containment check. The boundary
@@ -316,7 +311,7 @@ forge_guard_check() {
       # 6. Merging by hand. Humans merge in the GitHub UI after checks and approval.
       # factory/* exception: docs/specs/2026-11-19-factory-design.md (2026-11-19).
       # ship=1: a maintainer approved this exact merge (forge_ship_approved, guard.sh).
-      # guard.sh turns this refusal into a prompt for a pinned merge (forge_ship_request).
+      # guard.sh turns this refusal into a prompt for a pinned merge (forge_chat_ship_request).
       if [ "$pipeline" = "1" ] && [ "$ship" != "1" ] && ! _forge_is_factory_merge "$payload" \
         && _forge_is_gh_pr_verb "$payload" merge; then
         echo "Merging happens in the GitHub UI after the required checks and approval. Do not gh pr merge."

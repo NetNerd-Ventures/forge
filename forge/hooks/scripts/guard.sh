@@ -62,8 +62,8 @@ fi
 # files under /etc/forge/ship, always that directory.
 # Looked up only for a payload that is already exactly one pinned `gh pr merge <n>`.
 ship=0
-origin="$(git -C "$root" remote get-url origin 2>/dev/null)"
-if [ "$tool" = "Bash" ] && forge_ship_approved "$payload" "$origin" /etc/forge/ship 0; then
+if [ "$tool" = "Bash" ] && forge_ship_approved "$payload" \
+  "$(git -C "$root" remote get-url origin 2>/dev/null)" /etc/forge/ship 0; then
   ship=1
 fi
 
@@ -78,12 +78,10 @@ decision=deny
 case "$(forge_hook_field '.permission_mode')" in
   bypassPermissions | dontAsk) ;;
   *)
-    if [ "$tool" = "Bash" ] && req="$(forge_ship_request "$payload" "$origin")" \
-      && forge_gh_targets_origin "$root" \
+    if [ "$tool" = "Bash" ] && what="$(forge_chat_ship_request "$payload")" \
       && forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" "$pipeline" "$commit_hook" 1 >/dev/null 2>&1; then
-      read -r owner repo n sha <<< "$req"
       decision=ask
-      reason="Merge $owner/$repo#$n at $sha? Approve only if you asked for this PR to ship."
+      reason="Merge $what? Approve only if you asked for this PR to ship."
     fi
     ;;
 esac

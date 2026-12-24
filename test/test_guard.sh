@@ -294,32 +294,26 @@ pdec() { # <command> [permission_mode]
     | bash forge/hooks/scripts/guard.sh
 }
 pd() { pdec "$@" | jq -r '.hookSpecificOutput.permissionDecision'; }
-PM="gh pr merge 987654 --squash --match-head-commit $SHA40"
-assert_eq "deny" "$(pd "$PM")" "wrapper denies a pinned merge with no origin remote"
-git -C "$PFIX" remote add origin https://github.com/Acme/app.git
+PM="gh pr merge 987654 --repo github.com/Acme/app --squash --match-head-commit $SHA40"
 assert_eq "ask" "$(pd "$PM")" "wrapper asks on a pinned merge with no approval"
 assert_eq "ask" "$(pd "$PM" auto)" "wrapper asks on a pinned merge in auto mode"
-assert_contains "$(pdec "$PM")" "Acme/app#987654 at $SHA40" "the prompt names the repo, PR and SHA"
+assert_contains "$(pdec "$PM")" "Merge Acme/app#987654 at $SHA40" "the prompt names the repo, PR and SHA"
 assert_eq "deny" "$(pd "$PM" bypassPermissions)" "wrapper denies when permissions are bypassed"
 assert_eq "deny" "$(pd "$PM" dontAsk)" "wrapper denies when nobody is asked"
-assert_eq "deny" "$(pd "gh pr merge 987654 --squash")" "wrapper denies an unpinned merge"
+# The target must be in the command, once, with its host: gh could otherwise act elsewhere.
+git -C "$PFIX" remote add origin https://github.com/Acme/app.git
+assert_eq "deny" "$(pd "gh pr merge 987654 --squash --match-head-commit $SHA40")" "wrapper denies a pinned merge that names no repo"
+assert_eq "deny" "$(pd "${PM/github.com\//}")" "wrapper denies a repo without its host"
+assert_eq "deny" "$(pd "${PM/github.com/evil.example}")" "wrapper denies another host"
+assert_eq "deny" "$(pd "${PM/github.com/githubxcom}")" "wrapper matches the host dot literally"
+assert_eq "deny" "$(pd "$PM --repo github.com/Other/app")" "wrapper denies a second --repo"
+assert_eq "deny" "$(pd "$PM -R Other/app")" "wrapper denies -R"
+assert_eq "deny" "$(pd "GH_REPO=Other/app $PM")" "wrapper denies an environment prefix"
+assert_eq "deny" "$(pd "gh pr merge 987654 --repo github.com/Acme/app --squash")" "wrapper denies an unpinned merge"
+assert_eq "deny" "$(pd "$PM --match-head-commit $SHA40")" "wrapper denies a second pin"
 assert_eq "deny" "$(pd "$PM --admin")" "wrapper denies --admin"
 assert_eq "deny" "$(pd "$PM --auto")" "wrapper denies --auto"
-assert_eq "deny" "$(pd "$PM -R Other/app")" "wrapper denies -R"
 assert_eq "deny" "$(pd "$PM; gh pr merge 5")" "wrapper denies a chained merge"
-# The prompt names origin, so gh must be certain to act on origin.
-assert_eq "deny" "$(export GH_REPO=Other/app; pd "$PM")" "wrapper denies when GH_REPO is set"
-assert_eq "deny" "$(export GH_HOST=other.example; pd "$PM")" "wrapper denies when GH_HOST is set"
-git -C "$PFIX" config remote.origin.gh-resolved Other/app
-assert_eq "deny" "$(pd "$PM")" "wrapper denies when gh's default is another repo"
-git -C "$PFIX" config remote.origin.gh-resolved base
-git -C "$PFIX" remote add upstream https://github.com/Other/app.git
-assert_eq "ask" "$(pd "$PM")" "wrapper asks when origin is gh's explicit default"
-git -C "$PFIX" config remote.upstream.gh-resolved base
-assert_eq "deny" "$(pd "$PM")" "wrapper denies when another remote is gh's default"
-git -C "$PFIX" config --unset remote.upstream.gh-resolved
-git -C "$PFIX" config --unset remote.origin.gh-resolved
-assert_eq "deny" "$(pd "$PM")" "wrapper denies with two remotes and no default"
 rm -rf "$PFIX"
 assert_eq "1" "$(forge_guard_check Bash 'supabase db push --linked' prd feat main,staging staging >/dev/null; echo $?)" "supabase db push blocked"
 assert_eq "0" "$(forge_guard_check Bash 'supabase db reset' prd feat main,staging staging >/dev/null; echo $?)" "supabase db reset allowed"

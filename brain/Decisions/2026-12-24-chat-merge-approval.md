@@ -12,14 +12,15 @@ the session instead.
 ## Decision
 
 - With no approval file, rule 6 returns "ask" instead of "deny" for exactly one standalone
-  `gh pr merge <n>` with one `--match-head-commit <sha>` in a repo with a github.com `origin`.
+  `gh pr merge <n>` with one `--match-head-commit <sha>`.
   The prompt names the repo, PR and SHA.
 - It asks only when rule 6 is the sole refusal: the check is repeated with the merge approved,
   and any other rule still denies.
-- `bypassPermissions` and `dontAsk` keep the denial. Unpinned, chained, `--admin`, `--auto` and
-  `-R` merges stay denied.
-- The prompt names `origin`, so it appears only when gh must act on `origin`: `GH_REPO` and
-  `GH_HOST` unset, and `origin` is gh's sole explicit default or the only remote. Otherwise denied.
+- `bypassPermissions` and `dontAsk` keep the denial. Unpinned, chained, `--admin` and
+  `--auto` merges stay denied.
+- The command must name its target as `--repo github.com/<owner>/<repo>`, right after the number,
+  and the prompt shows that value. Without it gh picks the repo from `GH_REPO`, its default or the
+  remotes, which a hook cannot see reliably, so the prompt could name the wrong one.
 
 ## Consequences
 
