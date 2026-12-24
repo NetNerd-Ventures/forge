@@ -307,6 +307,19 @@ assert_eq "deny" "$(pd "$PM --admin")" "wrapper denies --admin"
 assert_eq "deny" "$(pd "$PM --auto")" "wrapper denies --auto"
 assert_eq "deny" "$(pd "$PM -R Other/app")" "wrapper denies -R"
 assert_eq "deny" "$(pd "$PM; gh pr merge 5")" "wrapper denies a chained merge"
+# The prompt names origin, so gh must be certain to act on origin.
+assert_eq "deny" "$(export GH_REPO=Other/app; pd "$PM")" "wrapper denies when GH_REPO is set"
+assert_eq "deny" "$(export GH_HOST=other.example; pd "$PM")" "wrapper denies when GH_HOST is set"
+git -C "$PFIX" config remote.origin.gh-resolved Other/app
+assert_eq "deny" "$(pd "$PM")" "wrapper denies when gh's default is another repo"
+git -C "$PFIX" config remote.origin.gh-resolved base
+git -C "$PFIX" remote add upstream https://github.com/Other/app.git
+assert_eq "ask" "$(pd "$PM")" "wrapper asks when origin is gh's explicit default"
+git -C "$PFIX" config remote.upstream.gh-resolved base
+assert_eq "deny" "$(pd "$PM")" "wrapper denies when another remote is gh's default"
+git -C "$PFIX" config --unset remote.upstream.gh-resolved
+git -C "$PFIX" config --unset remote.origin.gh-resolved
+assert_eq "deny" "$(pd "$PM")" "wrapper denies with two remotes and no default"
 rm -rf "$PFIX"
 assert_eq "1" "$(forge_guard_check Bash 'supabase db push --linked' prd feat main,staging staging >/dev/null; echo $?)" "supabase db push blocked"
 assert_eq "0" "$(forge_guard_check Bash 'supabase db reset' prd feat main,staging staging >/dev/null; echo $?)" "supabase db reset allowed"

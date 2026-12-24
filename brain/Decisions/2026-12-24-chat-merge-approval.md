@@ -18,6 +18,8 @@ the session instead.
   and any other rule still denies.
 - `bypassPermissions` and `dontAsk` keep the denial. Unpinned, chained, `--admin`, `--auto` and
   `-R` merges stay denied.
+- The prompt names `origin`, so it appears only when gh must act on `origin`: `GH_REPO` and
+  `GH_HOST` unset, and `origin` is gh's sole explicit default or the only remote. Otherwise denied.
 
 ## Consequences
 

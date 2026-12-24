@@ -79,6 +79,7 @@ case "$(forge_hook_field '.permission_mode')" in
   bypassPermissions | dontAsk) ;;
   *)
     if [ "$tool" = "Bash" ] && req="$(forge_ship_request "$payload" "$origin")" \
+      && forge_gh_targets_origin "$root" \
       && forge_guard_check "$tool" "$payload" "$prod" "$branch" "$protected" "$integration" "$pipeline" "$commit_hook" 1 >/dev/null 2>&1; then
       read -r owner repo n sha <<< "$req"
       decision=ask

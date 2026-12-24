@@ -177,6 +177,20 @@ forge_ship_request() {
   printf '%s %s %s %s\n' "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "$n" "$sha"
 }
 
+# forge_gh_targets_origin <root> — gh run there can only act on origin: no GH_REPO/GH_HOST,
+# and origin is either gh's sole explicit default or the only remote. The prompt names origin.
+forge_gh_targets_origin() {
+  local out resolved
+  [ -z "${GH_REPO:-}${GH_HOST:-}" ] || return 1
+  out="$(git -C "$1" config --get-regexp '^remote\..*\.(url|gh-resolved)$' 2>/dev/null)" || return 1
+  resolved="$(printf '%s\n' "$out" | grep -E '^remote\..*\.gh-resolved( |$)')"
+  if [ -n "$resolved" ]; then
+    [ "$resolved" = "remote.origin.gh-resolved base" ]
+  else
+    ! printf '%s\n' "$out" | grep -qv '^remote\.origin\.url '
+  fi
+}
+
 forge_ship_approved() {
   local dir="$3" uid="${4:-0}" req n sha owner repo pinned f
   req="$(forge_ship_request "$1" "$2")" || return 1
