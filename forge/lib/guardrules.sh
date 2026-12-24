@@ -180,7 +180,7 @@ forge_ship_approved() {
   [ -n "$pinned" ] && [ "$pinned" = "$sha" ]
 }
 
-# forge_chat_ship_request <payload> — prints "<owner>/<repo>#<n> at <sha>" when the RAW payload
+# forge_chat_ship_request <payload> — prints "github.com/<owner>/<repo>#<n> at <sha>" when the RAW payload
 # is exactly one standalone `gh pr merge <n> --repo github.com/<owner>/<repo>` with one
 # `--match-head-commit <40-hex sha>` and only --squash/--merge/--rebase/--delete-branch. The
 # target must be in the command: --repo beats GH_REPO, GH_HOST and remotes, which a hook
@@ -194,7 +194,7 @@ forge_chat_ship_request() {
   [[ "$flags" =~ ([0-9a-f]{40}) ]] || return 1
   sha="${BASH_REMATCH[1]}"
   [[ "${flags#*--match-head-commit}" != *--match-head-commit* ]] || return 1
-  printf '%s#%s at %s\n' "$repo" "$n" "$sha"
+  printf 'github.com/%s#%s at %s\n' "$repo" "$n" "$sha"
 }
 
 # _forge_has_word <payload> <regex> — word-boundary containment check. The boundary

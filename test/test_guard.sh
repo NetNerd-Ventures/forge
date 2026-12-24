@@ -297,7 +297,7 @@ pd() { pdec "$@" | jq -r '.hookSpecificOutput.permissionDecision'; }
 PM="gh pr merge 987654 --repo github.com/Acme/app --squash --match-head-commit $SHA40"
 assert_eq "ask" "$(pd "$PM")" "wrapper asks on a pinned merge with no approval"
 assert_eq "ask" "$(pd "$PM" auto)" "wrapper asks on a pinned merge in auto mode"
-assert_contains "$(pdec "$PM")" "Merge Acme/app#987654 at $SHA40" "the prompt names the repo, PR and SHA"
+assert_contains "$(pdec "$PM")" "Merge github.com/Acme/app#987654 at $SHA40" "the prompt names the repo, PR and SHA"
 assert_eq "deny" "$(pd "$PM" bypassPermissions)" "wrapper denies when permissions are bypassed"
 assert_eq "deny" "$(pd "$PM" dontAsk)" "wrapper denies when nobody is asked"
 # The target must be in the command, once, with its host: gh could otherwise act elsewhere.
