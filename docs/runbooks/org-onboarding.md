@@ -74,9 +74,9 @@ restart (see `forge-maintenance.md`, two-level cache).
   `/forge-adopt <path>`.
 - Optional: commit an `extraKnownMarketplaces` entry for `NetNerd-Ventures/forge` and an
   `enabledPlugins` entry for `forge@netnerd-forge` in the repo's `.claude/settings.json`,
-  so trusting the folder offers the plugin. Each worktree then records its own
-  project-scope install in `~/.claude/plugins/installed_plugins.json`; with forge already
-  installed at user scope this is optional.
+  so trusting the folder offers the plugin. The template leaves them out since 2.1.1: each
+  checkout and worktree can record its own project-scope install, which stays on its old
+  version when the user-scope one is updated (see `forge-maintenance.md`, project-scope installs).
 
 ## 5. Human-only, after provisioning
 

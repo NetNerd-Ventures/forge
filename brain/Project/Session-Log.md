@@ -1,5 +1,11 @@
 # Session Log
 
+## 2026-12-24 — Claude Code — `chore/release-2.1.1`
+
+- Version 2.1.1 for the quoted-merge guard fix (PR #25).
+- Andy: the repo template's `.claude/settings.json` no longer lists plugins or marketplaces. Project installs had stayed on 1.8.0 and 2.0.0 while the user install was on 2.1.0. The deny baseline stays. Existing projects are not changed; the maintenance runbook says how to find and update their installs.
+- Next: Andy reviews; then tag `v2.1.1` and update each machine.
+
 ## 2026-12-24 — Claude Code — `fix/guard-quoted-merge`
 
 - The guard dropped quoted words with their quotes, so `gh pr "merge" 12` passed rule 6 (and `supabase "db" push` rule 7). A quoted plain word now keeps its text; quoted phrases are still dropped. Found in an unpushed 2026-11-24 note.

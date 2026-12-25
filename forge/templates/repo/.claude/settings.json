@@ -1,23 +1,4 @@
 {
-  "extraKnownMarketplaces": {
-    "ponytail": {
-      "source": {
-        "source": "github",
-        "repo": "DietrichGebert/ponytail"
-      }
-    },
-    "netnerd-forge": {
-      "source": {
-        "source": "github",
-        "repo": "NetNerd-Ventures/forge"
-      }
-    }
-  },
-  "enabledPlugins": {
-    "superpowers@claude-plugins-official": true,
-    "ponytail@ponytail": true,
-    "forge@netnerd-forge": true
-  },
   "permissions": {
     "deny": [
       "Read(**/.env)",
