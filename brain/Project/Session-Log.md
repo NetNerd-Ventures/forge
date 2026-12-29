@@ -1,5 +1,10 @@
 # Session Log
 
+## 2026-12-29 — Claude Code — `chore/release-2.2.0`
+
+- Version 2.2.0 for the `/factory` availability check and `--take` (PR #27).
+- Next: Andy reviews; then tag `v2.2.0` and update each machine.
+
 ## 2026-12-29 — Claude Code — `fix/factory-respects-foundry`
 
 - `/factory` checks that an issue is free before it labels anything: open, not `foundry:in-progress`, no open Linear blocker, no open PR on a branch named for it. A `factory:*` label on an issue Foundry is building makes Foundry cancel its run and close its draft PR.
