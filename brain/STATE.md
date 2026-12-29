@@ -3,13 +3,13 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-29 by Claude Code (fix/factory-respects-foundry)
+**Last updated:** 2026-12-29 by Claude Code (chore/release-2.2.0)
 **Last pruned:** 2026-12-09
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
 ## Current state
 
-Plugin `forge` **v2.1.0** (`228797e`, tag `v2.1.0`) and `forge-vault` **v1.0.0** released from `main`; public, MIT. Repo
+Plugin `forge` **v2.1.1** (`7978bdb`, tag `v2.1.1`; 2.2.0 in a draft PR) and `forge-vault` **v1.0.0** released from `main`; public, MIT. Repo
 **transferred to `NetNerd-Ventures/forge` on 2026-10-18** (Andy's decision; old
 `andybass/forge` URLs redirect). Marketplace renamed to `netnerd-forge` in 1.7.0. This is the plugin
 source, not a generated forge project: no `.forge/config.json`, hooks no-op. **Forge CI is
@@ -20,8 +20,8 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
-- **Branch `fix/factory-respects-foundry` (draft PR):** `/factory` skips an issue that is closed, that Foundry is building, or that has an open Linear blocker; `--take` overrides (`linear.mjs available`, skill step 5). **Open:** merge and release; Foundry was seen not writing `foundry:in-progress` in Linear, so a Linear run between Foundry's start and its first PR is not detected; Foundry's reporting API accepts only `issue_number`, so do not set `factory.foundry.url` in a Linear repo until it accepts `issue_key`.
-- **Branch `chore/release-2.1.1` (draft PR):** releases the quoted-merge guard fix (PR #25, `0d262ea`) and stops the repo template listing plugins, which left projects on old forge versions. **Open:** merge, tag `v2.1.1`, update each machine, and update the old project-scope installs (`docs/runbooks/forge-maintenance.md`).
+- **Branch `chore/release-2.2.0` (draft PR):** releases the check that keeps `/factory` off an issue Foundry is building, that is closed or that has an open blocker, with `--take` to override (PR #27, `2aab593`). Foundry writes `foundry:in-progress` for its factory orders since foundry #371 (merged 2026-12-29); the open-PR check covers orders started before that. **Open:** merge, tag `v2.2.0`, update each machine. Known gap: Foundry can start an issue between the check and `/factory`'s own label. Foundry's reporting API accepts only `issue_number`, so do not set `factory.foundry.url` in a Linear repo until it accepts `issue_key`.
+- **forge 2.1.1 shipped (PR #26, `7978bdb`, tag `v2.1.1`):** releases the quoted-merge guard fix (PR #25, `0d262ea`) and stops the repo template listing plugins, which left projects on old forge versions. **Open:** update each machine, and update the old project-scope installs (`docs/runbooks/forge-maintenance.md`).
 - **Chat merge approval (PR #23, forge 2.1.0):** a pinned `gh pr merge <n>` with no approval file asks the person at the session instead of being denied. The agent-config half is merged (agent-config PR #13). **Open:** update each machine; try the prompt in a live forge project. ADR `brain/Decisions/2026-12-24-chat-merge-approval.md`.
 - **Factory reporting to Foundry (PR #22 and #24, forge 2.1.0, tag `v2.1.0`):** `/factory` reports each GitHub item to Foundry when `.forge/config.json` sets `factory.foundry.url` (`forge/scripts/foundry.mjs`, `foundry-beat.sh` hook, `factory-run.js`). Spec `docs/specs/2026-12-21-factory-foundry-reporting-design.md`. **Open:** a live smoke run on `NetNerd-Ventures/factory-sandbox` with a Foundry reporting token and `FOUNDRY_URL` set: first that `whoami` works from the Bash sandbox (Node may need `NODE_USE_ENV_PROXY=1`), then that plugin hooks fire for workflow agents and their transcripts are where the hook looks; Foundry's `brain/STATE.md` still says the plugin does not report.
 - **Branch `fix/deploy-readiness`:** `factory-machine-setup.sh` no longer requires Andy's autonomy guard or a global `CLAUDE.md` and tolerates a `settings.json` without the keys it edits (`test/test_factory_setup.sh`), so another machine or organization can set up `/factory`. Open before outside use: a clean install on a machine that is not Andy's (`/forge-init` in another org through first CI).
