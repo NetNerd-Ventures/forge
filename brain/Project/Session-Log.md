@@ -1,5 +1,12 @@
 # Session Log
 
+## 2026-12-29 — Claude Code — `fix/factory-respects-foundry`
+
+- `/factory` checks that an issue is free before it labels anything: open, not `foundry:in-progress`, no open Linear blocker, no open PR on a branch named for it. A `factory:*` label on an issue Foundry is building makes Foundry cancel its run and close its draft PR.
+- The PR check exists because Foundry had not written its label on three Linear issues it built in `fsmgmt/foundation`.
+- New flag `--take` overrides the check; `--force` keeps its meaning.
+- Next: Andy reviews; then release.
+
 ## 2026-12-24 — Claude Code — `chore/release-2.1.1`
 
 - Version 2.1.1 for the quoted-merge guard fix (PR #25).
