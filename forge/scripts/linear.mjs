@@ -26,6 +26,9 @@
 //                  Also untrusted: integration source, Asks requester, or created from a comment.
 //                  Limits: deleted users may be absent from descriptionUpdatedBy, and the check is
 //                  only as complete as the history Linear keeps.
+//   available <ID> prints `available`, or why the issue must not be started: `closed`,
+//                  `held by Foundry (foundry:in-progress)` or `blocked by <ID>, <ID>` (open issues
+//                  with a Linear "blocks" link to it); exit 0 either way.
 //
 //   create --team <KEY> --title <t> --body-file <path>   -> {id,url}
 //   ensure-labels --team <KEY> <name>...   create missing team labels (workspace labels count as present) -> {created:[name]}
@@ -152,6 +155,22 @@ const commands = {
     const titled = h => h.fromTitle != null || h.toTitle != null
     return history.every(h => (!h.updatedDescription && !titled(h)) || (ok(h.actor) && !h.botActor
       && (!h.updatedDescription || (h.descriptionUpdatedBy?.length > 0 && h.descriptionUpdatedBy.every(ok))))) ? 'trusted' : 'untrusted'
+  },
+  async available(_, id) {
+    assertId(id)
+    let issue
+    const links = await pages('Blockers', `query Blockers($id: String!, $after: String) { issue(id: $id) {
+      state { type } labels(first: 100) { nodes { name } }
+      inverseRelations(first: 100, after: $after) {
+        nodes { type issue { identifier state { type } } } pageInfo { hasNextPage endCursor } } } }`, { id }, d => {
+      if (!d.issue) throw new Error(`issue not found: ${id}`)
+      issue = d.issue
+      return issue.inverseRelations
+    })
+    if (stateOf(issue).state === 'CLOSED') return 'closed'
+    if (issue.labels.nodes.some(l => l.name === 'foundry:in-progress')) return 'held by Foundry (foundry:in-progress)'
+    const open = links.filter(l => l.type === 'blocks' && stateOf(l.issue).state === 'OPEN').map(l => l.issue.identifier)
+    return open.length ? `blocked by ${open.join(', ')}` : 'available'
   },
   async create(o) {
     const key = teamKey(o.team), title = need(o.title, 'title')

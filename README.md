@@ -86,7 +86,7 @@ covered in [`docs/runbooks/forge-maintenance.md`](docs/runbooks/forge-maintenanc
 | `/wrap` | Ends a session in the repo: prunes `brain/STATE.md`, prepends a `brain/Project/Session-Log.md` entry, promotes real decisions to dated ADRs. |
 | `/promote` | Seven-check preflight, deploy and migration verdicts, then comments on the standing promote PR. Does not apply the production migration and never merges the PR itself. |
 | `/catchup` | What you were last doing, what you planned next, and one concrete next action. Works in any git repo, not just forge projects. |
-| `/factory <items> [--force]` | Runs GitHub or Linear issues (or quoted feature text) through intake, design, build, five reviews, a fix loop, PR, approver and merge, one worktree per item. `/factory status` shows a dashboard; `/factory cleanup` removes finished worktrees. |
+| `/factory <items> [--force] [--take]` | Runs GitHub or Linear issues (or quoted feature text) through intake, design, build, five reviews, a fix loop, PR, approver and merge, one worktree per item. `/factory status` shows a dashboard; `/factory cleanup` removes finished worktrees. |
 
 ### Factory issue provider
 
@@ -107,6 +107,11 @@ sandbox is turned back on, allow `api.linear.app`. An issue is trusted only if i
 active, non-guest member of the configured team (not an app account), it was not created by a bot,
 integration or external user, and every description or title edit was made by such a member and not
 by a bot; otherwise the item is skipped (`--force` overrides the skip).
+
+`/factory` also skips an issue that is closed or that Foundry is already building (the
+`foundry:in-progress` label). In Linear mode it also skips one with an open "blocked by" issue, or
+with an open pull request on a branch named for it (`…/eng-123-…`). `--take` overrides these. Taking an issue
+Foundry is building makes Foundry cancel its run and close its draft pull request.
 
 ### Reporting to Foundry
 

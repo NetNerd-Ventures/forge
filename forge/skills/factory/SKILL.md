@@ -22,7 +22,7 @@ Invoking `/factory` authorizes only: creating issues, labels and comments; pushi
 ## 1. Parse `$ARGUMENTS`
 
 - `status` or `cleanup` alone: go to that section.
-- Otherwise items plus an optional `--force`. An item is `#N`, `N`, an issue URL (take the number), or `"quoted feature text"`. `--force` runs items past an untrusted-author check (step 5) and past an intake no-go.
+- Otherwise items plus an optional `--force` and `--take`. An item is `#N`, `N`, an issue URL (take the number), or `"quoted feature text"`. `--force` runs items past an untrusted-author check (step 5) and past an intake no-go. `--take` runs items past the availability check (step 5); `--force` does not. Only the user gives either flag: never add one yourself.
 - Linear mode (step 2a): an item is `ENG-123` (any case; upper-case it first), a bare `123` (becomes `<TEAM>-123`), a `https://linear.app/<ws>/issue/<ID>/…` URL (take `<ID>`), or quoted feature text. Valid ids match `^[A-Z][A-Z0-9]*-[0-9]+$`. Report and skip a GitHub-style item (`#N`, a GitHub URL) and any id whose prefix is not the configured team. In GitHub mode a Linear-style item is reported and skipped. Several Linear items may be given in one invocation, in any mix of these forms (`/factory ENG-1 ENG-2 <url>`); they go to one `forge:factory-run` call and run concurrently, one branch and worktree each. Items that normalise to the same id run once; report the repeat as skipped (`duplicate of ENG-1`).
 
 ## 2. Repo and base branch
@@ -64,6 +64,15 @@ Proceed only on `trusted`, unless `--force`; on `untrusted` skip the item withou
 For feature text, run `gh issue create --title <short title> --body <text>`, then use the new issue number. For existing issues, `gh issue view <N> --json number,title,body` (use `--jq` to extract fields).
 
 Author check, for each existing issue: get the login with `gh issue view <N> --json author --jq .author.login`, then run `gh api repos/<nameWithOwner>/collaborators/<login>/permission --jq .permission` (each standalone). Proceed only if it prints `admin`, `maintain` or `write`, unless `--force` was given. Otherwise skip the item without labelling it and report it as skipped (untrusted author).
+
+Availability check, for each existing issue, unless `--take` was given. Do it before anything below: a `factory:*` label on an issue Foundry is building makes Foundry cancel its run and close its draft PR.
+
+- Linear mode, both:
+  1. `node <cli> available <ID>`. Proceed only on `available`.
+  2. `gh pr list --state open --limit 1000 --json number,headRefName --jq '.[] | select(.headRefName | test("(^|/)<id>-")) | "#\(.number) \(.headRefName)"'`. Proceed only if it prints nothing: an open PR on a branch named for the issue is already building it, whether or not Foundry labelled the issue.
+- GitHub mode: `gh issue view <N> --json state,labels --jq 'if .state != "OPEN" then "closed" elif ([.labels[].name] | index("foundry:in-progress")) then "held by Foundry (foundry:in-progress)" else "available" end'`. Proceed only on `available`. Blocked-by links are not read in GitHub mode.
+
+Otherwise, or if a check fails, skip the item without labelling it and report it as skipped with the printed line, adding that `--take` overrides it.
 
 Per item:
 

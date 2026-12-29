@@ -3,7 +3,7 @@
 A living, prunable list of what is actually **open**. One line each; link to the note that
 has the detail. **Delete a line when the thread closes.**
 
-**Last updated:** 2026-12-24 by Claude Code (chore/release-2.1.1)
+**Last updated:** 2026-12-29 by Claude Code (fix/factory-respects-foundry)
 **Last pruned:** 2026-12-09
 Wiki: `LLM Wiki/Projects/software-development-factory.md` — Obsidian `[[Projects/software-development-factory]]`
 
@@ -20,6 +20,7 @@ context; `CLAUDE.md` is a thin `@AGENTS.md` pointer.
 
 ## Active work
 
+- **Branch `fix/factory-respects-foundry` (draft PR):** `/factory` skips an issue that is closed, that Foundry is building, or that has an open Linear blocker; `--take` overrides (`linear.mjs available`, skill step 5). **Open:** merge and release; Foundry was seen not writing `foundry:in-progress` in Linear, so a Linear run between Foundry's start and its first PR is not detected; Foundry's reporting API accepts only `issue_number`, so do not set `factory.foundry.url` in a Linear repo until it accepts `issue_key`.
 - **Branch `chore/release-2.1.1` (draft PR):** releases the quoted-merge guard fix (PR #25, `0d262ea`) and stops the repo template listing plugins, which left projects on old forge versions. **Open:** merge, tag `v2.1.1`, update each machine, and update the old project-scope installs (`docs/runbooks/forge-maintenance.md`).
 - **Chat merge approval (PR #23, forge 2.1.0):** a pinned `gh pr merge <n>` with no approval file asks the person at the session instead of being denied. The agent-config half is merged (agent-config PR #13). **Open:** update each machine; try the prompt in a live forge project. ADR `brain/Decisions/2026-12-24-chat-merge-approval.md`.
 - **Factory reporting to Foundry (PR #22 and #24, forge 2.1.0, tag `v2.1.0`):** `/factory` reports each GitHub item to Foundry when `.forge/config.json` sets `factory.foundry.url` (`forge/scripts/foundry.mjs`, `foundry-beat.sh` hook, `factory-run.js`). Spec `docs/specs/2026-12-21-factory-foundry-reporting-design.md`. **Open:** a live smoke run on `NetNerd-Ventures/factory-sandbox` with a Foundry reporting token and `FOUNDRY_URL` set: first that `whoami` works from the Bash sandbox (Node may need `NODE_USE_ENV_PROXY=1`), then that plugin hooks fire for workflow agents and their transcripts are where the hook looks; Foundry's `brain/STATE.md` still says the plugin does not report.

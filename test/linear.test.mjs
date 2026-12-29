@@ -495,3 +495,52 @@ test('trusted: creator and every editor must be members of the issue team', asyn
   assert.equal(m[0].body.variables.teamId, 'team-1')
   assert.equal(m[1].body.variables.after, 'm1')
 })
+
+async function available({ labels = [], blockers = [], state = 'backlog', twoPages = false } = {}) {
+  const s = await stub({ Blockers: ({ after }) => ({ data: { issue: {
+    state: { type: state }, labels: { nodes: labels.map(name => ({ name })) },
+    inverseRelations: twoPages && !after
+      ? { nodes: [], pageInfo: { hasNextPage: true, endCursor: 'c1' } }
+      : {
+          nodes: blockers.map(([type, identifier, st]) => ({ type, issue: { identifier, state: { type: st } } })),
+          pageInfo: { hasNextPage: false, endCursor: null },
+        },
+  } } }) })
+  try {
+    const r = await cli(['available', 'ENG-123'], { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: s.url } })
+    noLeak(r)
+    assert.equal(r.code, 0, r.stderr)
+    return r.stdout.trim()
+  } finally { s.close() }
+}
+
+test('available: free when nothing holds or blocks the issue', async () => {
+  assert.equal(await available({ labels: ['foundry', 'bug'] }), 'available')
+})
+
+test('available: the in-progress label of Foundry holds the issue', async () => {
+  assert.equal(await available({ labels: ['foundry', 'foundry:in-progress'] }), 'held by Foundry (foundry:in-progress)')
+})
+
+test('available: names every open blocker on any page, ignoring finished ones and other links', async () => {
+  const blockers = [
+    ['blocks', 'ENG-1', 'completed'], ['blocks', 'ENG-2', 'canceled'], ['related', 'ENG-3', 'started'],
+    ['blocks', 'ENG-4', 'started'], ['blocks', 'ENG-5', 'backlog'],
+  ]
+  assert.equal(await available({ blockers }), 'blocked by ENG-4, ENG-5')
+  assert.equal(await available({ blockers, twoPages: true }), 'blocked by ENG-4, ENG-5')
+  assert.equal(await available({ blockers: blockers.slice(0, 3) }), 'available')
+})
+
+test('available: a closed issue is not available', async () => {
+  assert.equal(await available({ state: 'completed' }), 'closed')
+})
+
+test('available: an unknown issue fails instead of passing', async () => {
+  const s = await stub({ Blockers: () => ({ data: { issue: null } }) })
+  try {
+    const r = await cli(['available', 'ENG-123'], { env: { LINEAR_API_KEY: KEY, LINEAR_API_URL: s.url } })
+    assert.equal(r.code, 1)
+    assert.equal(r.stderr, 'linear: issue not found: ENG-123\n')
+  } finally { s.close() }
+})
